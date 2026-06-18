@@ -1,7 +1,5 @@
 import { IsEnum, IsInt, IsOptional, IsString, Min } from 'class-validator';
-
 import { Type } from 'class-transformer';
-
 import { MembershipStatus } from '@prisma/client';
 
 export class MemberQueryDto {
@@ -32,4 +30,8 @@ export class MemberQueryDto {
   @IsOptional()
   @IsEnum(MembershipStatus)
   membershipStatus?: MembershipStatus;
+
+  @IsOptional()
+  @IsString()
+  search?: string;
 }

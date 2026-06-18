@@ -1,26 +1,39 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-
 import { PrismaService } from '../prisma/prisma.service';
-
 import { CreateMemberDto } from './dto/create-member.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
 import { MemberQueryDto } from './dto/member-query.dto';
 import { Prisma } from '@prisma/client';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 
 @Injectable()
 export class MembersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogs: AuditLogsService,
+  ) {}
 
   async create(dto: CreateMemberDto) {
-    return this.prisma.member.create({
+    const member = await this.prisma.member.create({
       data: dto,
     });
+
+    await this.auditLogs.createLog(
+      'CREATE',
+      'MEMBER',
+      undefined,
+      member.id,
+      `Created member ${member.firstName} ${member.lastName}`,
+    );
+
+    return member;
   }
 
   async findAll(query: MemberQueryDto) {
     const {
       page = 1,
       limit = 20,
+      search,
       programme,
       department,
       level,
@@ -33,6 +46,38 @@ export class MembersService {
       ...(level && { level }),
       ...(membershipStatus && {
         membershipStatus,
+      }),
+
+      ...(search && {
+        OR: [
+          {
+            firstName: {
+              contains: search,
+              mode: 'insensitive',
+            },
+          },
+
+          {
+            lastName: {
+              contains: search,
+              mode: 'insensitive',
+            },
+          },
+
+          {
+            indexNumber: {
+              contains: search,
+              mode: 'insensitive',
+            },
+          },
+
+          {
+            email: {
+              contains: search,
+              mode: 'insensitive',
+            },
+          },
+        ],
       }),
     };
 
@@ -75,20 +120,42 @@ export class MembersService {
   }
 
   async update(id: string, dto: UpdateMemberDto) {
-    await this.findOne(id);
+    const member = await this.findOne(id);
 
-    return this.prisma.member.update({
+    const updatedMember = await this.prisma.member.update({
       where: { id },
       data: dto,
     });
+
+    await this.auditLogs.createLog(
+      'UPDATE',
+      'MEMBER',
+      undefined,
+      member.id,
+      `Updated member ${member.firstName} ${member.lastName}`,
+    );
+
+    return updatedMember;
   }
 
   async remove(id: string) {
-    await this.findOne(id);
+    const member = await this.findOne(id);
 
-    return this.prisma.member.delete({
+    await this.prisma.member.delete({
       where: { id },
     });
+
+    await this.auditLogs.createLog(
+      'DELETE',
+      'MEMBER',
+      undefined,
+      member.id,
+      `Deleted member ${member.firstName} ${member.lastName}`,
+    );
+
+    return {
+      message: 'Member deleted successfully',
+    };
   }
 
   async getPaymentHistory(id: string) {

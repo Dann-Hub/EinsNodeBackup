@@ -35,4 +35,11 @@ export class PaymentFilterDto {
   @IsOptional()
   @IsString()
   endDate?: string;
+
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  page?: number;
+  limit?: number;
 }

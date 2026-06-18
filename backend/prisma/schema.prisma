@@ -57,15 +57,16 @@ enum PaymentChannel {
 }
 
 model User {
-  id               String    @id @default(uuid())
-  email            String    @unique
+  id               String     @id @default(uuid())
+  email            String     @unique
   password         String
-  role             UserRole  @default(MEMBER)
-  memberId         String?   @unique
-  member           Member?   @relation(fields: [memberId], references: [id])
-  recordedPayments Payment[] @relation("RecordedPayments")
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  role             UserRole   @default(MEMBER)
+  memberId         String?    @unique
+  member           Member?    @relation(fields: [memberId], references: [id])
+  recordedPayments Payment[]  @relation("RecordedPayments")
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  auditLogs        AuditLog[]
 }
 
 model Member {
@@ -190,4 +191,16 @@ model Event {
   endDate     DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  action      String
+  entity      String
+  entityId    String?
+  description String?
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id])
+  metadata    Json?
+  createdAt   DateTime @default(now())
 }

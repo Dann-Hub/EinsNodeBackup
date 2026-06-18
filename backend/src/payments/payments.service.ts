@@ -3,10 +3,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentFilterDto } from './dto/payment-filter.dto';
 import { Prisma } from '@prisma/client';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 
 @Injectable()
 export class PaymentsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogs: AuditLogsService,
+  ) {}
 
   async create(dto: CreatePaymentDto, userId: string) {
     const member = await this.prisma.member.findUnique({
@@ -19,16 +23,97 @@ export class PaymentsService {
       throw new NotFoundException('Member not found');
     }
 
-    return this.prisma.payment.create({
+    const payment = await this.prisma.payment.create({
       data: {
         ...dto,
         recordedById: userId,
       },
     });
+
+    await this.auditLogs.createLog(
+      'CREATE',
+      'PAYMENT',
+      userId,
+      payment.id,
+      `Recorded payment of ${payment.amount.toString()}`,
+    );
+
+    return payment;
   }
 
   async findAll(filters: PaymentFilterDto) {
     const where: Prisma.PaymentWhereInput = {};
+    const { page = 1, limit = 20, search } = filters;
+
+    if (search) {
+      const parts = search.trim().split(/\s+/);
+
+      where.OR = [
+        {
+          receiptNumber: {
+            contains: search,
+            mode: 'insensitive',
+          },
+        },
+        {
+          transactionReference: {
+            contains: search,
+            mode: 'insensitive',
+          },
+        },
+        {
+          purpose: {
+            contains: search,
+            mode: 'insensitive',
+          },
+        },
+        {
+          member: {
+            firstName: {
+              contains: search,
+              mode: 'insensitive',
+            },
+          },
+        },
+        {
+          member: {
+            lastName: {
+              contains: search,
+              mode: 'insensitive',
+            },
+          },
+        },
+        {
+          member: {
+            indexNumber: {
+              contains: search,
+              mode: 'insensitive',
+            },
+          },
+        },
+      ];
+
+      if (parts.length >= 2) {
+        where.OR.push({
+          member: {
+            AND: [
+              {
+                firstName: {
+                  contains: parts[0],
+                  mode: 'insensitive',
+                },
+              },
+              {
+                lastName: {
+                  contains: parts.slice(1).join(' '),
+                  mode: 'insensitive',
+                },
+              },
+            ],
+          },
+        });
+      }
+    }
 
     if (filters.paymentType) {
       where.paymentType = filters.paymentType;
@@ -62,35 +147,55 @@ export class PaymentsService {
       }
     }
 
-    return this.prisma.payment.findMany({
-      where,
+    const [data, total] = await Promise.all([
+      this.prisma.payment.findMany({
+        where,
 
-      include: {
-        member: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            indexNumber: true,
-            department: true,
-            programme: true,
-            level: true,
+        skip: (page - 1) * limit,
+        take: limit,
+
+        include: {
+          member: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              indexNumber: true,
+              department: true,
+              programme: true,
+              level: true,
+            },
+          },
+
+          recordedBy: {
+            select: {
+              id: true,
+              email: true,
+              role: true,
+            },
           },
         },
 
-        recordedBy: {
-          select: {
-            id: true,
-            email: true,
-            role: true,
-          },
+        orderBy: {
+          paymentDate: 'desc',
         },
-      },
+      }),
 
-      orderBy: {
-        paymentDate: 'desc',
+      this.prisma.payment.count({
+        where,
+      }),
+    ]);
+
+    return {
+      data,
+
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
       },
-    });
+    };
   }
 
   async getSummary() {
@@ -136,6 +241,7 @@ export class PaymentsService {
       duesRevenue,
       donationRevenue,
       thisMonth,
+      payments,
     };
   }
 }

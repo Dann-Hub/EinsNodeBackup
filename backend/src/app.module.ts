@@ -13,6 +13,8 @@ import { PositionsModule } from './positions/positions.module';
 import { ExecutivesModule } from './executives/executives.module';
 import { AnnouncementsModule } from './announcements/announcements.module';
 import { EventsModule } from './events/events.module';
+import { ReportsModule } from './reports/reports.module';
+import { AuditLogsModule } from './audit-logs/audit-logs.module';
 
 @Module({
   imports: [
@@ -30,6 +32,8 @@ import { EventsModule } from './events/events.module';
     ExecutivesModule,
     AnnouncementsModule,
     EventsModule,
+    ReportsModule,
+    AuditLogsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
