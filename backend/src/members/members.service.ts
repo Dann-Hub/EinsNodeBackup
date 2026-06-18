@@ -29,6 +29,19 @@ export class MembersService {
     return member;
   }
 
+  async uploadPhoto(id: string, filename: string) {
+    await this.findOne(id);
+    return this.prisma.member.update({
+      where: {
+        id,
+      },
+
+      data: {
+        photoUrl: `/uploads/${filename}`,
+      },
+    });
+  }
+
   async findAll(query: MemberQueryDto) {
     const {
       page = 1,

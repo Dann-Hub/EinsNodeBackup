@@ -4,15 +4,117 @@ import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentFilterDto } from './dto/payment-filter.dto';
 import { Prisma } from '@prisma/client';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import PDFDocument from 'pdfkit';
+import { Response } from 'express';
+import { SettingsService } from '../settings/settings.service';
 
 @Injectable()
 export class PaymentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
+    private readonly settingsService: SettingsService,
   ) {}
 
+  async generateReceipt(id: string, res: Response) {
+    const payment = await this.prisma.payment.findUnique({
+      where: { id },
+
+      include: {
+        member: true,
+        recordedBy: true,
+      },
+    });
+
+    if (!payment) {
+      throw new NotFoundException('Payment not found');
+    }
+
+    const doc = new PDFDocument();
+
+    res.setHeader('Content-Type', 'application/pdf');
+
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename=receipt-${payment.id}.pdf`,
+    );
+
+    doc.pipe(res);
+
+    doc.fontSize(20);
+    doc.text('EINS ASSOCIATION', {
+      align: 'center',
+    });
+
+    doc.moveDown();
+    doc.fontSize(16);
+    doc.text('PAYMENT RECEIPT');
+    doc.moveDown();
+    doc.text(`Member: ${payment.member.firstName} ${payment.member.lastName}`);
+    doc.text(`Index Number: ${payment.member.indexNumber}`);
+    doc.text(`Amount: GHS ${payment.amount.toString()}`);
+    doc.text(`Payment Type: ${payment.paymentType}`);
+    doc.text(`Payment Method: ${payment.paymentMethod}`);
+    doc.text(`Date: ${payment.paymentDate.toLocaleDateString()}`);
+
+    if (payment.receiptNumber) {
+      doc.text(`Receipt No: ${payment.receiptNumber}`);
+    }
+
+    if (payment.transactionReference) {
+      doc.text(`Reference: ${payment.transactionReference}`);
+    }
+
+    doc.moveDown();
+    doc.text(`Recorded By: ${payment.recordedBy?.email ?? 'System'}`);
+    doc.moveDown(2);
+    doc.text('Thank you for your payment.', {
+      align: 'center',
+    });
+
+    doc.end();
+  }
+
+  async verifyReceipt(receiptNumber: string) {
+    const payment = await this.prisma.payment.findUnique({
+      where: {
+        receiptNumber,
+      },
+      include: {
+        member: true,
+      },
+    });
+
+    if (!payment) {
+      return {
+        valid: false,
+      };
+    }
+
+    return {
+      valid: true,
+      receiptNumber,
+      member: `${payment.member.firstName} ${payment.member.lastName}`,
+      amount: payment.amount,
+      paymentDate: payment.paymentDate,
+    };
+  }
+
   async create(dto: CreatePaymentDto, userId: string) {
+    const year = new Date().getFullYear();
+    const count = await this.prisma.payment.count();
+    const prefix =
+      (await this.settingsService.getValue('RECEIPT_PREFIX')) ?? 'EINS';
+    const receiptNumber = `${prefix}-${year}-${String(count + 1).padStart(6, '0')}`;
+
+    const payment = await this.prisma.payment.create({
+      data: {
+        ...dto,
+        receiptNumber,
+        recordedById: userId,
+      },
+    });
+
     const member = await this.prisma.member.findUnique({
       where: {
         id: dto.memberId,
@@ -22,13 +124,6 @@ export class PaymentsService {
     if (!member) {
       throw new NotFoundException('Member not found');
     }
-
-    const payment = await this.prisma.payment.create({
-      data: {
-        ...dto,
-        recordedById: userId,
-      },
-    });
 
     await this.auditLogs.createLog(
       'CREATE',

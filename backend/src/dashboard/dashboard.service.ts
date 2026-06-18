@@ -1,7 +1,5 @@
 import { Injectable } from '@nestjs/common';
-
 import { MembershipStatus, PaymentType } from '@prisma/client';
-
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -246,5 +244,101 @@ export class DashboardService {
       recentTransactions,
       paymentsByType,
     };
+  }
+
+  async getRevenueByMonth() {
+    const payments = await this.prisma.payment.findMany({
+      select: {
+        amount: true,
+        paymentDate: true,
+      },
+    });
+
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+
+    const revenue = Array(12).fill(0);
+
+    payments.forEach((payment) => {
+      const month = new Date(payment.paymentDate).getMonth();
+
+      revenue[month] += Number(payment.amount);
+    });
+
+    return months.map((month, index) => ({
+      month,
+      revenue: revenue[index],
+    }));
+  }
+
+  async getMemberGrowth() {
+    const members = await this.prisma.member.findMany({
+      select: {
+        createdAt: true,
+      },
+    });
+
+    const months = Array(12).fill(0);
+
+    members.forEach((member) => {
+      const month = new Date(member.createdAt).getMonth();
+
+      months[month]++;
+    });
+
+    return [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ].map((month, index) => ({
+      month,
+      members: months[index],
+    }));
+  }
+
+  async getPaymentBreakdown() {
+    const dues = await this.prisma.payment.count({
+      where: {
+        paymentType: 'DUES',
+      },
+    });
+
+    const donations = await this.prisma.payment.count({
+      where: {
+        paymentType: 'DONATION',
+      },
+    });
+
+    return [
+      {
+        type: 'DUES',
+        value: dues,
+      },
+      {
+        type: 'DONATION',
+        value: donations,
+      },
+    ];
   }
 }

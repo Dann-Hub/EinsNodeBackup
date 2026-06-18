@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { AuditLogQueryDto } from './dto/audit-log-query.dto';
+import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class AuditLogsService {
@@ -25,20 +27,70 @@ export class AuditLogsService {
     });
   }
 
-  async findAll() {
-    return this.prisma.auditLog.findMany({
-      include: {
-        user: {
-          select: {
-            id: true,
-            email: true,
-            role: true,
+  async findAll(query: AuditLogQueryDto) {
+    const { page = 1, limit = 20, action, entity, search } = query;
+
+    const where: Prisma.AuditLogWhereInput = {
+      ...(action && { action }),
+      ...(entity && { entity }),
+
+      ...(search && {
+        OR: [
+          {
+            description: {
+              contains: search,
+              mode: 'insensitive',
+            },
+          },
+
+          {
+            user: {
+              email: {
+                contains: search,
+                mode: 'insensitive',
+              },
+            },
+          },
+        ],
+      }),
+    };
+
+    const [data, total] = await Promise.all([
+      this.prisma.auditLog.findMany({
+        where,
+
+        include: {
+          user: {
+            select: {
+              id: true,
+              email: true,
+              role: true,
+            },
           },
         },
+
+        skip: (page - 1) * limit,
+        take: limit,
+
+        orderBy: {
+          createdAt: 'desc',
+        },
+      }),
+
+      this.prisma.auditLog.count({
+        where,
+      }),
+    ]);
+
+    return {
+      data,
+
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
       },
-      orderBy: {
-        createdAt: 'desc',
-      },
-    });
+    };
   }
 }

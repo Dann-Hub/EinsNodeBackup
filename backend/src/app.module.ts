@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
@@ -15,6 +14,7 @@ import { AnnouncementsModule } from './announcements/announcements.module';
 import { EventsModule } from './events/events.module';
 import { ReportsModule } from './reports/reports.module';
 import { AuditLogsModule } from './audit-logs/audit-logs.module';
+import { SettingsModule } from './settings/settings.module';
 
 @Module({
   imports: [
@@ -22,6 +22,7 @@ import { AuditLogsModule } from './audit-logs/audit-logs.module';
       isGlobal: true,
     }),
 
+    SettingsModule,
     PrismaModule,
     AuthModule,
     UsersModule,
@@ -34,6 +35,7 @@ import { AuditLogsModule } from './audit-logs/audit-logs.module';
     EventsModule,
     ReportsModule,
     AuditLogsModule,
+    SettingsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

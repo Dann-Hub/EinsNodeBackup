@@ -67,6 +67,7 @@ model User {
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
   auditLogs        AuditLog[]
+  photoUrl         String?
 }
 
 model Member {
@@ -97,6 +98,7 @@ model Member {
   executiveTerms     Executive[]
   employments        Employment[]
   payments           Payment[]
+  photoUrl           String?
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
 }
@@ -203,4 +205,12 @@ model AuditLog {
   user        User?    @relation(fields: [userId], references: [id])
   metadata    Json?
   createdAt   DateTime @default(now())
+}
+
+model SystemSetting {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
