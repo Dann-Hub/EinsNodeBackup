@@ -1,0 +1,193 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  MEMBER
+  PATRON
+}
+
+enum MembershipStatus {
+  ACTIVE
+  ALUMNI
+  INACTIVE
+  SUSPENDED
+  DECEASED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum PaymentType {
+  DUES
+  DONATION
+  MEMBERSHIP_CARD
+  T_SHIRT
+  CLOTH
+  DINNER
+  FIELD_TRIP
+  OTHER
+}
+
+enum PaymentMethod {
+  CASH
+  MOMO
+  BANK_TRANSFER
+  CARD
+  ONLINE
+}
+
+enum PaymentStatus {
+  FULL
+  PARTIAL
+  PENDING
+}
+
+enum PaymentChannel {
+  ONLINE
+  OFFLINE
+}
+
+model User {
+  id               String    @id @default(uuid())
+  email            String    @unique
+  password         String
+  role             UserRole  @default(MEMBER)
+  memberId         String?   @unique
+  member           Member?   @relation(fields: [memberId], references: [id])
+  recordedPayments Payment[] @relation("RecordedPayments")
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+model Member {
+  id                 String           @id @default(uuid())
+  indexNumber        String?          @unique
+  firstName          String
+  lastName           String
+  otherNames         String?
+  gender             Gender?
+  dateOfBirth        DateTime?
+  email              String?          @unique
+  phone              String?
+  whatsappNumber     String?
+  nationality        String?
+  region             String?
+  hometown           String?
+  residentialAddress String?
+  department         String?
+  programme          String?
+  level              String?
+  yearAdmitted       Int?
+  graduationYear     Int?
+  membershipStatus   MembershipStatus @default(ACTIVE)
+  isAlumni           Boolean          @default(false)
+  guardianId         String?
+  guardian           Guardian?        @relation(fields: [guardianId], references: [id])
+  user               User?
+  executiveTerms     Executive[]
+  employments        Employment[]
+  payments           Payment[]
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+}
+
+model Guardian {
+  id           String   @id @default(uuid())
+  fullName     String
+  relationship String
+  phone        String
+  whatsapp     String?
+  email        String?
+  occupation   String?
+  address      String?
+  members      Member[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Position {
+  id          String      @id @default(uuid())
+  title       String      @unique
+  description String?
+  executives  Executive[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+model Executive {
+  id         String    @id @default(uuid())
+  memberId   String
+  member     Member    @relation(fields: [memberId], references: [id])
+  positionId String
+  position   Position  @relation(fields: [positionId], references: [id])
+  startDate  DateTime
+  endDate    DateTime?
+  isCurrent  Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
+model Employment {
+  id          String    @id @default(uuid())
+  companyName String
+  position    String
+  department  String?
+  location    String?
+  startDate   DateTime?
+  endDate     DateTime?
+  isCurrent   Boolean   @default(true)
+  memberId    String
+  member      Member    @relation(fields: [memberId], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Payment {
+  id                   String         @id @default(uuid())
+  memberId             String
+  member               Member         @relation(fields: [memberId], references: [id])
+  amount               Decimal        @db.Decimal(10, 2)
+  paymentType          PaymentType
+  paymentMethod        PaymentMethod
+  paymentStatus        PaymentStatus  @default(FULL)
+  paymentChannel       PaymentChannel
+  purpose              String?
+  receiptNumber        String?        @unique
+  transactionReference String?
+  notes                String?
+  metadata             Json?
+  recordedById         String?
+  recordedBy           User?          @relation("RecordedPayments", fields: [recordedById], references: [id])
+  paymentDate          DateTime       @default(now())
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+}
+
+model Announcement {
+  id        String   @id @default(uuid())
+  title     String
+  content   String   @db.Text
+  published Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Event {
+  id          String    @id @default(uuid())
+  title       String
+  description String?   @db.Text
+  venue       String?
+  startDate   DateTime
+  endDate     DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
