@@ -12,9 +12,7 @@ export class DuesConfigService {
 
   async create(dto: CreateDuesConfigDto) {
     const academicYear = await this.prisma.academicYear.findUnique({
-      where: {
-        id: dto.academicYearId,
-      },
+      where: { id: dto.academicYearId },
     });
 
     if (!academicYear) {
@@ -22,9 +20,7 @@ export class DuesConfigService {
     }
 
     const existingConfig = await this.prisma.duesConfiguration.findFirst({
-      where: {
-        academicYearId: dto.academicYearId,
-      },
+      where: { academicYearId: dto.academicYearId },
     });
 
     if (existingConfig) {
@@ -33,40 +29,31 @@ export class DuesConfigService {
       );
     }
 
-    await this.prisma.duesConfiguration.updateMany({
-      where: {
-        isActive: true,
-      },
-      data: {
-        isActive: false,
-      },
-    });
+    // Returning the result of the transaction directly
+    return this.prisma.$transaction(async (tx) => {
+      await tx.duesConfiguration.updateMany({
+        where: { isActive: true },
+        data: { isActive: false },
+      });
 
-    const config = await this.prisma.duesConfiguration.create({
-      data: {
-        academicYearId: dto.academicYearId,
-        newMemberDues: dto.newMemberDues,
-        continuingMemberDues: dto.continuingMemberDues,
-        membershipCardFee: dto.membershipCardFee,
-        tshirtFee: dto.tshirtFee,
-        isActive: true,
-      },
-      include: {
-        academicYear: true,
-      },
+      return tx.duesConfiguration.create({
+        data: {
+          academicYearId: dto.academicYearId,
+          newMemberDues: dto.newMemberDues,
+          continuingMemberDues: dto.continuingMemberDues,
+          membershipCardFee: dto.membershipCardFee,
+          tshirtFee: dto.tshirtFee,
+          isActive: true,
+        },
+        include: { academicYear: true },
+      });
     });
-
-    return config;
   }
 
   async getActiveConfig() {
     const config = await this.prisma.duesConfiguration.findFirst({
-      where: {
-        isActive: true,
-      },
-      include: {
-        academicYear: true,
-      },
+      where: { isActive: true },
+      include: { academicYear: true },
     });
 
     if (!config) {
@@ -76,25 +63,10 @@ export class DuesConfigService {
     return config;
   }
 
-  async findAll() {
-    return this.prisma.duesConfiguration.findMany({
-      include: {
-        academicYear: true,
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
-    });
-  }
-
   async findOne(id: string) {
     const config = await this.prisma.duesConfiguration.findUnique({
-      where: {
-        id,
-      },
-      include: {
-        academicYear: true,
-      },
+      where: { id },
+      include: { academicYear: true },
     });
 
     if (!config) {
@@ -107,39 +79,22 @@ export class DuesConfigService {
   async activate(id: string) {
     const config = await this.findOne(id);
 
-    await this.prisma.duesConfiguration.updateMany({
-      where: {
-        isActive: true,
-      },
-      data: {
-        isActive: false,
-      },
-    });
+    return this.prisma.$transaction(async (tx) => {
+      await tx.duesConfiguration.updateMany({
+        where: { isActive: true },
+        data: { isActive: false },
+      });
 
-    return this.prisma.duesConfiguration.update({
-      where: {
-        id: config.id,
-      },
-      data: {
-        isActive: true,
-      },
-      include: {
-        academicYear: true,
-      },
+      return tx.duesConfiguration.update({
+        where: { id: config.id },
+        data: { isActive: true },
+        include: { academicYear: true },
+      });
     });
   }
 
   async remove(id: string) {
     await this.findOne(id);
-
-    await this.prisma.duesConfiguration.delete({
-      where: {
-        id,
-      },
-    });
-
-    return {
-      message: 'Dues configuration deleted successfully',
-    };
+    return this.prisma.duesConfiguration.delete({ where: { id } });
   }
 }

@@ -6,64 +6,69 @@ import {
   Param,
   Patch,
   Post,
-} from '@nestjs/common';
-
-import {
+  Query,
+  UseGuards,
   UseInterceptors,
   UploadedFile,
   ParseFilePipe,
-  // FileTypeValidator,
+  FileTypeValidator,
   MaxFileSizeValidator,
+  ParseUUIDPipe,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
-
 import { FileInterceptor } from '@nestjs/platform-express';
-
 import { diskStorage } from 'multer';
-
 import { extname } from 'path';
+import { UserRole } from '@prisma/client';
 
 import { MembersService } from './members.service';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
-import { Query } from '@nestjs/common';
 import { MemberQueryDto } from './dto/member-query.dto';
-import { UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
-import { UserRole } from '@prisma/client';
 
 @Controller('members')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard) // RolesGuard added to enforce role checks
 @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
 export class MembersController {
   constructor(private readonly membersService: MembersService) {}
 
   @Post()
+  @HttpCode(HttpStatus.CREATED)
   create(@Body() dto: CreateMemberDto) {
     return this.membersService.create(dto);
   }
 
   @Get()
+  @HttpCode(HttpStatus.OK)
   findAll(@Query() query: MemberQueryDto) {
     return this.membersService.findAll(query);
   }
 
   @Get(':id/payments')
-  getPaymentHistory(@Param('id') id: string) {
+  @HttpCode(HttpStatus.OK)
+  getPaymentHistory(@Param('id', ParseUUIDPipe) id: string) {
     return this.membersService.getPaymentHistory(id);
   }
+
   @Get(':id')
-  findOne(@Param('id') id: string) {
+  @HttpCode(HttpStatus.OK)
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.membersService.findOne(id);
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() dto: UpdateMemberDto) {
+  @HttpCode(HttpStatus.OK)
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateMemberDto) {
     return this.membersService.update(id, dto);
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string) {
+  @HttpCode(HttpStatus.NO_CONTENT)
+  remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.membersService.remove(id);
   }
 
@@ -72,24 +77,20 @@ export class MembersController {
     FileInterceptor('photo', {
       storage: diskStorage({
         destination: './uploads',
-
         filename: (_, file, callback) => {
           const uniqueName = `${Date.now()}${extname(file.originalname)}`;
-
           callback(null, uniqueName);
         },
       }),
     }),
   )
   uploadPhoto(
-    @Param('id') id: string,
-
+    @Param('id', ParseUUIDPipe) id: string,
     @UploadedFile(
       new ParseFilePipe({
         validators: [
-          new MaxFileSizeValidator({
-            maxSize: 5 * 1024 * 1024,
-          }),
+          new MaxFileSizeValidator({ maxSize: 5 * 1024 * 1024 }),
+          new FileTypeValidator({ fileType: '.(png|jpeg|jpg|webp)' }),
         ],
       }),
     )

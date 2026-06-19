@@ -1,46 +1,52 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+
+// Core / Infrastructure
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
+import { AuditLogsModule } from './audit-logs/audit-logs.module';
 import { AuthModule } from './auth/auth.module';
-import { UsersModule } from './users/users.module';
+
+// Feature Modules
+import { AcademicYearsModule } from './academic-years/academic-years.module';
+import { AnnouncementsModule } from './announcements/announcements.module';
+import { DashboardModule } from './dashboard/dashboard.module';
+import { DuesConfigModule } from './dues-config/dues-config.module';
+import { EventsModule } from './events/events.module';
+import { ExecutivesModule } from './executives/executives.module';
 import { MembersModule } from './members/members.module';
 import { PaymentsModule } from './payments/payments.module';
-import { DashboardModule } from './dashboard/dashboard.module';
 import { PositionsModule } from './positions/positions.module';
-import { ExecutivesModule } from './executives/executives.module';
-import { AnnouncementsModule } from './announcements/announcements.module';
-import { EventsModule } from './events/events.module';
 import { ReportsModule } from './reports/reports.module';
-import { AuditLogsModule } from './audit-logs/audit-logs.module';
 import { SettingsModule } from './settings/settings.module';
-import { DuesConfigModule } from './dues-config/dues-config.module';
-import { AcademicYearsModule } from './academic-years/academic-years.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
+    // 1. Configuration
     ConfigModule.forRoot({
       isGlobal: true,
     }),
 
-    DuesConfigModule,
-    SettingsModule,
+    // 2. Core / Infrastructure
     PrismaModule,
     AuthModule,
-    UsersModule,
+    AuditLogsModule,
+
+    // 3. Feature Modules (Alphabetical Order)
+    AcademicYearsModule,
+    AnnouncementsModule,
+    DashboardModule,
+    DuesConfigModule,
+    EventsModule,
+    ExecutivesModule,
     MembersModule,
     PaymentsModule,
-    DashboardModule,
     PositionsModule,
-    ExecutivesModule,
-    AnnouncementsModule,
-    EventsModule,
     ReportsModule,
-    AuditLogsModule,
     SettingsModule,
-    DuesConfigModule,
-    AcademicYearsModule,
+    UsersModule,
   ],
   controllers: [AppController],
   providers: [AppService],

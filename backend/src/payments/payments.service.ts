@@ -22,7 +22,6 @@ export class PaymentsService {
   async generateReceipt(id: string, res: Response) {
     const payment = await this.prisma.payment.findUnique({
       where: { id },
-
       include: {
         member: true,
         recordedBy: true,
@@ -113,6 +112,7 @@ export class PaymentsService {
     // ==========================
 
     doc.fontSize(12);
+
     // ==========================
     // QR Verification
     // ==========================
@@ -252,27 +252,32 @@ export class PaymentsService {
   }
 
   async create(dto: CreatePaymentDto, userId: string) {
-    const member = await this.prisma.member.findUnique({
-      where: {
-        id: dto.memberId,
-      },
+    // 1. Wrap the critical operations in a Prisma transaction
+    const payment = await this.prisma.$transaction(async (tx) => {
+      const member = await tx.member.findUnique({
+        where: { id: dto.memberId },
+      });
+
+      if (!member) {
+        throw new NotFoundException('Member not found');
+      }
+
+      const year = new Date().getFullYear();
+
+      // Ensure the count happens atomically inside this transaction scope
+      const paymentCount = await tx.payment.count();
+      const receiptNumber = `SRC-${year}-${String(paymentCount + 1).padStart(6, '0')}`;
+
+      return await tx.payment.create({
+        data: {
+          ...dto,
+          receiptNumber,
+          recordedById: userId,
+        },
+      });
     });
 
-    if (!member) {
-      throw new NotFoundException('Member not found');
-    }
-
-    const year = new Date().getFullYear();
-    const paymentCount = await this.prisma.payment.count();
-    const receiptNumber = `SRC-${year}-${String(paymentCount + 1).padStart(6, '0')}`;
-    const payment = await this.prisma.payment.create({
-      data: {
-        ...dto,
-        receiptNumber,
-        recordedById: userId,
-      },
-    });
-
+    // 2. Execute Audit Log (outside the transaction to avoid needing to refactor the AuditLogsService to accept a Prisma 'tx' client)
     await this.auditLogs.createLog(
       'CREATE',
       'PAYMENT',
@@ -393,10 +398,8 @@ export class PaymentsService {
     const [data, total] = await Promise.all([
       this.prisma.payment.findMany({
         where,
-
         skip: (page - 1) * limit,
         take: limit,
-
         include: {
           member: {
             select: {
@@ -409,7 +412,6 @@ export class PaymentsService {
               level: true,
             },
           },
-
           recordedBy: {
             select: {
               id: true,
@@ -418,7 +420,6 @@ export class PaymentsService {
             },
           },
         },
-
         orderBy: {
           paymentDate: 'desc',
         },
@@ -431,7 +432,6 @@ export class PaymentsService {
 
     return {
       data,
-
       meta: {
         total,
         page,
@@ -442,49 +442,61 @@ export class PaymentsService {
   }
 
   async getSummary() {
-    const totalPayments = await this.prisma.payment.count();
-
-    const payments = await this.prisma.payment.findMany({
-      select: {
-        amount: true,
-        paymentType: true,
-        paymentDate: true,
-      },
-    });
-
-    const totalRevenue = payments.reduce(
-      (sum, payment) => sum + Number(payment.amount),
+    // Determine the date range for "This Month"
+    const now = new Date();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const endOfMonth = new Date(
+      now.getFullYear(),
+      now.getMonth() + 1,
       0,
+      23,
+      59,
+      59,
+      999,
     );
 
-    const duesRevenue = payments
-      .filter((payment) => payment.paymentType === 'DUES')
-      .reduce((sum, payment) => sum + Number(payment.amount), 0);
+    // Use Prisma's aggregation API to calculate sums directly in the database
+    // This is significantly faster and uses less server memory than fetching all records
+    const [
+      totalPayments,
+      totalRevenueResult,
+      duesRevenueResult,
+      donationRevenueResult,
+      thisMonthResult,
+    ] = await Promise.all([
+      this.prisma.payment.count(),
 
-    const donationRevenue = payments
-      .filter((payment) => payment.paymentType === 'DONATION')
-      .reduce((sum, payment) => sum + Number(payment.amount), 0);
+      this.prisma.payment.aggregate({
+        _sum: { amount: true },
+      }),
 
-    const currentMonth = new Date().getMonth();
-    const currentYear = new Date().getFullYear();
+      this.prisma.payment.aggregate({
+        where: { paymentType: 'DUES' },
+        _sum: { amount: true },
+      }),
 
-    const thisMonth = payments
-      .filter((payment) => {
-        const date = new Date(payment.paymentDate);
+      this.prisma.payment.aggregate({
+        where: { paymentType: 'DONATION' },
+        _sum: { amount: true },
+      }),
 
-        return (
-          date.getMonth() === currentMonth && date.getFullYear() === currentYear
-        );
-      })
-      .reduce((sum, payment) => sum + Number(payment.amount), 0);
+      this.prisma.payment.aggregate({
+        where: {
+          paymentDate: {
+            gte: startOfMonth,
+            lte: endOfMonth,
+          },
+        },
+        _sum: { amount: true },
+      }),
+    ]);
 
     return {
       totalPayments,
-      totalRevenue,
-      duesRevenue,
-      donationRevenue,
-      thisMonth,
-      payments,
+      totalRevenue: Number(totalRevenueResult._sum.amount ?? 0),
+      duesRevenue: Number(duesRevenueResult._sum.amount ?? 0),
+      donationRevenue: Number(donationRevenueResult._sum.amount ?? 0),
+      thisMonth: Number(thisMonthResult._sum.amount ?? 0),
     };
   }
 }

@@ -14,15 +14,19 @@ export class AuditLogsService {
     entityId?: string,
     description?: string,
     metadata?: unknown,
+    tx?: Prisma.TransactionClient, // Upgrade: Allows this method to participate in external transactions
   ) {
-    return this.prisma.auditLog.create({
+    // If an external transaction client is provided, use it. Otherwise, use the default Prisma client.
+    const client = tx || this.prisma;
+
+    return client.auditLog.create({
       data: {
         action,
         entity,
         userId,
         entityId,
         description,
-        metadata: metadata as object | undefined,
+        metadata: metadata as Prisma.InputJsonValue,
       },
     });
   }
@@ -42,7 +46,6 @@ export class AuditLogsService {
               mode: 'insensitive',
             },
           },
-
           {
             user: {
               email: {

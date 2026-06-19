@@ -6,15 +6,17 @@ import {
   Patch,
   Param,
   Delete,
+  UseGuards,
 } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
+
 import { AnnouncementsService } from './announcements.service';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
-import { UseGuards } from '@nestjs/common';
+
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
-import { UserRole } from '@prisma/client';
 
 @Controller('announcements')
 export class AnnouncementsController {
@@ -27,17 +29,26 @@ export class AnnouncementsController {
     return this.announcementsService.create(createAnnouncementDto);
   }
 
+  // ADMIN ONLY: Can see all announcements, including unpublished drafts
   @Get()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   findAll() {
     return this.announcementsService.findAll();
   }
 
+  // ALL USERS: Can see only published announcements
   @Get('published')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER, UserRole.PATRON)
   getPublished() {
     return this.announcementsService.getPublished();
   }
 
+  // ALL USERS: Can read a specific announcement
   @Get(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER, UserRole.PATRON)
   findOne(@Param('id') id: string) {
     return this.announcementsService.findOne(id);
   }

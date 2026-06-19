@@ -1,41 +1,86 @@
-import { IsEmail, IsOptional, IsString } from 'class-validator';
+import {
+  IsEmail,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Length,
+  IsPhoneNumber,
+} from 'class-validator';
+import { Transform } from 'class-transformer';
 
 export class CreateMemberDto {
+  @Transform(
+    ({ value }) => (typeof value === 'string' ? value.trim() : value) as string,
+  )
+  @IsNotEmpty()
   @IsString()
+  @Length(2, 50)
   firstName: string;
 
+  @Transform(
+    ({ value }) => (typeof value === 'string' ? value.trim() : value) as string,
+  )
+  @IsNotEmpty()
   @IsString()
+  @Length(2, 50)
   lastName: string;
 
   @IsOptional()
+  @Transform(
+    ({ value }) =>
+      (typeof value === 'string' ? value.trim() : value) as string | undefined,
+  )
   @IsString()
   otherNames?: string;
 
   @IsOptional()
   @IsEmail()
+  @Transform(
+    ({ value }) =>
+      (typeof value === 'string' ? value.trim().toLowerCase() : value) as
+        | string
+        | undefined,
+  )
   email?: string;
 
   @IsOptional()
-  @IsString()
+  @IsPhoneNumber('GH') // Added 'GH' region code as you are located in Ghana
   phone?: string;
 
   @IsOptional()
-  @IsString()
+  @IsPhoneNumber('GH')
   whatsappNumber?: string;
 
   @IsOptional()
+  @Transform(
+    ({ value }) =>
+      (typeof value === 'string' ? value.trim() : value) as string | undefined,
+  )
   @IsString()
+  @Length(5, 20)
   indexNumber?: string;
 
   @IsOptional()
+  @Transform(
+    ({ value }) =>
+      (typeof value === 'string' ? value.trim() : value) as string | undefined,
+  )
   @IsString()
   department?: string;
 
   @IsOptional()
+  @Transform(
+    ({ value }) =>
+      (typeof value === 'string' ? value.trim() : value) as string | undefined,
+  )
   @IsString()
   programme?: string;
 
   @IsOptional()
+  @Transform(
+    ({ value }) =>
+      (typeof value === 'string' ? value.trim() : value) as string | undefined,
+  )
   @IsString()
   level?: string;
 }

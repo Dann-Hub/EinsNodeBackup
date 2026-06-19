@@ -7,7 +7,6 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-
 import { UserRole } from '@prisma/client';
 
 import { AcademicYearsService } from './academic-years.service';
@@ -24,10 +23,7 @@ export class AcademicYearsController {
 
   @Post()
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  create(
-    @Body()
-    dto: CreateAcademicYearDto,
-  ) {
+  create(@Body() dto: CreateAcademicYearDto) {
     return this.academicYearsService.create(dto);
   }
 
@@ -38,16 +34,15 @@ export class AcademicYearsController {
   }
 
   @Get('active')
+  // Explicitly allowing all authenticated roles to view the active academic year
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER, UserRole.PATRON)
   getActive() {
     return this.academicYearsService.getActive();
   }
 
   @Patch(':id/activate')
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  activate(
-    @Param('id')
-    id: string,
-  ) {
+  activate(@Param('id') id: string) {
     return this.academicYearsService.activate(id);
   }
 }

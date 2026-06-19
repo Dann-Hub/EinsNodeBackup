@@ -1,13 +1,22 @@
-import { IsBoolean, IsDateString, IsOptional, IsUUID } from 'class-validator';
+import {
+  IsBoolean,
+  IsDateString,
+  IsNotEmpty,
+  IsOptional,
+  IsUUID,
+} from 'class-validator';
 
 export class CreateExecutiveDto {
   @IsUUID()
+  @IsNotEmpty()
   memberId: string;
 
   @IsUUID()
+  @IsNotEmpty()
   positionId: string;
 
   @IsDateString()
+  @IsNotEmpty()
   startDate: string;
 
   @IsOptional()

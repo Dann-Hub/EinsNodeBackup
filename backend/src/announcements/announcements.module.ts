@@ -9,5 +9,6 @@ import { PrismaModule } from '../prisma/prisma.module';
   imports: [PrismaModule],
   controllers: [AnnouncementsController],
   providers: [AnnouncementsService],
+  exports: [AnnouncementsService], // Exported so Dashboard or Notification modules can fetch recent announcements
 })
 export class AnnouncementsModule {}

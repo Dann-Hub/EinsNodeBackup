@@ -1,5 +1,5 @@
 import { IsEnum, IsInt, IsOptional, IsString, Min } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Type, Transform } from 'class-transformer';
 import { MembershipStatus } from '@prisma/client';
 
 export class MemberQueryDto {
@@ -32,6 +32,11 @@ export class MemberQueryDto {
   membershipStatus?: MembershipStatus;
 
   @IsOptional()
+  // Explicitly casting the result of the Transform callback resolves the unsafe return error
+  @Transform(
+    ({ value }) =>
+      (typeof value === 'string' ? value.trim() : value) as string | undefined,
+  )
   @IsString()
   search?: string;
 }

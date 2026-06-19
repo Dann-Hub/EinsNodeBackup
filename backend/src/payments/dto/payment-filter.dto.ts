@@ -5,7 +5,15 @@ import {
   PaymentType,
 } from '@prisma/client';
 
-import { IsEnum, IsOptional, IsString } from 'class-validator';
+import {
+  IsEnum,
+  IsOptional,
+  IsString,
+  IsInt,
+  Min,
+  IsDateString,
+} from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class PaymentFilterDto {
   @IsOptional()
@@ -29,17 +37,26 @@ export class PaymentFilterDto {
   memberId?: string;
 
   @IsOptional()
-  @IsString()
+  @IsDateString()
   startDate?: string;
 
   @IsOptional()
-  @IsString()
+  @IsDateString()
   endDate?: string;
 
   @IsOptional()
   @IsString()
   search?: string;
 
-  page?: number;
-  limit?: number;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number = 1;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  limit?: number = 20;
 }

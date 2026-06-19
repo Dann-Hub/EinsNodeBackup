@@ -1,8 +1,19 @@
-import { Body, Controller, Get, Param, Put, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Put,
+  UseGuards,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
+// Corrected import: Use SystemSetting instead of Setting
+import { UserRole, SystemSetting } from '@prisma/client';
+
 import { SettingsService } from './settings.service';
 import { UpdateSettingDto } from './dto/update-setting.dto';
 import { Roles } from '../auth/roles.decorator';
-import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 
@@ -13,20 +24,20 @@ export class SettingsController {
   constructor(private readonly settingsService: SettingsService) {}
 
   @Get()
-  getAll() {
+  @HttpCode(HttpStatus.OK)
+  async getAll(): Promise<SystemSetting[]> {
     return this.settingsService.getAll();
   }
 
   @Get(':key')
-  getOne(
-    @Param('key')
-    key: string,
-  ) {
+  @HttpCode(HttpStatus.OK)
+  async getOne(@Param('key') key: string): Promise<SystemSetting> {
     return this.settingsService.get(key);
   }
 
   @Put()
-  update(@Body() dto: UpdateSettingDto) {
+  @HttpCode(HttpStatus.OK)
+  async update(@Body() dto: UpdateSettingDto): Promise<SystemSetting> {
     return this.settingsService.update(dto);
   }
 }

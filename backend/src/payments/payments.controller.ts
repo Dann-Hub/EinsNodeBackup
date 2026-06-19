@@ -1,16 +1,25 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { PaymentsService } from './payments.service';
-import { CreatePaymentDto } from './dto/create-payment.dto';
-import { CurrentUser } from '../auth/current-user.decorator';
-import type { AuthUser } from '../auth/interfaces/auth-user.interface';
-import { Query } from '@nestjs/common';
-import { PaymentFilterDto } from './dto/payment-filter.dto';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import type { Response } from 'express';
-import { Res } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
+
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
-import { UserRole } from '@prisma/client';
+import { CurrentUser } from '../auth/current-user.decorator';
+import type { AuthUser } from '../auth/interfaces/auth-user.interface';
+
+import { PaymentsService } from './payments.service';
+import { CreatePaymentDto } from './dto/create-payment.dto';
+import { PaymentFilterDto } from './dto/payment-filter.dto';
 
 @Controller('payments')
 export class PaymentsController {
@@ -44,11 +53,9 @@ export class PaymentsController {
     return this.paymentsService.generateReceipt(id, res);
   }
 
+  // Public Route - No Auth Guards so the QR Code scanner can read it
   @Get('verify/:receiptNumber')
-  verifyReceipt(
-    @Param('receiptNumber')
-    receiptNumber: string,
-  ) {
+  verifyReceipt(@Param('receiptNumber') receiptNumber: string) {
     return this.paymentsService.verifyReceipt(receiptNumber);
   }
 }

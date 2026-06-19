@@ -52,29 +52,37 @@ export class AcademicYearsService {
   }
 
   async activate(id: string) {
-    const year = await this.prisma.academicYear.findUnique({
-      where: {
-        id,
-      },
-    });
+    // Wrap the deactivation and activation in a transaction to prevent a state
+    // where NO academic year is active if the server crashes mid-request.
+    return this.prisma.$transaction(async (tx) => {
+      const year = await tx.academicYear.findUnique({
+        where: { id },
+      });
 
-    if (!year) {
-      throw new NotFoundException('Academic year not found');
-    }
+      if (!year) {
+        throw new NotFoundException('Academic year not found');
+      }
 
-    await this.prisma.academicYear.updateMany({
-      data: {
-        isActive: false,
-      },
-    });
+      // Optimization: If it's already active, no need to touch the database again
+      if (year.isActive) {
+        return year;
+      }
 
-    return this.prisma.academicYear.update({
-      where: {
-        id,
-      },
-      data: {
-        isActive: true,
-      },
+      // Only deactivate years that are currently active (usually just 1)
+      await tx.academicYear.updateMany({
+        where: {
+          isActive: true,
+        },
+        data: {
+          isActive: false,
+        },
+      });
+
+      // Activate the target year
+      return tx.academicYear.update({
+        where: { id },
+        data: { isActive: true },
+      });
     });
   }
 }

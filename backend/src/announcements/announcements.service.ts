@@ -9,13 +9,13 @@ import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 export class AnnouncementsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  create(dto: CreateAnnouncementDto) {
+  async create(dto: CreateAnnouncementDto) {
     return this.prisma.announcement.create({
       data: dto,
     });
   }
 
-  findAll() {
+  async findAll() {
     return this.prisma.announcement.findMany({
       orderBy: {
         createdAt: 'desc',
@@ -36,6 +36,7 @@ export class AnnouncementsService {
   }
 
   async update(id: string, dto: UpdateAnnouncementDto) {
+    // Check if it exists first to ensure a clean 404 is thrown if not found
     await this.findOne(id);
 
     return this.prisma.announcement.update({
@@ -45,6 +46,7 @@ export class AnnouncementsService {
   }
 
   async remove(id: string) {
+    // Check if it exists first to ensure a clean 404 is thrown if not found
     await this.findOne(id);
 
     return this.prisma.announcement.delete({
@@ -52,12 +54,11 @@ export class AnnouncementsService {
     });
   }
 
-  getPublished() {
+  async getPublished() {
     return this.prisma.announcement.findMany({
       where: {
         published: true,
       },
-
       orderBy: {
         createdAt: 'desc',
       },

@@ -1,4 +1,11 @@
-import { IsEnum, IsNumber, IsOptional, IsString } from 'class-validator';
+import {
+  IsEnum,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsNotEmpty,
+  IsPositive,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import {
   PaymentChannel,
@@ -9,22 +16,28 @@ import {
 
 export class CreatePaymentDto {
   @IsString()
+  @IsNotEmpty()
   memberId: string;
 
   @Type(() => Number)
   @IsNumber()
+  @IsPositive({ message: 'Payment amount must be greater than zero' })
   amount: number;
 
   @IsEnum(PaymentType)
+  @IsNotEmpty()
   paymentType: PaymentType;
 
   @IsEnum(PaymentMethod)
+  @IsNotEmpty()
   paymentMethod: PaymentMethod;
 
   @IsEnum(PaymentStatus)
+  @IsNotEmpty()
   paymentStatus: PaymentStatus;
 
   @IsEnum(PaymentChannel)
+  @IsNotEmpty()
   paymentChannel: PaymentChannel;
 
   @IsOptional()

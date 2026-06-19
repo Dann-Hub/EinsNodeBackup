@@ -1,13 +1,9 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { ROLES_KEY } from './roles.decorator';
 import { UserRole } from '@prisma/client';
 
-interface JwtUser {
-  userId: string;
-  email: string;
-  role: UserRole;
-}
+import { ROLES_KEY } from './roles.decorator';
+import type { AuthUser } from './interfaces/auth-user.interface';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -23,10 +19,14 @@ export class RolesGuard implements CanActivate {
       return true;
     }
 
-    const request = context.switchToHttp().getRequest<{
-      user: JwtUser;
-    }>();
+    const request = context.switchToHttp().getRequest<{ user?: AuthUser }>();
+    const user = request.user;
 
-    return requiredRoles.includes(request.user.role);
+    if (!user) {
+      return false;
+    }
+
+    // FIX: Cast user.role as UserRole to satisfy the strict Array.includes type check
+    return requiredRoles.includes(user.role as UserRole);
   }
 }

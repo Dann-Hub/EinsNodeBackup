@@ -1,5 +1,12 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
-
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 
 import { CreateDuesConfigDto } from './dto/create-dues-config.dto';
@@ -16,14 +23,13 @@ export class DuesConfigController {
   constructor(private readonly duesConfigService: DuesConfigService) {}
 
   @Post()
-  create(
-    @Body()
-    dto: CreateDuesConfigDto,
-  ) {
+  @HttpCode(HttpStatus.CREATED)
+  create(@Body() dto: CreateDuesConfigDto) {
     return this.duesConfigService.create(dto);
   }
 
   @Get('active')
+  @HttpCode(HttpStatus.OK)
   getActiveConfig() {
     return this.duesConfigService.getActiveConfig();
   }
