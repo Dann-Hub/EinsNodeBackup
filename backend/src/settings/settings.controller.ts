@@ -18,8 +18,11 @@ export class SettingsController {
   }
 
   @Get(':key')
-  getByKey(@Param('key') key: string) {
-    return this.settingsService.getByKey(key);
+  getOne(
+    @Param('key')
+    key: string,
+  ) {
+    return this.settingsService.get(key);
   }
 
   @Put()

@@ -13,7 +13,6 @@ import { Roles } from '../auth/roles.decorator';
 import { UserRole } from '@prisma/client';
 
 @Controller('payments')
-@UseGuards(JwtAuthGuard)
 export class PaymentsController {
   constructor(private readonly paymentsService: PaymentsService) {}
 

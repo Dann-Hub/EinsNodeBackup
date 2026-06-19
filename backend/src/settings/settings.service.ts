@@ -14,11 +14,9 @@ export class SettingsService {
     });
   }
 
-  async getByKey(key: string) {
+  async get(key: string) {
     return this.prisma.systemSetting.findUnique({
-      where: {
-        key,
-      },
+      where: { key },
     });
   }
 

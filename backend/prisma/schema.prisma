@@ -21,6 +21,11 @@ enum MembershipStatus {
   DECEASED
 }
 
+enum MemberCategory {
+  NEW
+  CONTINUING
+}
+
 enum Gender {
   MALE
   FEMALE
@@ -99,6 +104,7 @@ model Member {
   employments        Employment[]
   payments           Payment[]
   photoUrl           String?
+  memberCategory     MemberCategory   @default(NEW)
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
 }
@@ -213,4 +219,26 @@ model SystemSetting {
   value     String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+model AcademicYear {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  isActive  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  duesConfigs DuesConfiguration[]
+}
+
+model DuesConfiguration {
+  id                   String       @id @default(uuid())
+  academicYearId       String
+  academicYear         AcademicYear @relation(fields: [academicYearId], references: [id])
+  newMemberDues        Decimal      @db.Decimal(10, 2)
+  continuingMemberDues Decimal      @db.Decimal(10, 2)
+  membershipCardFee    Decimal      @db.Decimal(10, 2)
+  tshirtFee            Decimal      @db.Decimal(10, 2)
+  isActive             Boolean      @default(false)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
 }
