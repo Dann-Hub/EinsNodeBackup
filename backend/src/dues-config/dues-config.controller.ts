@@ -1,36 +1,56 @@
 import {
-  Body,
   Controller,
   Get,
-  HttpCode,
-  HttpStatus,
   Post,
-  UseGuards,
+  Body,
+  Patch,
+  Param,
+  Delete,
 } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
-
-import { CreateDuesConfigDto } from './dto/create-dues-config.dto';
 import { DuesConfigService } from './dues-config.service';
-
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { RolesGuard } from '../auth/roles.guard';
-import { Roles } from '../auth/roles.decorator';
+import { CreateDuesConfigDto } from './dto/create-dues-config.dto';
+import { UpdateDuesConfigDto } from './dto/update-dues-config.dto';
 
 @Controller('dues-config')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
 export class DuesConfigController {
   constructor(private readonly duesConfigService: DuesConfigService) {}
 
   @Post()
-  @HttpCode(HttpStatus.CREATED)
-  create(@Body() dto: CreateDuesConfigDto) {
-    return this.duesConfigService.create(dto);
+  create(@Body() createDuesConfigDto: CreateDuesConfigDto) {
+    return this.duesConfigService.create(createDuesConfigDto);
   }
 
+  @Get()
+  findAll() {
+    return this.duesConfigService.findAll();
+  }
+
+  // --- ADD THE ACTIVE ROUTE HERE (MUST BE BEFORE :year) ---
   @Get('active')
-  @HttpCode(HttpStatus.OK)
-  getActiveConfig() {
-    return this.duesConfigService.getActiveConfig();
+  getActive() {
+    return this.duesConfigService.getActive();
+  }
+
+  // Expects the year string (e.g., "2025%2F2026")
+  @Get(':year')
+  findOne(@Param('year') year: string) {
+    return this.duesConfigService.findByYear(year);
+  }
+  @Patch(':year/activate')
+  setActiveYear(@Param('year') year: string) {
+    return this.duesConfigService.setActiveYear(year);
+  }
+
+  @Patch(':year')
+  update(
+    @Param('year') year: string,
+    @Body() updateDuesConfigDto: UpdateDuesConfigDto,
+  ) {
+    return this.duesConfigService.update(year, updateDuesConfigDto);
+  }
+
+  @Delete(':year')
+  remove(@Param('year') year: string) {
+    return this.duesConfigService.remove(year);
   }
 }

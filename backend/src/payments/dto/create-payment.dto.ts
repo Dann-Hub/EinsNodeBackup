@@ -7,17 +7,13 @@ import {
   IsPositive,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import {
-  PaymentChannel,
-  PaymentMethod,
-  PaymentStatus,
-  PaymentType,
-} from '@prisma/client';
+import { PaymentChannel, PaymentMethod, PaymentType } from '@prisma/client';
 
 export class CreatePaymentDto {
+  // --- REPLACED: memberId, indexNumber, and referenceNumber ---
   @IsString()
   @IsNotEmpty()
-  memberId: string;
+  memberIdentifier: string;
 
   @Type(() => Number)
   @IsNumber()
@@ -31,10 +27,6 @@ export class CreatePaymentDto {
   @IsEnum(PaymentMethod)
   @IsNotEmpty()
   paymentMethod: PaymentMethod;
-
-  @IsEnum(PaymentStatus)
-  @IsNotEmpty()
-  paymentStatus: PaymentStatus;
 
   @IsEnum(PaymentChannel)
   @IsNotEmpty()

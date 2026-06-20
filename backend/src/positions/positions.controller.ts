@@ -9,7 +9,6 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
-  ParseUUIDPipe,
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { PositionsService } from './positions.service';
@@ -37,28 +36,26 @@ export class PositionsController {
     return this.positionsService.findAll();
   }
 
-  @Get(':id')
+  // --- REFACTORED: Accept title instead of ID, removed UUID Pipe ---
+  @Get(':title')
   @HttpCode(HttpStatus.OK)
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return this.positionsService.findOne(id);
+  findOne(@Param('title') title: string) {
+    return this.positionsService.findOne(title);
   }
 
-  @Patch(':id')
+  @Patch(':title')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
-  update(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: UpdatePositionDto,
-  ) {
-    return this.positionsService.update(id, dto);
+  update(@Param('title') title: string, @Body() dto: UpdatePositionDto) {
+    return this.positionsService.update(title, dto);
   }
 
-  @Delete(':id')
+  @Delete(':title')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.positionsService.remove(id);
+  remove(@Param('title') title: string) {
+    return this.positionsService.remove(title);
   }
 }

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
-import { MembersController } from './members.controller';
 import { MembersService } from './members.service';
+import { MembersController } from './members.controller';
+// Import your other modules like Prisma/AuditLogs if they aren't globally scoped
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 
@@ -8,5 +9,6 @@ import { AuditLogsModule } from '../audit-logs/audit-logs.module';
   imports: [PrismaModule, AuditLogsModule],
   controllers: [MembersController],
   providers: [MembersService],
+  exports: [MembersService], // <-- This MUST be its own array
 })
 export class MembersModule {}

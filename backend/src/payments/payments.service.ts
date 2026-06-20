@@ -4,12 +4,15 @@ import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentFilterDto } from './dto/payment-filter.dto';
 import { Prisma } from '@prisma/client';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { SettingsService } from '../settings/settings.service';
+import { MembersService } from '../members/members.service'; // <-- ADDED IMPORT
 import PDFDocument from 'pdfkit';
 import { Response } from 'express';
-import { SettingsService } from '../settings/settings.service';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as QRCode from 'qrcode';
+import { DuesConfigService } from '../dues-config/dues-config.service';
+import { PaymentStatus } from '@prisma/client';
 
 @Injectable()
 export class PaymentsService {
@@ -17,11 +20,23 @@ export class PaymentsService {
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
     private readonly settingsService: SettingsService,
+    private readonly membersService: MembersService,
+    private readonly duesConfigService: DuesConfigService,
   ) {}
 
-  async generateReceipt(id: string, res: Response) {
-    const payment = await this.prisma.payment.findUnique({
-      where: { id },
+  async generateReceipt(identifier: string, res: Response) {
+    // --- REFACTORED: Search by Member's Index or Reference Number ---
+    const payment = await this.prisma.payment.findFirst({
+      where: {
+        member: {
+          OR: [{ indexNumber: identifier }, { referenceNumber: identifier }],
+        },
+      },
+      // CRITICAL: Since a member can have multiple payments,
+      // we must sort by date to grab their most recent one!
+      orderBy: {
+        paymentDate: 'desc',
+      },
       include: {
         member: true,
         recordedBy: true,
@@ -29,29 +44,40 @@ export class PaymentsService {
     });
 
     if (!payment) {
-      throw new NotFoundException('Payment not found');
+      throw new NotFoundException(
+        `No payment history found for student with identifier: ${identifier}`,
+      );
     }
 
-    const [associationName, address, phone, email, website, academicYear] =
-      await Promise.all([
+    // 1. Fetch Organization Info from SettingsService
+    const [associationName, address, phone, email, website] = await Promise.all(
+      [
         this.settingsService.get('ASSOCIATION_NAME'),
         this.settingsService.get('ADDRESS'),
         this.settingsService.get('PHONE'),
         this.settingsService.get('EMAIL'),
         this.settingsService.get('WEBSITE'),
-        this.settingsService.get('CURRENT_ACADEMIC_YEAR'),
-      ]);
+      ],
+    );
+
+    // 2. Fetch the Active Academic Year from DuesConfigService!
+    let currentAcademicYear = 'N/A';
+    try {
+      const activeDues = await this.duesConfigService.getActive();
+      currentAcademicYear = activeDues.year;
+    } catch (error) {
+      // Safe fallback just in case an admin hasn't activated a year yet
+      currentAcademicYear = new Date().getFullYear().toString();
+    }
 
     const orgName = associationName?.value ?? 'EINS ASSOCIATION';
     const orgAddress = address?.value ?? 'Sunyani, Ghana';
     const orgPhone = phone?.value ?? '+233XXXXXXXXX';
     const orgEmail = email?.value ?? 'info@eins.org';
     const orgWebsite = website?.value ?? 'www.eins.org';
-    const currentAcademicYear = academicYear?.value ?? '2025/2026';
 
-    const doc = new PDFDocument({
-      margin: 50,
-    });
+    // ... (The rest of your PDFKit drawing logic remains exactly the same below this line!)
+    const doc = new PDFDocument({ margin: 50 });
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
@@ -122,7 +148,9 @@ export class PaymentsService {
     doc.text(`Receipt Number: ${receiptNo}`);
     doc.text(`Academic Year: ${currentAcademicYear}`);
     doc.text(`Name: ${payment.member.firstName} ${payment.member.lastName}`);
-    doc.text(`Index Number: ${payment.member.indexNumber}`);
+    doc.text(
+      `Index/Ref Number: ${payment.member.indexNumber || payment.member.referenceNumber || 'N/A'}`,
+    );
     doc.text(`Department: ${payment.member.department ?? 'N/A'}`);
     doc.text(`Programme: ${payment.member.programme ?? 'N/A'}`);
     doc.text(`Level: ${payment.member.level ?? 'N/A'}`);
@@ -252,38 +280,71 @@ export class PaymentsService {
   }
 
   async create(dto: CreatePaymentDto, userId: string) {
-    // 1. Wrap the critical operations in a Prisma transaction
-    const payment = await this.prisma.$transaction(async (tx) => {
-      const member = await tx.member.findUnique({
-        where: { id: dto.memberId },
-      });
+    // 1. Translate the Index/Reference number
+    const member = await this.membersService.findOne(dto.memberIdentifier);
 
-      if (!member) {
-        throw new NotFoundException('Member not found');
+    // 2. Fetch the Active Dues Configuration
+    const activeDues = await this.duesConfigService.getActive();
+
+    // 3. Wrap everything in a transaction
+    const payment = await this.prisma.$transaction(async (tx) => {
+      // --- START AUTOMATED STATUS LOGIC ---
+      let calculatedStatus: PaymentStatus = PaymentStatus.PARTIAL;
+
+      if (dto.paymentType === 'DUES') {
+        const isNewMember = member.level === '100';
+        const expectedAmount = isNewMember
+          ? Number(activeDues.newMemberDues)
+          : Number(activeDues.continuingMemberDues);
+
+        const previousPayments = await tx.payment.aggregate({
+          where: {
+            memberId: member.id,
+            paymentType: 'DUES',
+          },
+          _sum: { amount: true },
+        });
+
+        const totalPaidSoFar = Number(previousPayments._sum.amount || 0);
+        const newTotal = totalPaidSoFar + Number(dto.amount);
+
+        if (newTotal >= expectedAmount) {
+          // 2. Use the Enum here
+          calculatedStatus = PaymentStatus.FULL;
+        }
+      } else {
+        // 3. Use the Enum here
+        calculatedStatus = PaymentStatus.FULL;
       }
+      // --- END AUTOMATED STATUS LOGIC ---
 
       const year = new Date().getFullYear();
-
-      // Ensure the count happens atomically inside this transaction scope
       const paymentCount = await tx.payment.count();
       const receiptNumber = `SRC-${year}-${String(paymentCount + 1).padStart(6, '0')}`;
 
-      return await tx.payment.create({
+      return tx.payment.create({
         data: {
-          ...dto,
+          amount: dto.amount,
+          paymentType: dto.paymentType,
+          paymentMethod: dto.paymentMethod,
+          paymentStatus: calculatedStatus, // <-- Use the system-calculated status
+          paymentChannel: dto.paymentChannel,
+          purpose: dto.purpose,
+          transactionReference: dto.transactionReference,
+          notes: dto.notes,
           receiptNumber,
+          memberId: member.id,
           recordedById: userId,
         },
       });
     });
 
-    // 2. Execute Audit Log (outside the transaction to avoid needing to refactor the AuditLogsService to accept a Prisma 'tx' client)
     await this.auditLogs.createLog(
       'CREATE',
       'PAYMENT',
       undefined,
       payment.id,
-      `Recorded payment of GHS ${Number(payment.amount).toFixed(2)}`,
+      `Recorded payment of GHS ${Number(payment.amount).toFixed(2)} for ${member.indexNumber || member.referenceNumber}. Status: ${payment.paymentStatus}`,
     );
 
     return payment;
@@ -334,6 +395,15 @@ export class PaymentsService {
         {
           member: {
             indexNumber: {
+              contains: search,
+              mode: 'insensitive',
+            },
+          },
+        },
+        // --- ADD THIS NEW BLOCK ---
+        {
+          member: {
+            referenceNumber: {
               contains: search,
               mode: 'insensitive',
             },
@@ -407,6 +477,7 @@ export class PaymentsService {
               firstName: true,
               lastName: true,
               indexNumber: true,
+              referenceNumber: true,
               department: true,
               programme: true,
               level: true,

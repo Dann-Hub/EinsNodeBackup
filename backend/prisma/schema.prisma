@@ -80,6 +80,7 @@ model User {
 model Member {
   id                 String           @id @default(uuid())
   indexNumber        String?          @unique
+  referenceNumber    String?          @unique // ADDED: For fresh students without index numbers
   firstName          String
   lastName           String
   otherNames         String?
@@ -112,6 +113,7 @@ model Member {
 
   @@index([phone])
   @@index([indexNumber])
+  @@index([referenceNumber]) // ADDED: Index for fast lookups during registration
   @@index([lastName, firstName])
 }
 
@@ -232,19 +234,17 @@ model AcademicYear {
   name      String   @unique
   isActive  Boolean  @default(false)
   createdAt DateTime @default(now())
-
-  duesConfigs DuesConfiguration[]
 }
 
 model DuesConfiguration {
-  id                   String       @id @default(uuid())
-  academicYearId       String
-  academicYear         AcademicYear @relation(fields: [academicYearId], references: [id])
-  newMemberDues        Decimal      @db.Decimal(10, 2)
-  continuingMemberDues Decimal      @db.Decimal(10, 2)
-  membershipCardFee    Decimal      @db.Decimal(10, 2)
-  tshirtFee            Decimal      @db.Decimal(10, 2)
-  isActive             Boolean      @default(false)
-  createdAt            DateTime     @default(now())
-  updatedAt            DateTime     @updatedAt
+  id                   String   @id @default(uuid())
+  year                 String   @unique
+  newMemberDues        Decimal  @db.Decimal(10, 2)
+  continuingMemberDues Decimal  @db.Decimal(10, 2)
+  membershipCardFee    Decimal  @db.Decimal(10, 2)
+  tshirtFee            Decimal  @db.Decimal(10, 2)
+  isActive             Boolean  @default(false)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  academicYearId       String?
 }

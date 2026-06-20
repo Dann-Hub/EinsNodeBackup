@@ -46,13 +46,15 @@ export class PaymentsController {
     return this.paymentsService.getSummary();
   }
 
-  @Get(':id/receipt')
+  @Get(':identifier/receipt')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
-  async downloadReceipt(@Param('id') id: string, @Res() res: Response) {
-    return this.paymentsService.generateReceipt(id, res);
+  async downloadReceipt(
+    @Param('identifier') identifier: string,
+    @Res() res: Response,
+  ) {
+    return this.paymentsService.generateReceipt(identifier, res);
   }
-
   // Public Route - No Auth Guards so the QR Code scanner can read it
   @Get('verify/:receiptNumber')
   verifyReceipt(@Param('receiptNumber') receiptNumber: string) {

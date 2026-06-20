@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  NotFoundException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -18,25 +19,49 @@ export class AuthService {
   ) {}
 
   async register(dto: RegisterDto) {
-    // 1. Check if user exists
-    const existingUser = await this.prisma.user.findUnique({
-      where: { email: dto.email },
+    // 1. Hunt down the Member using their Index or Reference Number
+    const member = await this.prisma.member.findFirst({
+      where: {
+        OR: [
+          { indexNumber: dto.identifier },
+          { referenceNumber: dto.identifier },
+        ],
+      },
+    });
+
+    // If they aren't in the system, block the registration
+    if (!member) {
+      throw new NotFoundException(
+        `Registration failed. No student record found matching identifier: ${dto.identifier}. Please contact the SRC office.`,
+      );
+    }
+
+    // 2. Ensure no one has used this email OR claimed this student profile yet
+    const existingUser = await this.prisma.user.findFirst({
+      where: {
+        OR: [
+          { email: dto.email },
+          { memberId: member.id }, // Prevents one student from having two login accounts
+        ],
+      },
     });
 
     if (existingUser) {
-      throw new BadRequestException('Email already exists');
+      throw new BadRequestException(
+        'An account with this email or index/reference number already exists.',
+      );
     }
 
-    // 2. Hash the password (This fixes your TS2304 error)
+    // 3. Hash the password securely
     const hashedPassword = await bcrypt.hash(dto.password, 10);
 
-    // 3. Create the user
+    // 4. Create the User and glue it to the Member profile automatically
     const user = await this.prisma.user.create({
       data: {
         email: dto.email,
-        password: hashedPassword, // Now 'hashedPassword' is defined and accessible
+        password: hashedPassword,
         role: UserRole.MEMBER,
-        memberId: dto.memberId,
+        memberId: member.id, // <-- THE CRITICAL LINK
       },
       select: {
         id: true,
@@ -78,7 +103,6 @@ export class AuthService {
 
     return {
       access_token: await this.jwtService.signAsync(payload),
-      // Upgrade: Send the user object back so the frontend doesn't need a second HTTP call
       user: {
         id: user.id,
         email: user.email,

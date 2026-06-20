@@ -3,13 +3,14 @@ import {
   IsDateString,
   IsNotEmpty,
   IsOptional,
+  IsString,
   IsUUID,
 } from 'class-validator';
 
 export class CreateExecutiveDto {
-  @IsUUID()
+  @IsString()
   @IsNotEmpty()
-  memberId: string;
+  memberIdentifier: string;
 
   @IsUUID()
   @IsNotEmpty()

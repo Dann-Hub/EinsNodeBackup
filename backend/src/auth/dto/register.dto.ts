@@ -1,7 +1,6 @@
 import {
   IsEmail,
   IsNotEmpty,
-  IsOptional,
   IsString,
   MinLength,
   IsStrongPassword,
@@ -9,9 +8,14 @@ import {
 import { Transform, TransformFnParams } from 'class-transformer';
 
 export class RegisterDto {
+  // --- ADDED: The identifier to find the student ---
+  @IsString()
+  @IsNotEmpty()
+  identifier: string;
+
   @IsEmail()
   @IsNotEmpty()
-  // FIX: Cast the fallback value to 'unknown' so we aren't returning an unsafe 'any'
+  // Cast the fallback value to 'unknown' so we aren't returning an unsafe 'any'
   @Transform(({ value }: TransformFnParams) =>
     typeof value === 'string' ? value.toLowerCase().trim() : (value as unknown),
   )
@@ -29,7 +33,5 @@ export class RegisterDto {
   })
   password: string;
 
-  @IsOptional()
-  @IsString()
-  memberId?: string;
+  // Note: memberId has been completely removed!
 }

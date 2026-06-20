@@ -1,12 +1,20 @@
 import { Module } from '@nestjs/common';
-import { PrismaModule } from '../prisma/prisma.module';
-import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
+import { PaymentsController } from './payments.controller';
+import { MembersModule } from '../members/members.module'; // <-- Import the module
+import { PrismaModule } from '../prisma/prisma.module';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 import { SettingsModule } from '../settings/settings.module';
+import { DuesConfigModule } from '../dues-config/dues-config.module';
 
 @Module({
-  imports: [PrismaModule, AuditLogsModule, SettingsModule],
+  imports: [
+    PrismaModule,
+    AuditLogsModule,
+    SettingsModule,
+    MembersModule,
+    DuesConfigModule,
+  ],
   controllers: [PaymentsController],
   providers: [PaymentsService],
 })

@@ -1,9 +1,15 @@
-import { IsNumber, IsNotEmpty, IsUUID, IsPositive, Min } from 'class-validator';
+import {
+  IsNumber,
+  IsNotEmpty,
+  IsPositive,
+  Min,
+  IsString,
+} from 'class-validator';
 
 export class CreateDuesConfigDto {
-  @IsUUID()
+  @IsString()
   @IsNotEmpty()
-  academicYearId: string;
+  year: string; // Expected format: "2025/2026" or "2025"
 
   @IsNumber()
   @IsPositive()

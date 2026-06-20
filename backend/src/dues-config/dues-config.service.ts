@@ -1,100 +1,125 @@
 import {
   Injectable,
   NotFoundException,
-  BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service'; // <-- Import Settings
 import { CreateDuesConfigDto } from './dto/create-dues-config.dto';
+import { UpdateDuesConfigDto } from './dto/update-dues-config.dto';
 
 @Injectable()
 export class DuesConfigService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settingsService: SettingsService, // <-- Inject it here
+  ) {}
 
   async create(dto: CreateDuesConfigDto) {
-    const academicYear = await this.prisma.academicYear.findUnique({
-      where: { id: dto.academicYearId },
+    // 1. Clean the incoming string
+    const cleanYear = dto.year.trim();
+
+    // 2. Prevent duplicate configs for the same year
+    const existing = await this.prisma.duesConfiguration.findUnique({
+      where: { year: cleanYear },
     });
 
-    if (!academicYear) {
-      throw new NotFoundException('Academic year not found');
-    }
-
-    const existingConfig = await this.prisma.duesConfiguration.findFirst({
-      where: { academicYearId: dto.academicYearId },
-    });
-
-    if (existingConfig) {
-      throw new BadRequestException(
-        'Dues configuration already exists for this academic year',
+    if (existing) {
+      throw new ConflictException(
+        `Dues configuration for year ${cleanYear} already exists.`,
       );
     }
 
-    // Returning the result of the transaction directly
-    return this.prisma.$transaction(async (tx) => {
-      await tx.duesConfiguration.updateMany({
-        where: { isActive: true },
-        data: { isActive: false },
-      });
-
-      return tx.duesConfiguration.create({
-        data: {
-          academicYearId: dto.academicYearId,
-          newMemberDues: dto.newMemberDues,
-          continuingMemberDues: dto.continuingMemberDues,
-          membershipCardFee: dto.membershipCardFee,
-          tshirtFee: dto.tshirtFee,
-          isActive: true,
-        },
-        include: { academicYear: true },
-      });
+    // 3. Create the configuration
+    return this.prisma.duesConfiguration.create({
+      data: {
+        ...dto, // <-- This automatically includes newMemberDues, tshirtFee, etc!
+        year: cleanYear, // <-- This overrides the raw DTO year with our safely trimmed version
+      },
     });
   }
 
-  async getActiveConfig() {
-    const config = await this.prisma.duesConfiguration.findFirst({
-      where: { isActive: true },
-      include: { academicYear: true },
+  async update(year: string, dto: UpdateDuesConfigDto) {
+    // 1. Verify it exists using our new smart lookup
+    const config = await this.findByYear(year);
+
+    // 2. Update using the internal ID we just resolved
+    return this.prisma.duesConfiguration.update({
+      where: { id: config.id },
+      data: {
+        ...dto, // <-- Safely passes any updated fees from the frontend
+        year: dto.year ? dto.year.trim() : undefined,
+      },
     });
-
-    if (!config) {
-      throw new NotFoundException('No active dues configuration found');
-    }
-
-    return config;
   }
 
-  async findOne(id: string) {
+  async findAll() {
+    return this.prisma.duesConfiguration.findMany({
+      orderBy: { year: 'desc' }, // Keeps the newest years at the top
+    });
+  }
+
+  // --- REFACTORED: Look up strictly by the year string ---
+  async findByYear(year: string) {
+    // Decode in case the frontend sends a URL-encoded slash (e.g., 2025%2F2026)
+    const cleanYear = decodeURIComponent(year).trim();
+
     const config = await this.prisma.duesConfiguration.findUnique({
-      where: { id },
-      include: { academicYear: true },
+      where: { year: cleanYear },
     });
 
     if (!config) {
-      throw new NotFoundException('Dues configuration not found');
+      throw new NotFoundException(
+        `Dues configuration for ${cleanYear} not found.`,
+      );
     }
 
     return config;
   }
 
-  async activate(id: string) {
-    const config = await this.findOne(id);
+  async remove(year: string) {
+    const config = await this.findByYear(year);
+
+    await this.prisma.duesConfiguration.delete({
+      where: { id: config.id },
+    });
+
+    return {
+      message: `Configuration for ${config.year} deleted successfully.`,
+    };
+  }
+
+  // --- REFACTORED: Much simpler, uses your actual database column ---
+  async getActive() {
+    const activeConfig = await this.prisma.duesConfiguration.findFirst({
+      where: { isActive: true },
+    });
+
+    if (!activeConfig) {
+      throw new NotFoundException(
+        'No active dues configuration found. Please set a year as active.',
+      );
+    }
+
+    return activeConfig;
+  }
+
+  // --- ADDED: Safely toggle the active year ---
+  async setActiveYear(year: string) {
+    const config = await this.findByYear(year); // Ensures the year actually exists
 
     return this.prisma.$transaction(async (tx) => {
+      // 1. Turn EVERYTHING off first
       await tx.duesConfiguration.updateMany({
         where: { isActive: true },
         data: { isActive: false },
       });
 
+      // 2. Turn the requested year ON
       return tx.duesConfiguration.update({
         where: { id: config.id },
         data: { isActive: true },
-        include: { academicYear: true },
       });
     });
-  }
-
-  async remove(id: string) {
-    await this.findOne(id);
-    return this.prisma.duesConfiguration.delete({ where: { id } });
   }
 }

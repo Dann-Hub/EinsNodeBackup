@@ -5,8 +5,10 @@ import {
   IsString,
   Length,
   IsPhoneNumber,
+  IsEnum,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
+import { MemberCategory } from '@prisma/client';
 
 export class CreateMemberDto {
   @Transform(
@@ -44,7 +46,7 @@ export class CreateMemberDto {
   email?: string;
 
   @IsOptional()
-  @IsPhoneNumber('GH') // Added 'GH' region code as you are located in Ghana
+  @IsPhoneNumber('GH')
   phone?: string;
 
   @IsOptional()
@@ -59,6 +61,16 @@ export class CreateMemberDto {
   @IsString()
   @Length(5, 20)
   indexNumber?: string;
+
+  // --- ADDED: Reference Number ---
+  @IsOptional()
+  @Transform(
+    ({ value }) =>
+      (typeof value === 'string' ? value.trim() : value) as string | undefined,
+  )
+  @IsString()
+  @Length(5, 20)
+  referenceNumber?: string;
 
   @IsOptional()
   @Transform(
@@ -83,4 +95,9 @@ export class CreateMemberDto {
   )
   @IsString()
   level?: string;
+
+  // --- ADDED: Member Category (Optional for frontend, handled by backend) ---
+  @IsOptional()
+  @IsEnum(MemberCategory)
+  memberCategory?: MemberCategory;
 }
