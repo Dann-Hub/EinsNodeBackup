@@ -14,7 +14,7 @@ export class DashboardController {
   // Restricting the entire dashboard to ADMINs only.
   // If you want to allow standard members to see limited stats,
   // you can move the @Roles decorator to individual methods.
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @Get('statistics')
   getStatistics() {
     return this.dashboardService.getStatistics();

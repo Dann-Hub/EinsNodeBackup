@@ -68,6 +68,8 @@ model User {
   email            String     @unique
   password         String
   role             UserRole   @default(MEMBER)
+  resetToken       String? // Stores the temporary reset code
+  resetTokenExpiry DateTime? // Ensures the link expires (e.g., after 1 hour)
   memberId         String?    @unique
   member           Member?    @relation(fields: [memberId], references: [id])
   recordedPayments Payment[]  @relation("RecordedPayments")
