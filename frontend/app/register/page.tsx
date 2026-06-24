@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { validateIdentifier } from '@/utils/validators';
+import { toast } from 'sonner';
 
 interface RegistrationForm {
     identifier: string;
@@ -85,7 +86,6 @@ export default function RegisterPage() {
         setLoading(true);
 
         try {
-            // 1. Restructure the flat state into the nested format the backend expects
             const payload = {
                 identifier: formData.identifier,
                 email: formData.email,
@@ -96,13 +96,11 @@ export default function RegisterPage() {
                     lastName: formData.lastName,
                     otherNames: formData.otherNames,
                     gender: formData.gender,
-                    // Ensure Date is valid ISO string
                     dateOfBirth: formData.dateOfBirth ? new Date(formData.dateOfBirth).toISOString() : undefined,
                     department: formData.department,
                     programme: formData.programme,
                     level: formData.level,
-                    // Convert string from input into an Integer for Prisma
-                    yearAdmitted: parseInt(formData.yearAdmitted, 10),
+                    yearAdmitted: formData.yearAdmitted ? parseInt(formData.yearAdmitted, 10) : undefined,
                     whatsappNumber: formData.whatsappNumber,
                 }
             };
@@ -110,26 +108,28 @@ export default function RegisterPage() {
             const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/auth/register`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload), // Send the formatted payload
+                body: JSON.stringify(payload),
             });
 
-            // 2. Capture the actual backend error message if it fails
-            if (!res.ok) {
-                const errorData = await res.json();
-                console.error("Backend Error:", errorData);
-                throw new Error(errorData.message || 'Registration failed');
+            // 1. Always parse the response body first
+            const data = await res.json();
+
+            // 2. Handle the 409 Conflict (Email taken)
+            if (res.status === 409) {
+                toast.error("This email is already in use. Please use a different one or login.");
+                setLoading(false); // Ensure loading is stopped
+                return; // Stop execution
             }
 
-            alert('Account created successfully!');
-            router.push('/login');
-        } catch (err) { // Remove the ': any' completely
-            if (err instanceof Error) {
-                // TypeScript now knows for a fact that 'err' has a .message property
-                alert(`${err.message}`);
-            } else {
-                // Fallback just in case the error isn't a standard JavaScript Error object
-                alert('An unexpected error occurred. Please try again.');
+            if (!res.ok) {
+                throw new Error(data.message || 'Registration failed');
             }
+
+            toast.success('Account created successfully!'); // Optional: Use toast for success too!
+            router.push('/login');
+        } catch (err) {
+            // console.error("Registration Error:", err);
+            toast.error(err instanceof Error ? err.message : 'An unexpected error occurred.');
         } finally {
             setLoading(false);
         }
