@@ -10,9 +10,14 @@ interface User {
     role: string;
 }
 
+interface LoginPayload {
+    user: User;
+    access_token?: string;
+}
+
 interface AuthContextType {
     user: User | null;
-    login: (userData: User) => void;
+    login: (userData: User | LoginPayload) => void; // Allow both formats
     logout: () => void;
     isAuthenticated: boolean;
     isLoading: boolean;
@@ -30,16 +35,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const checkSession = async () => {
             try {
                 const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/auth/me`, {
-                    // THIS IS CRUCIAL: It tells the browser to send the HttpOnly cookie!
                     credentials: 'include',
                 });
 
                 if (response.ok) {
                     const userData = await response.json();
-                    setUser(userData);
+
+                    // FIX: If the backend returns 'sub' instead of 'id' (from the JWT payload), map it safely!
+                    const normalizedUser = {
+                        ...userData,
+                        id: userData.id || userData.sub,
+                    };
+
+                    setUser(normalizedUser);
+                } else {
+                    // FIX: If the response is 401 (no valid cookie), explicitly clear the user
+                    setUser(null);
                 }
             } catch (error) {
                 console.error("Session check failed");
+                setUser(null);
             } finally {
                 setIsLoading(false);
             }
@@ -48,9 +63,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         checkSession();
     }, []);
 
-    // Login now only saves the user data to state (the backend handles the cookie)
-    const login = (userData: User) => {
-        setUser(userData);
+    // Login only saves the user data to state (the backend handles the cookie)
+    const login = (userData: User | LoginPayload) => {
+        // TypeScript safely checks if 'user' is a property of the incoming object
+        const normalizedUser = 'user' in userData ? userData.user : userData;
+
+        setUser(normalizedUser);
         router.push('/dashboard');
     };
 

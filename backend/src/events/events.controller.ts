@@ -18,17 +18,27 @@ import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { DashboardGateway } from '../dashboard/dashboard.gateway';
 
 @Controller('events')
 export class EventsController {
-  constructor(private readonly eventsService: EventsService) {}
+  constructor(
+    private readonly eventsService: EventsService,
+    private readonly dashboardGateway: DashboardGateway, // <-- 2. Inject Gateway
+  ) {}
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() dto: CreateEventDto) {
-    return this.eventsService.create(dto);
+  async create(@Body() dto: CreateEventDto) {
+    const event = await this.eventsService.create(dto);
+
+    // ⚡ REAL-TIME TRIGGERS
+    this.dashboardGateway.emitAdminUpdate();
+    this.dashboardGateway.emitGlobalUpdate();
+
+    return event;
   }
 
   @Get()
@@ -68,15 +78,30 @@ export class EventsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateEventDto) {
-    return this.eventsService.update(id, dto);
+  async update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateEventDto,
+  ) {
+    const updated = await this.eventsService.update(id, dto);
+
+    // ⚡ REAL-TIME TRIGGERS
+    this.dashboardGateway.emitAdminUpdate();
+    this.dashboardGateway.emitGlobalUpdate();
+
+    return updated;
   }
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.eventsService.remove(id);
+  async remove(@Param('id', ParseUUIDPipe) id: string) {
+    const removed = await this.eventsService.remove(id);
+
+    // ⚡ REAL-TIME TRIGGERS
+    this.dashboardGateway.emitAdminUpdate();
+    this.dashboardGateway.emitGlobalUpdate();
+
+    return removed;
   }
 }

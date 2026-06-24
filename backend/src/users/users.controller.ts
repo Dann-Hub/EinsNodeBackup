@@ -11,18 +11,21 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { User, UserRole } from '@prisma/client';
-
 import { UsersService } from './users.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { DashboardGateway } from '../dashboard/dashboard.gateway';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.SUPER_ADMIN) // Restricted to Super Admins for security
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly dashboardGateway: DashboardGateway, // <-- 2. Inject Gateway
+  ) {}
 
   @Get()
   @HttpCode(HttpStatus.OK)
@@ -45,12 +48,24 @@ export class UsersController {
     @Param('id') id: string,
     @Body() dto: UpdateUserDto,
   ): Promise<User> {
-    return this.usersService.update(id, dto);
+    const updatedUser = await this.usersService.update(id, dto);
+
+    // ⚡ REAL-TIME TRIGGERS ⚡
+    // Update admin stats and force the affected user's UI to react to the change
+    this.dashboardGateway.emitAdminUpdate();
+    this.dashboardGateway.emitUserUpdate(id);
+
+    return updatedUser;
   }
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(@Param('id') id: string): Promise<void> {
     await this.usersService.remove(id);
+
+    // ⚡ REAL-TIME TRIGGERS ⚡
+    // Update admin stats and alert the affected user's UI that their account is gone
+    this.dashboardGateway.emitAdminUpdate();
+    this.dashboardGateway.emitUserUpdate(id);
   }
 }

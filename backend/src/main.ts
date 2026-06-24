@@ -4,8 +4,6 @@ import { AppModule } from './app.module';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
 import helmet from 'helmet';
-
-// --- 1. Import cookie-parser ---
 import cookieParser from 'cookie-parser';
 
 async function bootstrap() {

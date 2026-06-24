@@ -6,12 +6,13 @@ import { PassportModule } from '@nestjs/passport';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './jwt.strategy';
-
 import { PrismaModule } from '../prisma/prisma.module';
+import { DashboardModule } from '../dashboard/dashboard.module';
 
 @Module({
   imports: [
     PrismaModule,
+    DashboardModule,
     ConfigModule,
     PassportModule.register({
       defaultStrategy: 'jwt',

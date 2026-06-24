@@ -8,7 +8,7 @@ import {
   Post,
   UseGuards,
   Request,
-  Res, // <-- Added Res
+  Res,
 } from '@nestjs/common';
 
 import { AuthService } from './auth.service';
@@ -23,13 +23,14 @@ import {
   ResetPasswordDto,
   UpdatePasswordDto,
 } from './dto/password.dto';
+import { DashboardGateway } from '../dashboard/dashboard.gateway'; // <-- 1. Import Gateway
 
 interface LoginResult {
   access_token: string;
   id?: string;
   email?: string;
   role?: string;
-  [key: string]: unknown; // Safely allows any other user properties your backend returns
+  [key: string]: unknown;
 }
 
 interface AuthenticatedRequest extends ExpressRequest {
@@ -42,11 +43,20 @@ interface AuthenticatedRequest extends ExpressRequest {
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly dashboardGateway: DashboardGateway, // <-- 2. Inject Gateway
+  ) {}
 
   @Post('register')
-  register(@Body() dto: RegisterDto) {
-    return this.authService.register(dto);
+  async register(@Body() dto: RegisterDto) {
+    const user = await this.authService.register(dto);
+
+    // ⚡ REAL-TIME TRIGGERS ⚡
+    // A new user has joined the system! Update the Admin metrics instantly.
+    this.dashboardGateway.emitAdminUpdate();
+
+    return user;
   }
 
   // --- UPDATED FOR HTTP-ONLY COOKIES ---
@@ -56,12 +66,10 @@ export class AuthController {
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    // 1. Destructure the token AND the user data immediately
     const { access_token, ...userData } = (await this.authService.login(
       dto,
     )) as LoginResult;
 
-    // 2. Use the destructured access_token variable to set the cookie
     res.cookie('access_token', access_token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
@@ -69,7 +77,6 @@ export class AuthController {
       maxAge: 1000 * 60 * 60 * 24,
     });
 
-    // 3. Return the remaining user data
     return userData;
   }
 
@@ -84,7 +91,6 @@ export class AuthController {
   @Get('me')
   @UseGuards(JwtAuthGuard)
   getProfile(@CurrentUser() user: AuthUser) {
-    // Returns the decoded JWT payload to the frontend
     return user;
   }
 

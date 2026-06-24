@@ -15,16 +15,26 @@ import { CreateAcademicYearDto } from './dto/create-academic-year.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { DashboardGateway } from '../dashboard/dashboard.gateway'; // <-- 1. Import Gateway
 
 @Controller('academic-years')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class AcademicYearsController {
-  constructor(private readonly academicYearsService: AcademicYearsService) {}
+  constructor(
+    private readonly academicYearsService: AcademicYearsService,
+    private readonly dashboardGateway: DashboardGateway, // <-- 2. Inject Gateway
+  ) {}
 
   @Post()
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  create(@Body() dto: CreateAcademicYearDto) {
-    return this.academicYearsService.create(dto);
+  async create(@Body() dto: CreateAcademicYearDto) {
+    const academicYear = await this.academicYearsService.create(dto);
+
+    // ⚡ REAL-TIME TRIGGERS ⚡
+    this.dashboardGateway.emitAdminUpdate();
+    this.dashboardGateway.emitGlobalUpdate();
+
+    return academicYear;
   }
 
   @Get()
@@ -42,7 +52,14 @@ export class AcademicYearsController {
 
   @Patch(':id/activate')
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  activate(@Param('id') id: string) {
-    return this.academicYearsService.activate(id);
+  async activate(@Param('id') id: string) {
+    const activatedYear = await this.academicYearsService.activate(id);
+
+    // ⚡ REAL-TIME TRIGGERS ⚡
+    // A massive state change: Tells all active clients to recognize the new academic year
+    this.dashboardGateway.emitAdminUpdate();
+    this.dashboardGateway.emitGlobalUpdate();
+
+    return activatedYear;
   }
 }

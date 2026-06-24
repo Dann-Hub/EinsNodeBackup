@@ -6,6 +6,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 import { SettingsModule } from '../settings/settings.module';
 import { DuesConfigModule } from '../dues-config/dues-config.module';
+import { DashboardModule } from '../dashboard/dashboard.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { DuesConfigModule } from '../dues-config/dues-config.module';
     SettingsModule,
     MembersModule,
     DuesConfigModule,
+    DashboardModule,
   ],
   controllers: [PaymentsController],
   providers: [PaymentsService],
