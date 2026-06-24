@@ -255,11 +255,13 @@ export default function RegisterPage() {
                         <div className="grid grid-cols-2 gap-4">
                             <select
                                 name="gender"
-                                value={formData.gender || 'MALE'}
+                                value={formData.gender || ''} // Defaults to empty string
+                                required // This forces validation
                                 onChange={handleChange}
                                 disabled={!!dbRecord?.gender}
                                 className="p-3 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
                             >
+                                <option value="" disabled>Gender</option>
                                 <option value="MALE">Male</option>
                                 <option value="FEMALE">Female</option>
                             </select>
@@ -294,15 +296,30 @@ export default function RegisterPage() {
                         />
 
                         <div className="grid grid-cols-2 gap-4">
-                            <input
+                            <select
                                 name="level"
                                 value={formData.level || ''}
+                                required
                                 onChange={handleChange}
                                 disabled={!!dbRecord?.level}
-                                placeholder="Level (e.g. 100)"
                                 className="p-3 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
-                                required
-                            />
+                            >
+                                <option value="" disabled>Level</option>
+                                <option value="100">100</option>
+                                <option value="200">200</option>
+                                <option value="300">300</option>
+                                <option value="400">400</option>
+                            </select>
+
+                            {/*<input*/}
+                            {/*    name="level"*/}
+                            {/*    value={formData.level || ''}*/}
+                            {/*    onChange={handleChange}*/}
+                            {/*    disabled={!!dbRecord?.level}*/}
+
+                            {/*    className="p-3 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"*/}
+                            {/*    required*/}
+                            {/*/>*/}
                             <input
                                 name="yearAdmitted"
                                 type="number"
