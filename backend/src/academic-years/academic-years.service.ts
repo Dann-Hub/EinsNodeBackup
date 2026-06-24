@@ -6,10 +6,15 @@ import {
 
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAcademicYearDto } from './dto/create-academic-year.dto';
+import { Cron } from '@nestjs/schedule';
+import { DashboardGateway } from '../dashboard/dashboard.gateway';
 
 @Injectable()
 export class AcademicYearsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly dashboardGateway: DashboardGateway,
+  ) {}
 
   async create(dto: CreateAcademicYearDto) {
     const existing = await this.prisma.academicYear.findUnique({
@@ -27,6 +32,66 @@ export class AcademicYearsService {
         name: dto.name,
       },
     });
+  }
+
+  async activate(id: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const year = await tx.academicYear.findUnique({
+        where: { id },
+      });
+
+      if (!year) {
+        throw new NotFoundException('Academic year not found');
+      }
+
+      if (year.isActive) {
+        return year;
+      }
+
+      await tx.academicYear.updateMany({
+        where: { isActive: true },
+        data: { isActive: false },
+      });
+
+      return tx.academicYear.update({
+        where: { id },
+        data: { isActive: true },
+      });
+    });
+  }
+
+  // ⚡ THE AUTOMATED CRON JOB ⚡
+  // Runs at 00:00 (midnight) on September 1st, every year.
+  @Cron('50 12 24 6 *')
+  async handleAutomatedAcademicYearRollover() {
+    const currentYear = new Date().getFullYear(); // e.g., 2026
+    const nextYear = currentYear + 1; // e.g., 2027
+    const targetName = `${currentYear}/${nextYear}`; // "2026/2027"
+
+    console.log(
+      `[Cron] Executing automated rollover to Academic Year: ${targetName}`,
+    );
+
+    // 1. Check if the year was already manually created by an admin beforehand
+    let targetYear = await this.prisma.academicYear.findUnique({
+      where: { name: targetName },
+    });
+
+    // 2. If it doesn't exist, create it on the fly
+    if (!targetYear) {
+      targetYear = await this.prisma.academicYear.create({
+        data: { name: targetName },
+      });
+    }
+
+    // 3. Activate it using your existing robust transaction logic
+    await this.activate(targetYear.id);
+
+    // 4. Alert all connected clients that the year has changed!
+    this.dashboardGateway.emitAdminUpdate();
+    this.dashboardGateway.emitGlobalUpdate();
+
+    console.log(`[Cron] Successfully activated Academic Year: ${targetName}`);
   }
 
   async findAll() {
@@ -49,40 +114,5 @@ export class AcademicYearsService {
     }
 
     return year;
-  }
-
-  async activate(id: string) {
-    // Wrap the deactivation and activation in a transaction to prevent a state
-    // where NO academic year is active if the server crashes mid-request.
-    return this.prisma.$transaction(async (tx) => {
-      const year = await tx.academicYear.findUnique({
-        where: { id },
-      });
-
-      if (!year) {
-        throw new NotFoundException('Academic year not found');
-      }
-
-      // Optimization: If it's already active, no need to touch the database again
-      if (year.isActive) {
-        return year;
-      }
-
-      // Only deactivate years that are currently active (usually just 1)
-      await tx.academicYear.updateMany({
-        where: {
-          isActive: true,
-        },
-        data: {
-          isActive: false,
-        },
-      });
-
-      // Activate the target year
-      return tx.academicYear.update({
-        where: { id },
-        data: { isActive: true },
-      });
-    });
   }
 }
