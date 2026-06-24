@@ -4,20 +4,27 @@ import { Pool } from 'pg';
 import * as bcrypt from 'bcrypt';
 import 'dotenv/config';
 
-// 1. Set up the PostgreSQL connection pool
+// 1. Re-initialize the adapter (Required for your project configuration)
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-
-// 2. Initialize the Prisma PostgreSQL adapter
 const adapter = new PrismaPg(pool);
 
-// 3. Construct the client using the adapter
+// 2. Initialize Prisma with the adapter options
 const prisma = new PrismaClient({ adapter });
 
 async function main() {
-  console.log('🌱 Seeding database...');
+  console.log('🌱 Starting database seed...');
 
   // 1. Seed Positions
-  const positions = ['President', 'Vice President', 'Secretary', 'Treasurer'];
+  const positions = [
+    'President',
+    'Vice President',
+    'General Secretary',
+    'Financial Secretary',
+    'Women Commissioner',
+    'Organizer',
+    'Public Relations Officer',
+    'Member',
+  ];
   for (const title of positions) {
     await prisma.position.upsert({
       where: { title },
@@ -56,7 +63,7 @@ async function main() {
   const hashedPassword = await bcrypt.hash('Admin123!', 10);
   await prisma.user.upsert({
     where: { email: 'admin@einsnode.com' },
-    update: {},
+    update: { password: hashedPassword },
     create: {
       email: 'admin@einsnode.com',
       password: hashedPassword,
@@ -74,4 +81,5 @@ main()
   })
   .finally(async () => {
     await prisma.$disconnect();
+    await pool.end(); // Ensure the pool closes to exit the script cleanly
   });

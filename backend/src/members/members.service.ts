@@ -44,7 +44,6 @@ export class MembersService {
     return MemberCategory.NEW;
   }
 
-  // --- UPDATED: Create Method ---
   async create(dto: CreateMemberDto): Promise<Member> {
     const automatedCategory = this.determineMemberCategory(dto.level);
 
@@ -66,10 +65,9 @@ export class MembersService {
     return member;
   }
 
-  // --- REFACTORED: Smart FindOne ---
-  // --- REFACTORED: Strict Index/Reference Lookup ---
-  async findOne(identifier: string): Promise<Member> {
-    const cleanIdentifier = identifier.trim();
+  async findOne(identifier: string) {
+    // Convert to uppercase to ensure "ua123" matches "UA123"
+    const cleanIdentifier = identifier.trim().toUpperCase();
 
     const member = await this.prisma.member.findFirst({
       where: {
@@ -78,15 +76,27 @@ export class MembersService {
           { referenceNumber: cleanIdentifier },
         ],
       },
+      include: {
+        user: true, // Fetch the linked user account if it exists
+      },
     });
 
+    // 1. Handle the "Not Found" case cleanly
     if (!member) {
       throw new NotFoundException(
-        `Member with Index or Reference Number '${cleanIdentifier}' not found`,
+        `Student with identifier ${cleanIdentifier} not found`,
       );
     }
 
-    return member;
+    // 2. Security Best Practice: Strip the full 'user' object out
+    // so you don't accidentally send hashed passwords to the frontend.
+    const { user, ...memberData } = member;
+
+    // 3. Return the clean data with the boolean flag
+    return {
+      ...memberData,
+      hasUserAccount: !!user,
+    };
   }
 
   // --- REFACTORED: Upload Photo ---

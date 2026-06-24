@@ -2,10 +2,23 @@ import {
   IsEmail,
   IsNotEmpty,
   IsString,
+  IsOptional,
   MinLength,
   IsStrongPassword,
 } from 'class-validator';
 import { Transform, TransformFnParams } from 'class-transformer';
+
+export class MemberDetailsDto {
+  @IsString() firstName: string;
+  @IsString() lastName: string;
+  @IsOptional() @IsString() otherNames?: string;
+  @IsString() gender: string;
+  @IsString() dateOfBirth: string;
+  @IsString() department: string;
+  @IsString() programme: string;
+  @IsString() level: string;
+  @IsNotEmpty() yearAdmitted: number;
+}
 
 export class RegisterDto {
   // --- ADDED: The identifier to find the student ---
@@ -33,5 +46,8 @@ export class RegisterDto {
   })
   password: string;
 
-  // Note: memberId has been completely removed!
+  @IsNotEmpty()
+  phone: string;
+
+  @IsNotEmpty() memberDetails: MemberDetailsDto;
 }

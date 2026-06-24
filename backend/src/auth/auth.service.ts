@@ -6,11 +6,15 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { UserRole } from '@prisma/client';
+// import { UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import * as crypto from 'crypto';
+import { Gender, Prisma } from '@prisma/client';
+import { InternalServerErrorException } from '@nestjs/common';
+import { ConflictException } from '@nestjs/common';
+
 import {
   ForgotPasswordDto,
   ResetPasswordDto,
@@ -23,66 +27,89 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
   ) {}
+  private mapGender(genderStr: string): Gender {
+    const normalized = genderStr.toUpperCase();
+    if (normalized === 'MALE' || normalized === 'FEMALE') {
+      return normalized;
+    }
+    throw new BadRequestException('Invalid gender provided');
+  }
 
   async register(dto: RegisterDto) {
-    // 1. Hunt down the Member using their Index or Reference Number
-    const member = await this.prisma.member.findFirst({
-      where: {
-        OR: [
-          { indexNumber: dto.identifier },
-          { referenceNumber: dto.identifier },
-        ],
-      },
-    });
+    try {
+      // <--- OPEN TRY HERE
+      const identifier = dto.identifier.toUpperCase().trim();
+      const isReference = identifier.startsWith('UA');
 
-    // If they aren't in the system, block the registration
-    if (!member) {
-      throw new NotFoundException(
-        `Registration failed. No student record found matching identifier: ${dto.identifier}. Please contact the SRC office.`,
-      );
-    }
+      const existingMember = await this.prisma.member.findUnique({
+        where: { email: dto.email },
+      });
 
-    // 2. Ensure no one has used this email OR claimed this student profile yet
-    const existingUser = await this.prisma.user.findFirst({
-      where: {
-        OR: [
-          { email: dto.email },
-          { memberId: member.id }, // Prevents one student from having two login accounts
-        ],
-      },
-    });
+      if (existingMember) {
+        // If the email belongs to someone else (based on index/reference), throw an error
+        const existingId =
+          existingMember.indexNumber || existingMember.referenceNumber;
+        if (existingId !== identifier) {
+          throw new ConflictException(
+            'This email is already registered to a different account.',
+          );
+        }
+      }
 
-    if (existingUser) {
-      throw new BadRequestException(
-        'An account with this email or index/reference number already exists.',
-      );
-    }
+      const memberData: Prisma.MemberCreateInput = {
+        ...dto.memberDetails,
+        // Cast the gender to the specific Enum type
+        gender:
+          dto.memberDetails.gender === 'MALE' ||
+          dto.memberDetails.gender === 'FEMALE'
+            ? dto.memberDetails.gender
+            : undefined,
 
-    // 3. Hash the password securely
-    const hashedPassword = await bcrypt.hash(dto.password, 10);
+        dateOfBirth: dto.memberDetails.dateOfBirth
+          ? new Date(dto.memberDetails.dateOfBirth)
+          : undefined,
 
-    // 4. Create the User and glue it to the Member profile automatically
-    const user = await this.prisma.user.create({
-      data: {
         email: dto.email,
-        password: hashedPassword,
-        role: UserRole.MEMBER,
-        memberId: member.id, // <-- THE CRITICAL LINK
-      },
-      select: {
-        id: true,
-        email: true,
-        role: true,
-        memberId: true,
-        createdAt: true,
-      },
-    });
+        phone: dto.phone,
+        ...(isReference
+          ? { referenceNumber: identifier }
+          : { indexNumber: identifier }),
+      };
 
-    return {
-      message: 'User created successfully',
-      user,
-    };
-  }
+      const member = await this.prisma.member.upsert({
+        where: isReference
+          ? { referenceNumber: identifier }
+          : { indexNumber: identifier },
+        update: memberData, // The 'as ...' cast is removed here
+        create: memberData, // The 'as ...' cast is removed here
+      });
+
+      const hashedPassword = await bcrypt.hash(dto.password, 10);
+
+      const user = await this.prisma.user.upsert({
+        where: { email: dto.email },
+        update: {
+          password: hashedPassword,
+          memberId: member.id,
+        },
+        create: {
+          email: dto.email,
+          password: hashedPassword,
+          memberId: member.id,
+        },
+      });
+
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { password, ...result } = user;
+      return result;
+    } catch (error) {
+      // <--- CLOSE CATCH HERE
+      // console.error('CRITICAL REGISTRATION ERROR:', error);
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error occurred';
+      throw new InternalServerErrorException(`${errorMessage}`);
+    }
+  } // <--- END OF REGISTER METHOD
 
   async login(dto: LoginDto) {
     const user = await this.prisma.user.findUnique({
