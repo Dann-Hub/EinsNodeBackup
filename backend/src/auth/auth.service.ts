@@ -37,38 +37,41 @@ export class AuthService {
 
   async register(dto: RegisterDto) {
     try {
-      // <--- OPEN TRY HERE
       const identifier = dto.identifier.toUpperCase().trim();
       const isReference = identifier.startsWith('UA');
 
-      const existingMember = await this.prisma.member.findUnique({
+      // 1. Check for existing User by email
+      // We include the 'member' relation to verify if this user is linked to the current ID
+      const existingUser = await this.prisma.user.findUnique({
         where: { email: dto.email },
+        include: { member: true },
       });
 
-      if (existingMember) {
-        // If the email belongs to someone else (based on index/reference), throw an error
-        const existingId =
-          existingMember.indexNumber || existingMember.referenceNumber;
-        if (existingId !== identifier) {
+      if (existingUser && existingUser.member) {
+        // Extract the identifier from the linked member
+        const linkedId =
+          existingUser.member.indexNumber ||
+          existingUser.member.referenceNumber;
+
+        // If the email belongs to a user linked to a DIFFERENT identifier, block it
+        if (linkedId !== identifier) {
           throw new ConflictException(
             'This email is already registered to a different account.',
           );
         }
       }
 
+      // 2. Prepare member data
       const memberData: Prisma.MemberCreateInput = {
         ...dto.memberDetails,
-        // Cast the gender to the specific Enum type
         gender:
           dto.memberDetails.gender === 'MALE' ||
           dto.memberDetails.gender === 'FEMALE'
             ? dto.memberDetails.gender
             : undefined,
-
         dateOfBirth: dto.memberDetails.dateOfBirth
           ? new Date(dto.memberDetails.dateOfBirth)
           : undefined,
-
         email: dto.email,
         phone: dto.phone,
         ...(isReference
@@ -76,16 +79,17 @@ export class AuthService {
           : { indexNumber: identifier }),
       };
 
+      // 3. Upsert Member
       const member = await this.prisma.member.upsert({
         where: isReference
           ? { referenceNumber: identifier }
           : { indexNumber: identifier },
-        update: memberData, // The 'as ...' cast is removed here
-        create: memberData, // The 'as ...' cast is removed here
+        update: memberData,
+        create: memberData,
       });
 
+      // 4. Secure Link (User upsert)
       const hashedPassword = await bcrypt.hash(dto.password, 10);
-
       const user = await this.prisma.user.upsert({
         where: { email: dto.email },
         update: {
@@ -103,13 +107,12 @@ export class AuthService {
       const { password, ...result } = user;
       return result;
     } catch (error) {
-      // <--- CLOSE CATCH HERE
-      // console.error('CRITICAL REGISTRATION ERROR:', error);
+      if (error instanceof ConflictException) throw error; // Pass through our custom exception
       const errorMessage =
         error instanceof Error ? error.message : 'Unknown error occurred';
       throw new InternalServerErrorException(`${errorMessage}`);
     }
-  } // <--- END OF REGISTER METHOD
+  }
 
   async login(dto: LoginDto) {
     const user = await this.prisma.user.findUnique({
