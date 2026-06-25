@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
@@ -6,7 +11,6 @@ import { MemberQueryDto } from './dto/member-query.dto';
 import { Member, Prisma, MemberCategory } from '@prisma/client';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import * as xlsx from 'xlsx';
-import { BadRequestException } from '@nestjs/common';
 
 interface ExcelMemberRow {
   firstName?: string;
@@ -28,11 +32,26 @@ export class MembersService {
     private readonly auditLogs: AuditLogsService,
   ) {}
 
-  // --- ADDED: Automation Logic ---
+  // --- Helper: Safely catch and transform unique constraint errors ---
+  private handlePrismaError(error: any): never {
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === 'P2002') {
+        const target = error.meta?.target;
+        const field = Array.isArray(target)
+          ? target.join(', ')
+          : String(target || 'unique field');
+        throw new ConflictException(
+          `A member with this ${field} already exists in the system.`,
+        );
+      }
+    }
+    throw error; // This ensures the method always throws and satisfies the 'never' type
+  }
+
+  // --- Helper: Automation Logic ---
   private determineMemberCategory(level?: string | number): MemberCategory {
     if (!level) return MemberCategory.NEW;
 
-    // The .toString() here safely handles both strings and numbers now!
     const cleanLevel = level.toString().trim().toLowerCase();
 
     if (
@@ -45,28 +64,31 @@ export class MembersService {
   }
 
   async create(dto: CreateMemberDto): Promise<Member> {
-    const automatedCategory = this.determineMemberCategory(dto.level);
+    try {
+      const automatedCategory = this.determineMemberCategory(dto.level);
 
-    const member = await this.prisma.member.create({
-      data: {
-        ...dto,
-        memberCategory: automatedCategory, // Overrides any category sent from frontend
-      },
-    });
+      const member = await this.prisma.member.create({
+        data: {
+          ...dto,
+          memberCategory: automatedCategory,
+        },
+      });
 
-    await this.auditLogs.createLog(
-      'CREATE',
-      'MEMBER',
-      undefined,
-      member.id,
-      `Created member ${member.firstName} ${member.lastName}`,
-    );
+      await this.auditLogs.createLog(
+        'CREATE',
+        'MEMBER',
+        undefined,
+        member.id,
+        `Created member ${member.firstName} ${member.lastName}`,
+      );
 
-    return member;
+      return member;
+    } catch (error) {
+      this.handlePrismaError(error);
+    }
   }
 
   async findOne(identifier: string) {
-    // Convert to uppercase to ensure "ua123" matches "UA123"
     const cleanIdentifier = identifier.trim().toUpperCase();
 
     const member = await this.prisma.member.findFirst({
@@ -77,68 +99,65 @@ export class MembersService {
         ],
       },
       include: {
-        user: true, // Fetch the linked user account if it exists
+        user: true,
       },
     });
 
-    // 1. Handle the "Not Found" case cleanly
     if (!member) {
       throw new NotFoundException(
         `Student with identifier ${cleanIdentifier} not found`,
       );
     }
 
-    // 2. Security Best Practice: Strip the full 'user' object out
-    // so you don't accidentally send hashed passwords to the frontend.
     const { user, ...memberData } = member;
 
-    // 3. Return the clean data with the boolean flag
     return {
       ...memberData,
       hasUserAccount: !!user,
     };
   }
 
-  // --- REFACTORED: Upload Photo ---
   async uploadPhoto(identifier: string, filename: string): Promise<Member> {
-    const member = await this.findOne(identifier); // Resolves ID
+    const member = await this.findOne(identifier);
     return this.prisma.member.update({
-      where: { id: member.id }, // Always use the resolved internal ID for Prisma operations
+      where: { id: member.id },
       data: { photoUrl: `/uploads/${filename}` },
     });
   }
 
-  // --- REFACTORED: Update Method ---
   async update(identifier: string, dto: UpdateMemberDto): Promise<Member> {
-    const member = await this.findOne(identifier); // Resolves ID
+    const member = await this.findOne(identifier);
 
-    const updateData: Prisma.MemberUpdateInput = { ...dto };
-    if (dto.level) {
-      updateData.memberCategory = this.determineMemberCategory(dto.level);
+    try {
+      const updateData: Prisma.MemberUpdateInput = { ...dto };
+      if (dto.level) {
+        updateData.memberCategory = this.determineMemberCategory(dto.level);
+      }
+
+      const updatedMember = await this.prisma.member.update({
+        where: { id: member.id },
+        data: updateData,
+      });
+
+      await this.auditLogs.createLog(
+        'UPDATE',
+        'MEMBER',
+        undefined,
+        member.id,
+        `Updated member ${member.firstName} ${member.lastName}`,
+      );
+
+      return updatedMember;
+    } catch (error) {
+      this.handlePrismaError(error);
     }
-
-    const updatedMember = await this.prisma.member.update({
-      where: { id: member.id }, // Safely update using the resolved ID
-      data: updateData,
-    });
-
-    await this.auditLogs.createLog(
-      'UPDATE',
-      'MEMBER',
-      undefined,
-      member.id,
-      `Updated member ${member.firstName} ${member.lastName}`,
-    );
-
-    return updatedMember;
   }
 
-  // --- REFACTORED: Remove Method ---
   async remove(identifier: string): Promise<{ message: string }> {
-    const member = await this.findOne(identifier); // Resolves ID
+    const member = await this.findOne(identifier);
 
     await this.prisma.member.delete({
-      where: { id: member.id }, // Safely delete using the resolved ID
+      where: { id: member.id },
     });
 
     await this.auditLogs.createLog(
@@ -152,12 +171,9 @@ export class MembersService {
     return { message: 'Member deleted successfully' };
   }
 
-  // --- REFACTORED: Payment History ---
   async getPaymentHistory(identifier: string) {
-    // 1. Resolve the member using our smart lookup
     const memberRef = await this.findOne(identifier);
 
-    // 2. Fetch the detailed history using the resolved internal ID
     const member = await this.prisma.member.findUnique({
       where: { id: memberRef.id },
       include: {
@@ -167,12 +183,10 @@ export class MembersService {
       },
     });
 
-    // --- FIX: Add the null check to satisfy TypeScript ---
     if (!member) {
       throw new NotFoundException('Member history could not be retrieved');
     }
 
-    // The rest of your logic remains exactly the same!
     const totalPaid = member.payments.reduce(
       (sum, p) => sum + Number(p.amount),
       0,
@@ -236,7 +250,7 @@ export class MembersService {
           { firstName: { contains: search, mode: 'insensitive' } },
           { lastName: { contains: search, mode: 'insensitive' } },
           { indexNumber: { contains: search, mode: 'insensitive' } },
-          { referenceNumber: { contains: search, mode: 'insensitive' } }, // Optional: Added to search
+          { referenceNumber: { contains: search, mode: 'insensitive' } },
           { email: { contains: search, mode: 'insensitive' } },
         ],
       }),
@@ -264,7 +278,6 @@ export class MembersService {
   }
 
   async processBulkUpload(file: Express.Multer.File) {
-    // Tell TypeScript this array will hold objects matching our interface
     let membersData: ExcelMemberRow[];
 
     try {
@@ -272,7 +285,6 @@ export class MembersService {
       const sheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[sheetName];
 
-      // Pass the interface into the sheet_to_json function
       membersData = xlsx.utils.sheet_to_json<ExcelMemberRow>(worksheet, {
         raw: false,
       });
@@ -293,9 +305,7 @@ export class MembersService {
     const failedRows: { rowNumber: number; student: string; reason: string }[] =
       [];
 
-    // 2. Process each row
     for (const [index, row] of membersData.entries()) {
-      // --- FIX: Handle missing fields outside the try/catch ---
       if (!row.firstName || !row.lastName) {
         failCount++;
         failedRows.push({
@@ -304,10 +314,9 @@ export class MembersService {
             `${row.firstName || 'Unknown'} ${row.lastName || 'Unknown'}`.trim(),
           reason: 'Missing required fields: firstName or lastName',
         });
-        continue; // 👈 This skips the rest of the loop and moves to the next Excel row
+        continue;
       }
 
-      // --- Now the try/catch is ONLY for actual database/Prisma errors ---
       try {
         const automatedCategory = this.determineMemberCategory(row.level);
 
@@ -339,7 +348,7 @@ export class MembersService {
 
         failedRows.push({
           rowNumber: index + 2,
-          student: `${row.firstName} ${row.lastName}`, // Safe to use here because of the check above!
+          student: `${row.firstName} ${row.lastName}`,
           reason: errorMessage.includes('Unique constraint')
             ? 'Duplicate Index/Reference Number or Email'
             : errorMessage,
@@ -347,7 +356,6 @@ export class MembersService {
       }
     }
 
-    // 3. Log and Return Results
     await this.auditLogs.createLog(
       'CREATE',
       'MEMBER',
