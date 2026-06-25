@@ -4,8 +4,11 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import {AuthProvider} from "@/context/AuthContext";
 import { Toaster } from 'sonner';
-
+import { config } from '@fortawesome/fontawesome-svg-core';
+import '@fortawesome/fontawesome-svg-core/styles.css';
 const inter = Inter({ subsets: ['latin'] });
+
+config.autoAddCss = false;
 
 export const metadata = {
     title: 'EinsNode Portal',
