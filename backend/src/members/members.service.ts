@@ -50,7 +50,7 @@ export class MembersService {
 
   // --- Helper: Automation Logic ---
   private determineMemberCategory(level?: string | number): MemberCategory {
-    if (!level) return MemberCategory.NEW;
+    if (!level) return MemberCategory.FRESHER;
 
     const cleanLevel = level.toString().trim().toLowerCase();
 
@@ -60,7 +60,7 @@ export class MembersService {
       return MemberCategory.CONTINUING;
     }
 
-    return MemberCategory.NEW;
+    return MemberCategory.FRESHER;
   }
 
   async create(dto: CreateMemberDto): Promise<Member> {

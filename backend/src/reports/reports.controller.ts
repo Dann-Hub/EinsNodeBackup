@@ -5,6 +5,7 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Query,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { UserRole } from '@prisma/client';
@@ -38,16 +39,31 @@ export class ReportsController {
     return this.reportsService.getSummary();
   }
 
-  @Get('export/members')
   @HttpCode(HttpStatus.OK)
-  async exportMembers(@Res() res: Response): Promise<void> {
-    const buffer = await this.reportsService.exportMembers();
+  @Get('members/export')
+  async exportMembers(
+    @Query('type') type: 'CATEGORY' | 'DEPARTMENT' | 'LEVEL' | 'PROGRAMME',
+    @Query('value') value: string,
+    @Query('filename') filename: string,
+    @Res() res: Response,
+  ) {
+    const buffer = await this.reportsService.exportMembersByFilter(type, value);
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    const finalFilename = filename
+      ? `${filename.replace(/[^a-z0-9]/gi, '_')}.xlsx`
+      : 'report.xlsx';
 
     res.setHeader(
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
-    res.setHeader('Content-Disposition', 'attachment; filename=members.xlsx');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${finalFilename}"`,
+    );
     res.send(buffer);
   }
 

@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import * as ExcelJS from 'exceljs';
-import { Member, Payment } from '@prisma/client';
-
+import { Member, Payment, MemberCategory } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 /**
  * Interface to ensure type safety for the summary report
  */
@@ -19,6 +19,7 @@ interface SummaryReport {
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  // --- EXISTING METHODS ---
   async getMembersReport(): Promise<(Member & { guardian: any })[]> {
     return this.prisma.member.findMany({
       include: { guardian: true },
@@ -30,10 +31,7 @@ export class ReportsService {
     (Payment & { member: any; recordedBy: any })[]
   > {
     return this.prisma.payment.findMany({
-      include: {
-        member: true,
-        recordedBy: true,
-      },
+      include: { member: true, recordedBy: true },
       orderBy: { paymentDate: 'desc' },
     });
   }
@@ -49,12 +47,11 @@ export class ReportsService {
     ] = await Promise.all([
       this.prisma.member.count(),
       this.prisma.member.count({ where: { membershipStatus: 'ACTIVE' } }),
-      this.prisma.member.count({ where: { isAlumni: true } }),
+      this.prisma.member.count({ where: { memberCategory: 'ALUMNI' } }), // Updated to use your enum
       this.prisma.payment.count(),
       this.prisma.event.count(),
       this.prisma.announcement.count(),
     ]);
-
     return {
       totalMembers,
       activeMembers,
@@ -65,29 +62,63 @@ export class ReportsService {
     };
   }
 
-  async exportMembers(): Promise<Buffer> {
-    const members = await this.prisma.member.findMany();
+  // --- NEW: FILTERED EXPORT LOGIC ---
+  async exportMembersByFilter(
+    filterType?: 'CATEGORY' | 'DEPARTMENT' | 'LEVEL' | 'PROGRAMME',
+    value?: string,
+  ): Promise<Buffer> {
+    // 2. Explicitly type 'where' using the generated Prisma input type
+    const where: Prisma.MemberWhereInput = {};
+
+    if (filterType && value) {
+      if (filterType === 'CATEGORY') {
+        where.memberCategory = value as MemberCategory;
+      } else if (filterType === 'DEPARTMENT') {
+        where.department = value;
+      } else if (filterType === 'LEVEL') {
+        where.level = value;
+      } else if (filterType === 'PROGRAMME') {
+        where.programme = value;
+      }
+    }
+
+    const members = await this.prisma.member.findMany({ where });
+
     const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet('Members');
+    const worksheet = workbook.addWorksheet('Report');
 
-    // ... column setup ...
-    worksheet.columns = [{ header: 'First Name', key: 'firstName', width: 20 }];
+    worksheet.columns = [
+      { header: 'First Name', key: 'firstName', width: 20 },
+      { header: 'Last Name', key: 'lastName', width: 20 },
+      { header: 'Index/Ref', key: 'id', width: 20 },
+      { header: 'Category', key: 'category', width: 15 },
+      { header: 'Level', key: 'level', width: 10 },
+      { header: 'Department', key: 'department', width: 20 },
+    ];
 
-    members.forEach((m) => worksheet.addRow({ firstName: m.firstName }));
+    members.forEach((m) => {
+      worksheet.addRow({
+        firstName: m.firstName,
+        lastName: m.lastName,
+        id: m.indexNumber || m.referenceNumber,
+        category: m.memberCategory,
+        level: m.level,
+        department: m.department,
+      });
+    });
 
-    // Apply the double-cast to resolve the TS2352 error
     const buffer = await workbook.xlsx.writeBuffer();
-
-    // Cast to 'unknown' first, then to 'Buffer'
     return buffer as unknown as Buffer;
+  }
+
+  // --- EXISTING EXPORT METHODS ---
+  async exportMembers(): Promise<Buffer> {
+    return this.exportMembersByFilter(); // Re-use the new logic
   }
 
   async exportPayments(): Promise<Buffer> {
     const payments = await this.prisma.payment.findMany({
-      include: {
-        member: true,
-        recordedBy: true,
-      },
+      include: { member: true, recordedBy: true },
       orderBy: { paymentDate: 'desc' },
     });
 
@@ -98,29 +129,20 @@ export class ReportsService {
       { header: 'Member', key: 'member', width: 30 },
       { header: 'Amount', key: 'amount', width: 15 },
       { header: 'Type', key: 'type', width: 20 },
-      { header: 'Method', key: 'method', width: 20 },
       { header: 'Status', key: 'status', width: 20 },
       { header: 'Date', key: 'date', width: 25 },
-      { header: 'Recorded By', key: 'recordedBy', width: 30 },
     ];
-
-    worksheet.getRow(1).font = { bold: true };
-    worksheet.autoFilter = { from: 'A1', to: 'G1' };
-    worksheet.views = [{ state: 'frozen', ySplit: 1 }];
 
     payments.forEach((payment) => {
       worksheet.addRow({
         member: `${payment.member.firstName} ${payment.member.lastName}`,
         amount: Number(payment.amount),
         type: payment.paymentType,
-        method: payment.paymentMethod,
         status: payment.paymentStatus,
         date: payment.paymentDate.toISOString(),
-        recordedBy: payment.recordedBy?.email ?? 'System',
       });
     });
 
-    // Fix applied here: Await the buffer and then cast
     const buffer = await workbook.xlsx.writeBuffer();
     return buffer as unknown as Buffer;
   }

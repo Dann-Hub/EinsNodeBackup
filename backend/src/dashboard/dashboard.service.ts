@@ -27,6 +27,7 @@ export class DashboardService {
       membersByLevel,
       membersByDepartment,
       membersByProgramme,
+      membersByCategoryAgg, // NEW: Added variable to extract the category grouping
       topContributors,
       recentTransactions,
     ] = await Promise.all([
@@ -35,10 +36,10 @@ export class DashboardService {
         where: { membershipStatus: MembershipStatus.ACTIVE },
       }),
       this.prisma.member.count({
-        where: { membershipStatus: MembershipStatus.ALUMNI },
+        where: { membershipStatus: MembershipStatus.GRADUATE },
       }),
       this.prisma.member.count({
-        where: { membershipStatus: MembershipStatus.INACTIVE },
+        where: { membershipStatus: MembershipStatus.SUSPENDED },
       }),
 
       this.prisma.member.count({ where: { createdAt: { gte: startOfMonth } } }),
@@ -80,6 +81,12 @@ export class DashboardService {
         _count: { programme: true },
       }),
 
+      // NEW: Added the Prisma query to group by your new memberCategory enum
+      this.prisma.member.groupBy({
+        by: ['memberCategory'],
+        _count: { memberCategory: true },
+      }),
+
       this.prisma.payment.groupBy({
         by: ['memberId'],
         _sum: { amount: true },
@@ -113,7 +120,6 @@ export class DashboardService {
 
     revenueByTypeAgg.forEach((agg) => {
       const amount = Number(agg._sum.amount) || 0;
-      // Ensure the payment type is treated as a string key
       const typeKey = String(agg.paymentType);
       paymentsByType[typeKey] = amount;
 
@@ -121,7 +127,6 @@ export class DashboardService {
       if (agg.paymentType === PaymentType.DONATION) donationRevenue = amount;
     });
 
-    // FIX: Removed 'any[]' and explicitly typed the grouping parameter
     const formatGrouping = (
       grouping: Array<
         Record<string, unknown> & { _count: Record<string, number> }
@@ -130,11 +135,7 @@ export class DashboardService {
     ) => {
       return grouping.reduce<Record<string, number>>((acc, item) => {
         const rawValue = item[key];
-
-        // FIX: Safely check if the value is actually a string before using it as a key.
-        // This completely prevents the "[object Object]" stringification bug.
         const name = typeof rawValue === 'string' ? rawValue : 'Unknown';
-
         acc[name] = Number(item._count[key] ?? 0);
         return acc;
       }, {});
@@ -154,7 +155,6 @@ export class DashboardService {
     });
 
     const topDonors = topContributors.map((entry) => ({
-      // Safe fallback in case a member was deleted but their payments remain
       member: topDonorProfiles.find((p) => p.id === entry.memberId) ?? null,
       total: Number(entry._sum.amount) || 0,
     }));
@@ -165,6 +165,8 @@ export class DashboardService {
         active: activeMembers,
         alumni: alumniMembers,
         inactive: inactiveMembers,
+        // NEW: Formatted the category payload and attached it to the members object
+        byCategory: formatGrouping(membersByCategoryAgg, 'memberCategory'),
       },
       payments: {
         totalRevenue,
@@ -173,7 +175,6 @@ export class DashboardService {
         donationRevenue,
       },
       academics: {
-        // FIX: Removed 'as any' because TypeScript naturally accepts the Prisma type now!
         byLevel: formatGrouping(membersByLevel, 'level'),
         byDepartment: formatGrouping(membersByDepartment, 'department'),
         byProgramme: formatGrouping(membersByProgramme, 'programme'),

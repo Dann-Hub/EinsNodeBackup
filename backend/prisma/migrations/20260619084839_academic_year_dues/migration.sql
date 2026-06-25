@@ -1,8 +1,8 @@
 -- CreateEnum
-CREATE TYPE "MemberCategory" AS ENUM ('NEW', 'CONTINUING');
+CREATE TYPE "MemberCategory" AS ENUM ('FRESHER', 'CONTINUING');
 
 -- AlterTable
-ALTER TABLE "Member" ADD COLUMN     "memberCategory" "MemberCategory" NOT NULL DEFAULT 'NEW';
+ALTER TABLE "Member" ADD COLUMN     "memberCategory" "MemberCategory" NOT NULL DEFAULT 'FRESHER';
 
 -- CreateTable
 CREATE TABLE "AcademicYear" (

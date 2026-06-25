@@ -10,20 +10,13 @@ import {
   UseGuards,
   UseInterceptors,
   UploadedFile,
-  // ParseFilePipe,
-  // FileTypeValidator,
-  // MaxFileSizeValidator,
-  // ParseUUIDPipe,
   HttpCode,
   HttpStatus,
   BadRequestException,
 } from '@nestjs/common';
 
 import { FileInterceptor } from '@nestjs/platform-express';
-// import { diskStorage } from 'multer';
-// import { extname } from 'path';
 import { UserRole } from '@prisma/client';
-
 import { MembersService } from './members.service';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';

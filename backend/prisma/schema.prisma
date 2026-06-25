@@ -10,21 +10,21 @@ datasource db {
 enum UserRole {
   SUPER_ADMIN
   ADMIN
-  MEMBER
   PATRON
+  MEMBER
 }
 
 enum MembershipStatus {
   ACTIVE
-  ALUMNI
-  INACTIVE
+  GRADUATE
   SUSPENDED
   DECEASED
 }
 
 enum MemberCategory {
-  NEW
+  FRESHER
   CONTINUING
+  ALUMNI
 }
 
 enum Gender {
@@ -109,7 +109,7 @@ model Member {
   employments        Employment[]
   payments           Payment[]
   photoUrl           String?
-  memberCategory     MemberCategory   @default(NEW)
+  memberCategory     MemberCategory   @default(FRESHER)
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
 
