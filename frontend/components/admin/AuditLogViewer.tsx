@@ -35,8 +35,8 @@ export const AuditLogViewer = () => {
     }, [loadLogs]);
 
     return (
-        <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
-            <h2 className="text-xl font-semibold mb-4">System Audit Trail</h2>
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+            {/*<h2 className="text-xl font-semibold mb-4">System Audit Trail</h2>*/}
             <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-gray-200">
                     <thead className="bg-gray-50">

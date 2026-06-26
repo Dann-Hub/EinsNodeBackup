@@ -5,8 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import DashboardTab from './admin-tabs/DashboardTab';
 import MembersTab from './admin-tabs/MembersTab';
 import PlaceholderTab from './admin-tabs/PlaceholderTab';
-import { EyeIcon, PencilIcon, TrashIcon } from './admin-tabs/icons';
-import { AuditLogViewer } from '@/components/admin/AuditLogViewer';
+// import { EyeIcon, PencilIcon, TrashIcon } from './admin-tabs/icons';
 
 import {
     DashboardIcon,
@@ -17,7 +16,8 @@ import {
     AnnouncementIcon,
     EventsIcon,
     SettingsIcon
-} from './admin-tabs/icons'; // adjust path if necessary
+} from './admin-tabs/icons';
+import AuditTab from "@/app/dashboard/views/admin-tabs/AuditTab"; // adjust path if necessary
 
 export default function AdminView() {
     const { user } = useAuth();
@@ -32,6 +32,7 @@ export default function AdminView() {
         { id: 'Report', label: 'Report', icon: <ReportIcon /> },
         { id: 'Announcement', label: 'Announcement', icon: <AnnouncementIcon /> },
         { id: 'Events', label: 'Events', icon: <EventsIcon /> },
+        { id: 'Audit', label: 'Audit', },
         { id: 'System Settings', label: 'System Settings', icon: <SettingsIcon /> },
     ];
 
@@ -42,6 +43,8 @@ export default function AdminView() {
                 return <DashboardTab />;
             case 'Members':
                 return <MembersTab />;
+            case 'Audit':
+                return <AuditTab />;
             default:
                 return <PlaceholderTab tabName={activeTab} />;
         }
@@ -103,7 +106,7 @@ export default function AdminView() {
                 <main className="flex-1 p-6 md:p-8 lg:p-10 select-text max-w-7xl w-full mx-auto">
                     {/* THIS IS WHERE THE MAGIC HAPPENS */}
                     {renderActiveTab()}
-                    <AuditLogViewer />
+
                 </main>
             </div>
         </div>

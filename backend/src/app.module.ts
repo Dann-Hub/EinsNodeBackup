@@ -30,7 +30,6 @@ import { ScheduleModule } from '@nestjs/schedule';
     PrismaModule,
     AuthModule,
     AuditLogsModule,
-
     // 3. Feature Modules (Alphabetical Order)
     AcademicYearsModule,
     AnnouncementsModule,
