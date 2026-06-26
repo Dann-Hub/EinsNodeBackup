@@ -45,82 +45,78 @@ const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 const API_PATH = '/api'; // FIX: Your NestJS setGlobalPrefix('api')
 
 const AuditLogDashboard = () => {
-    // Data State
     const [logs, setLogs] = useState<AuditLog[]>([]);
     const [meta, setMeta] = useState<MetaData | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(true); // Default to true
     const [error, setError] = useState<string | null>(null);
     const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
 
-    // Filter State
     const [page, setPage] = useState(1);
     const [search, setSearch] = useState('');
     const [entity, setEntity] = useState('');
     const [refreshTrigger, setRefreshTrigger] = useState(0);
 
-    const isMounted = useRef(true);
-
-    // --- API CALL (Fixes 404 and Cascading Renders) ---
-    const fetchLogs = useCallback(async () => {
-        if (!isMounted.current) return;
-
-        setLoading(true);
-        setError(null);
-
-        try {
-            const params = new URLSearchParams({
-                page: page.toString(),
-                limit: '10',
-                ...(search && { search }),
-                ...(entity && { entity }),
-            });
-
-            /**
-             * IMPORTANT: Your login sets a cookie called 'access_token'.
-             * To send cookies to a different port (3001), we MUST use credentials: 'include'.
-             */
-            const response = await fetch(`${BASE_URL}${API_PATH}/audit-logs?${params}`, {
-                method: 'GET',
-                headers: {
-                    'Accept': 'application/json',
-                },
-                // This allows the browser to send the 'access_token' cookie set by your AuthController
-                credentials: 'include',
-            });
-
-            if (!response.ok) {
-                if (response.status === 401) throw new Error("Unauthorized: Please log in.");
-                if (response.status === 403) throw new Error("Forbidden: Admin access required.");
-                if (response.status === 404) throw new Error("Endpoint not found (404). Check API Prefix.");
-                throw new Error(`Server error: ${response.status}`);
-            }
-
-            const result = await response.json();
-
-            if (isMounted.current) {
-                setLogs(result.data);
-                setMeta(result.meta);
-            }
-        } catch (err: unknown) {
-            if (isMounted.current) {
-                setError(err instanceof Error ? err.message : 'An unexpected error occurred');
-            }
-        } finally {
-            if (isMounted.current) setLoading(false);
-        }
-    }, [page, entity, refreshTrigger]); // search is omitted to allow typing before fetching
-
+    // This effect handles the data fetching lifecycle
     useEffect(() => {
-        isMounted.current = true;
-        fetchLogs();
-        return () => { isMounted.current = false; };
-    }, [fetchLogs]);
+        let isMounted = true;
 
-    // --- HANDLERS ---
+        const performFetch = async () => {
+            // NOTE: We do NOT call setLoading(true) or setError(null) here.
+            // They are handled by the button click (handleApplyFilters).
+
+            try {
+                const params = new URLSearchParams({
+                    page: page.toString(),
+                    limit: '10',
+                    ...(search && { search }),
+                    ...(entity && { entity }),
+                });
+
+                const response = await fetch(`${BASE_URL}${API_PATH}/audit-logs?${params}`, {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json' },
+                    credentials: 'include',
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Error ${response.status}: Failed to fetch`);
+                }
+
+                const result = await response.json();
+
+                if (isMounted) {
+                    setLogs(result.data);
+                    setMeta(result.meta);
+                }
+            } catch (err: unknown) {
+                if (isMounted) {
+                    setError(err instanceof Error ? err.message : 'An error occurred');
+                }
+            } finally {
+                if (isMounted) {
+                    setLoading(false);
+                }
+            }
+        };
+
+        performFetch();
+
+        return () => { isMounted = false; };
+        // We only listen to these specific state changes to trigger a re-fetch
+    }, [page, entity, refreshTrigger]);
+
     const handleApplyFilters = (e: React.FormEvent) => {
         e.preventDefault();
+        // Trigger state updates here (SAFE: triggered by user event, not effect)
+        setLoading(true);
+        setError(null);
         setPage(1);
         setRefreshTrigger(prev => prev + 1);
+    };
+
+    const handlePageChange = (newPage: number) => {
+        setLoading(true);
+        setPage(newPage);
     };
 
     return (
@@ -347,13 +343,18 @@ const LogDetailPanel = ({ log, onClose }: { log: AuditLog, onClose: () => void }
                                 rightTitle="After Change"
                                 styles={{
                                     variables: {
-                                        diffViewerBackground: '#F8FAFC',
-                                        addedBackground: '#ECFDF5',
-                                        addedColor: '#065F46',
-                                        removedBackground: '#FEF2F2',
-                                        removedColor: '#991B1B',
+                                        // FIX: Variables must be inside a 'light' or 'dark' object
+                                        light: {
+                                            diffViewerBackground: '#F8FAFC',
+                                            addedBackground: '#ECFDF5',
+                                            addedColor: '#065F46',
+                                            removedBackground: '#FEF2F2',
+                                            removedColor: '#991B1B',
+                                            wordAddedBackground: '#D1FAE5',
+                                            wordRemovedBackground: '#FEE2E2',
+                                        },
                                     },
-                                    contentText: { fontSize: '12px', lineHeight: '20px' }
+                                    contentText: { fontSize: '12px', lineHeight: '20px' },
                                 }}
                             />
                         ) : (
@@ -392,7 +393,14 @@ const LogDetailPanel = ({ log, onClose }: { log: AuditLog, onClose: () => void }
 const MetaItem = ({ icon, label, value, subValue }: { icon: React.ReactNode, label: string, value: string, subValue?: string }) => (
     <div className="flex gap-3">
         <div className="h-9 w-9 rounded-xl bg-slate-100 flex items-center justify-center text-slate-500">
-            {React.cloneElement(icon as React.ReactElement, { size: 18 })}
+            {/*
+          FIX: Check if it's a valid element, then cast the Element type
+          to let TypeScript know it accepts a 'size' property.
+      */}
+            {React.isValidElement(icon)
+                ? React.cloneElement(icon as React.ReactElement<{ size?: number | string }>, { size: 18 })
+                : icon
+            }
         </div>
         <div className="flex flex-col">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tight">{label}</span>
