@@ -86,36 +86,44 @@ export default function MembersTab() {
 
     const [memberFormValues, setMemberFormValues] = useState({
         firstName: '', lastName: '', otherNames: '', email: '', phone: '',
-        indexNumber: '', referenceNumber: '', department: '', programme: '', level: '100'
+        indexNumber: '', referenceNumber: '', department: '', programme: '', level: ''
     });
 
     const fetchMembers = useCallback(async (pageNumber = 1) => {
-        setMembersLoading(true);
+
         try {
             const queryParams = new URLSearchParams({
                 page: String(pageNumber),
                 limit: '10',
                 search: memberSearch,
             });
+
             const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/members?${queryParams}`, {
                 credentials: 'include'
             });
+
             if (res.ok) {
                 const result = await res.json() as MembersResponse;
                 setMembers(result.data);
                 setMemberMeta(result.meta);
             } else {
-                toast.error('Failed to load members list.');
+                toast.error('Failed to load members list. Login Again');
             }
         } catch {
             toast.error('Network error loading members.');
         } finally {
+            // ✅ This is okay because it happens AFTER the await (asynchronously)
             setMembersLoading(false);
         }
     }, [memberSearch]);
 
     useEffect(() => {
-        fetchMembers(1);
+        // We wrap it in a self-invoking async function to push it to the microtask queue
+        const initFetch = async () => {
+            await fetchMembers(1);
+        };
+
+        initFetch();
     }, [fetchMembers]);
 
     // --- OPERATION HANDLERS ---
@@ -175,7 +183,7 @@ export default function MembersTab() {
     };
 
     const triggerDeleteConfirmation = (identifier: string, userName: string) => {
-        setMemberToDelete({ identifier, name });
+        setMemberToDelete({ identifier, userName });
         setIsDeleteModalOpen(true);
     };
 
@@ -542,7 +550,7 @@ export default function MembersTab() {
                             </div>
                             <h3 className="text-lg font-black text-[#091530] mb-2">Confirm Delete Record</h3>
                             <p className="text-slate-500 text-sm max-w-xs leading-relaxed mb-6">
-                                Are you sure you want to delete member <span className="font-bold text-[#091530]">({memberToDelete?.name})</span>? This process cannot be undone and all transaction history links will be purged.
+                                Are you sure you want to delete member <span className="font-bold text-[#091530]">({memberToDelete?.userName})</span>? This process cannot be undone and all transaction history links will be purged.
                             </p>
                             <div className="flex gap-3 w-full">
                                 <button type="button" disabled={deleteLoading} onClick={() => { setIsDeleteModalOpen(false); setMemberToDelete(null); }} className="w-1/3 py-2.5 border border-slate-200 text-slate-600 font-bold text-sm rounded-xl hover:bg-slate-50 transition disabled:opacity-50">Cancel</button>

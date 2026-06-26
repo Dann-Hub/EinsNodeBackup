@@ -302,7 +302,7 @@ const LogDetailPanel = ({ log, onClose }: { log: AuditLog, onClose: () => void }
                 <div className="flex-1 overflow-y-auto p-8">
                     {/* Metadata Grid */}
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-                        <MetaItem icon={<User />} label="Admin" value={log.userName} subValue={log.userEmail} />
+                        <MetaItem icon={<User />} label="COMMITTED BY" value={log.userName} subValue={log.userEmail} />
                         <MetaItem icon={<Clock />} label="Date" value={format(new Date(log.createdAt), 'PP')} subValue={format(new Date(log.createdAt), 'pp')} />
                         <MetaItem icon={<Globe />} label="IP Address" value={log.ipAddress} />
                         <MetaItem icon={<Activity />} label="Entity ID" value={log.entity || 'N/A'} />

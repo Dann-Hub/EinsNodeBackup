@@ -45,6 +45,18 @@ export default function AdminView() {
                 return <MembersTab />;
             case 'Audit':
                 return <AuditTab />;
+            case 'Payment':
+                return <AuditTab />;
+            case 'Report':
+                return <AuditTab />;
+            case 'Announcement':
+                return <AuditTab />;
+            case 'Events':
+                return <AuditTab />;
+            case 'Users':
+                return <AuditTab />;
+            case 'System Settings':
+                return <AuditTab />;
             default:
                 return <PlaceholderTab tabName={activeTab} />;
         }
