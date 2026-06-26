@@ -67,6 +67,7 @@ async function main() {
     create: {
       email: 'admin@einsnode.com',
       password: hashedPassword,
+      userName: 'System Administrator',
       role: UserRole.SUPER_ADMIN,
     },
   });

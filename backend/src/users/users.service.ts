@@ -3,6 +3,7 @@ import { User } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { Request } from 'express';
 
 @Injectable()
 export class UsersService {
@@ -31,24 +32,30 @@ export class UsersService {
     return user;
   }
 
-  async update(id: string, dto: UpdateUserDto): Promise<User> {
-    await this.findOne(id);
+  async update(
+    id: string,
+    dto: UpdateUserDto,
+    activeUser: any,
+    req: Request,
+  ): Promise<User> {
+    const beforeState = await this.findOne(id);
 
-    // FIX 1: Explicitly annotate the variable type to satisfy no-unsafe-assignment
     const updatedUser: User = await this.prisma.user.update({
       where: { id },
       data: dto,
     });
 
+    // FIX: Realigned arguments to match the updated createLog signature (req is now 7th)
     void this.auditLogs
       .createLog(
         'UPDATE',
         'USER',
-        id,
-        id,
-        `Updated user profile: ${updatedUser.email}`,
+        activeUser,
+        id, // entityId (4th)
+        `Updated user profile: ${updatedUser.email}`, // description (5th)
+        { before: beforeState, after: updatedUser }, // snapshots (6th)
+        req, // req (7th)
       )
-      // FIX 2: Type narrowing inside the catch block satisfies the linter
       .catch((err: unknown) => {
         if (err instanceof Error) {
           console.error('Audit Log failed:', err.message);
@@ -60,16 +67,24 @@ export class UsersService {
     return updatedUser;
   }
 
-  async remove(id: string): Promise<void> {
+  async remove(id: string, activeUser: any, req: Request): Promise<void> {
     const user = await this.findOne(id);
 
     await this.prisma.user.delete({
       where: { id },
     });
 
+    // FIX: Realigned arguments to match the updated createLog signature (req is now 7th)
     void this.auditLogs
-      .createLog('DELETE', 'USER', id, id, `Deleted user: ${user.email}`)
-      // FIX 2: Applied to remove() as well
+      .createLog(
+        'DELETE',
+        'USER',
+        activeUser,
+        id, // entityId (4th)
+        `Deleted user: ${user.email}`, // description (5th)
+        { before: user, after: null }, // snapshots (6th)
+        req, // req (7th)
+      )
       .catch((err: unknown) => {
         if (err instanceof Error) {
           console.error('Audit Log failed:', err.message);

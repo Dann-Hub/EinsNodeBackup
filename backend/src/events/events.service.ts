@@ -1,16 +1,31 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Event } from '@prisma/client'; // Import the model type
+import { Event } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
+import { AuditLogsService } from '../audit-logs/audit-logs.service'; // <-- 1. Import Audit Logs
+
+// 2. Define the payload for strict typing
+export type ActiveUserPayload = {
+  id: string;
+  email: string;
+  name?: string;
+  role?: string;
+};
 
 @Injectable()
 export class EventsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogs: AuditLogsService, // <-- 3. Inject Audit Logs
+  ) {}
 
-  // Explicitly return Promise<Event>
-  create(dto: CreateEventDto): Promise<Event> {
-    return this.prisma.event.create({
+  // Made async to await the creation and log it
+  async create(
+    dto: CreateEventDto,
+    activeUser: ActiveUserPayload,
+  ): Promise<Event> {
+    const event = await this.prisma.event.create({
       data: {
         title: dto.title,
         description: dto.description,
@@ -19,9 +34,21 @@ export class EventsService {
         endDate: dto.endDate ? new Date(dto.endDate) : null,
       },
     });
+
+    // 4. Fire Audit Log
+    void this.auditLogs
+      .createLog(
+        'CREATE',
+        'EVENT',
+        activeUser,
+        event.id,
+        `Created event: ${event.title}`,
+      )
+      .catch((err) => console.error('Audit Log failed:', err));
+
+    return event;
   }
 
-  // Return Promise<Event[]>
   findAll(): Promise<Event[]> {
     return this.prisma.event.findMany({
       orderBy: { startDate: 'asc' },
@@ -40,10 +67,14 @@ export class EventsService {
     return event;
   }
 
-  async update(id: string, dto: UpdateEventDto): Promise<Event> {
+  async update(
+    id: string,
+    dto: UpdateEventDto,
+    activeUser: ActiveUserPayload,
+  ): Promise<Event> {
     await this.findOne(id);
 
-    return this.prisma.event.update({
+    const updatedEvent = await this.prisma.event.update({
       where: { id },
       data: {
         ...dto,
@@ -51,11 +82,38 @@ export class EventsService {
         endDate: dto.endDate ? new Date(dto.endDate) : undefined,
       },
     });
+
+    // 4. Fire Audit Log
+    void this.auditLogs
+      .createLog(
+        'UPDATE',
+        'EVENT',
+        activeUser,
+        updatedEvent.id,
+        `Updated event: ${updatedEvent.title}`,
+      )
+      .catch((err) => console.error('Audit Log failed:', err));
+
+    return updatedEvent;
   }
 
-  async remove(id: string): Promise<Event> {
-    await this.findOne(id);
-    return this.prisma.event.delete({ where: { id } });
+  async remove(id: string, activeUser: ActiveUserPayload): Promise<Event> {
+    const event = await this.findOne(id);
+
+    const deletedEvent = await this.prisma.event.delete({ where: { id } });
+
+    // 4. Fire Audit Log
+    void this.auditLogs
+      .createLog(
+        'DELETE',
+        'EVENT',
+        activeUser,
+        id,
+        `Deleted event: ${event.title}`,
+      )
+      .catch((err) => console.error('Audit Log failed:', err));
+
+    return deletedEvent;
   }
 
   getUpcoming(): Promise<Event[]> {
@@ -72,7 +130,6 @@ export class EventsService {
     });
   }
 
-  // Return a clearly defined interface instead of inferring 'any'
   async getStats(): Promise<{
     totalEvents: number;
     upcomingEvents: number;

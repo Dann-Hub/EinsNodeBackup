@@ -7,6 +7,7 @@ import {
   IsStrongPassword,
 } from 'class-validator';
 import { Transform, TransformFnParams } from 'class-transformer';
+// import { IsMemberExists } from '../validators/member-exists.validator';
 
 export class MemberDetailsDto {
   @IsString() firstName: string;
@@ -22,6 +23,7 @@ export class MemberDetailsDto {
 
 export class RegisterDto {
   // --- ADDED: The identifier to find the student ---
+  // @IsMemberExists({ message: 'This student identifier is not recognized.' }) // <-- Add this
   @IsString()
   @IsNotEmpty()
   identifier: string;

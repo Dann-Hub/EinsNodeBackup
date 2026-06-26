@@ -8,12 +8,15 @@ import { AuthService } from './auth.service';
 import { JwtStrategy } from './jwt.strategy';
 import { PrismaModule } from '../prisma/prisma.module';
 import { DashboardModule } from '../dashboard/dashboard.module';
+import { AuditLogsModule } from '../audit-logs/audit-logs.module';
+// import { MemberExistsConstraint } from './validators/member-exists.validator';
 
 @Module({
   imports: [
     PrismaModule,
     DashboardModule,
     ConfigModule,
+    AuditLogsModule,
     PassportModule.register({
       defaultStrategy: 'jwt',
     }),

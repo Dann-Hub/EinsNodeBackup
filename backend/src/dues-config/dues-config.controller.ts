@@ -9,6 +9,7 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Request, // <-- 1. Imported Request
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { DuesConfigService } from './dues-config.service';
@@ -17,23 +18,29 @@ import { UpdateDuesConfigDto } from './dto/update-dues-config.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
-import { DashboardGateway } from '../dashboard/dashboard.gateway'; // <-- 1. Import Gateway
+import { DashboardGateway } from '../dashboard/dashboard.gateway';
+import type { AuthRequest } from '../users/users.controller'; // <-- 2. Imported AuthRequest type
 
 @Controller('dues-config')
-@UseGuards(JwtAuthGuard, RolesGuard) // Secures all routes in this controller
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class DuesConfigController {
   constructor(
     private readonly duesConfigService: DuesConfigService,
-    private readonly dashboardGateway: DashboardGateway, // <-- 2. Inject Gateway
+    private readonly dashboardGateway: DashboardGateway,
   ) {}
 
   @Post()
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @HttpCode(HttpStatus.CREATED)
-  async create(@Body() createDuesConfigDto: CreateDuesConfigDto) {
-    const config = await this.duesConfigService.create(createDuesConfigDto);
+  async create(
+    @Body() createDuesConfigDto: CreateDuesConfigDto,
+    @Request() req: AuthRequest, // <-- 3. Extracted req
+  ) {
+    const config = await this.duesConfigService.create(
+      createDuesConfigDto,
+      req.user,
+    );
 
-    // ⚡ REAL-TIME TRIGGERS ⚡
     this.dashboardGateway.emitAdminUpdate();
     this.dashboardGateway.emitGlobalUpdate();
 
@@ -47,15 +54,13 @@ export class DuesConfigController {
     return this.duesConfigService.findAll();
   }
 
-  // --- ADD THE ACTIVE ROUTE HERE (MUST BE BEFORE :year) ---
   @Get('active')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER) // Members need this to see what they owe!
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
   @HttpCode(HttpStatus.OK)
   getActive() {
     return this.duesConfigService.getActive();
   }
 
-  // Expects the year string (e.g., "2025%2F2026")
   @Get(':year')
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
@@ -66,11 +71,12 @@ export class DuesConfigController {
   @Patch(':year/activate')
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
-  async setActiveYear(@Param('year') year: string) {
-    const result = await this.duesConfigService.setActiveYear(year);
+  async setActiveYear(
+    @Param('year') year: string,
+    @Request() req: AuthRequest, // <-- Extracted req
+  ) {
+    const result = await this.duesConfigService.setActiveYear(year, req.user);
 
-    // ⚡ REAL-TIME TRIGGERS ⚡
-    // A massive state change: Tells all active clients to pull the new year's financials
     this.dashboardGateway.emitAdminUpdate();
     this.dashboardGateway.emitGlobalUpdate();
 
@@ -83,13 +89,14 @@ export class DuesConfigController {
   async update(
     @Param('year') year: string,
     @Body() updateDuesConfigDto: UpdateDuesConfigDto,
+    @Request() req: AuthRequest, // <-- Extracted req
   ) {
     const updatedConfig = await this.duesConfigService.update(
       year,
       updateDuesConfigDto,
+      req.user,
     );
 
-    // ⚡ REAL-TIME TRIGGERS ⚡
     this.dashboardGateway.emitAdminUpdate();
     this.dashboardGateway.emitGlobalUpdate();
 
@@ -99,10 +106,12 @@ export class DuesConfigController {
   @Delete(':year')
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(@Param('year') year: string) {
-    await this.duesConfigService.remove(year);
+  async remove(
+    @Param('year') year: string,
+    @Request() req: AuthRequest, // <-- Extracted req
+  ) {
+    await this.duesConfigService.remove(year, req.user);
 
-    // ⚡ REAL-TIME TRIGGERS ⚡
     this.dashboardGateway.emitAdminUpdate();
     this.dashboardGateway.emitGlobalUpdate();
   }

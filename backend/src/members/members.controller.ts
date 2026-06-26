@@ -13,6 +13,7 @@ import {
   HttpCode,
   HttpStatus,
   BadRequestException,
+  Request,
 } from '@nestjs/common';
 
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -24,77 +25,100 @@ import { MemberQueryDto } from './dto/member-query.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import type { AuthRequest } from '../users/users.controller';
 
 @Controller('members')
 export class MembersController {
   constructor(private readonly membersService: MembersService) {}
 
   @Post()
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @HttpCode(HttpStatus.CREATED)
-  @UseGuards(JwtAuthGuard, RolesGuard) // RolesGuard added to enforce role checks
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  create(@Body() dto: CreateMemberDto) {
-    return this.membersService.create(dto);
+  create(@Body() dto: CreateMemberDto, @Request() req: AuthRequest) {
+    // FIX: Passed req as the 3rd argument
+    return this.membersService.create(dto, req.user, req);
   }
 
   @Get()
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @HttpCode(HttpStatus.OK)
-  @UseGuards(JwtAuthGuard, RolesGuard) // RolesGuard added to enforce role checks
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   findAll(@Query() query: MemberQueryDto) {
     return this.membersService.findAll(query);
   }
 
-  // 1. Fetch single member
   @Get(':identifier')
   async findOne(@Param('identifier') identifier: string) {
     return this.membersService.findOne(identifier);
   }
 
-  // 2. Update member
   @Patch(':identifier')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   async update(
     @Param('identifier') identifier: string,
     @Body() updateMemberDto: UpdateMemberDto,
+    @Request() req: AuthRequest,
   ) {
-    return this.membersService.update(identifier, updateMemberDto);
+    return this.membersService.update(
+      identifier,
+      updateMemberDto,
+      req.user,
+      req,
+    );
   }
 
-  // 3. Delete member
   @Delete(':identifier')
-  async remove(@Param('identifier') identifier: string) {
-    return this.membersService.remove(identifier);
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  async remove(
+    @Param('identifier') identifier: string,
+    @Request() req: AuthRequest,
+  ) {
+    // FIX: Passed req as the 3rd argument
+    return this.membersService.remove(identifier, req.user, req);
   }
 
-  // 4. Payment History
   @Get(':identifier/payments')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   async getPaymentHistory(@Param('identifier') identifier: string) {
     return this.membersService.getPaymentHistory(identifier);
   }
 
-  // 5. Photo Upload (If you have it set up this way)
   @Post(':identifier/photo')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @UseInterceptors(FileInterceptor('photo'))
   async uploadPhoto(
     @Param('identifier') identifier: string,
     @UploadedFile() file: Express.Multer.File,
+    @Request() req: AuthRequest,
   ) {
-    // ... your file handling logic ...
-    return this.membersService.uploadPhoto(identifier, file.filename);
+    // FIX: Passed req as the 4th argument
+    return this.membersService.uploadPhoto(
+      identifier,
+      file.filename,
+      req.user,
+      req,
+    );
   }
 
   @Post('bulk-upload')
-  @UseGuards(JwtAuthGuard, RolesGuard) // RolesGuard added to enforce role checks
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @UseInterceptors(FileInterceptor('file'))
-  async bulkUploadMembers(@UploadedFile() file: Express.Multer.File) {
+  async bulkUploadMembers(
+    @UploadedFile() file: Express.Multer.File,
+    @Request() req: AuthRequest,
+  ) {
     if (!file) {
       throw new BadRequestException(
         'No file uploaded. Please attach an Excel file.',
       );
     }
 
-    // Accept standard Excel formats (.xlsx and .xls)
     const allowedMimeTypes = [
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'application/vnd.ms-excel',
@@ -109,6 +133,7 @@ export class MembersController {
       );
     }
 
-    return this.membersService.processBulkUpload(file);
+    // FIX: Passed req as the 3rd argument
+    return this.membersService.processBulkUpload(file, req.user, req);
   }
 }

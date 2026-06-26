@@ -67,6 +67,7 @@ model User {
   id               String     @id @default(uuid())
   email            String     @unique
   password         String
+  userName         String?
   role             UserRole   @default(MEMBER)
   resetToken       String? // Stores the temporary reset code
   resetTokenExpiry DateTime? // Ensures the link expires (e.g., after 1 hour)
@@ -217,9 +218,15 @@ model AuditLog {
   entity      String
   entityId    String?
   description String?
-  userId      String?
-  user        User?    @relation(fields: [userId], references: [id])
+  ipAddress   String? // Captures the requester's IP
+  userAgent   String? // Captures browser/OS info
+  beforeState Json? // Snapshot before the change
+  afterState  Json? // Snapshot after the change
   metadata    Json?
+  userId      String?
+  userEmail   String?
+  userName    String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
 }
 
@@ -233,7 +240,7 @@ model SystemSetting {
 
 model AcademicYear {
   id        String   @id @default(uuid())
-  name      String   @unique
+  userName      String   @unique
   isActive  Boolean  @default(false)
   createdAt DateTime @default(now())
 }

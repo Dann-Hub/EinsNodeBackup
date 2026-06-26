@@ -5,7 +5,7 @@ import { PaymentFilterDto } from './dto/payment-filter.dto';
 import { Prisma } from '@prisma/client';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { SettingsService } from '../settings/settings.service';
-import { MembersService } from '../members/members.service'; // <-- ADDED IMPORT
+import { MembersService } from '../members/members.service';
 import PDFDocument from 'pdfkit';
 import { Response } from 'express';
 import * as path from 'path';
@@ -13,6 +13,15 @@ import * as fs from 'fs';
 import * as QRCode from 'qrcode';
 import { DuesConfigService } from '../dues-config/dues-config.service';
 import { PaymentStatus } from '@prisma/client';
+import { Request } from 'express';
+
+// 1. Define the payload for strict typing
+export type ActiveUserPayload = {
+  id: string;
+  email: string;
+  name?: string;
+  role?: string;
+};
 
 @Injectable()
 export class PaymentsService {
@@ -65,7 +74,7 @@ export class PaymentsService {
     try {
       const activeDues = await this.duesConfigService.getActive();
       currentAcademicYear = activeDues.year;
-    } catch (error) {
+    } catch {
       // Safe fallback just in case an admin hasn't activated a year yet
       currentAcademicYear = new Date().getFullYear().toString();
     }
@@ -279,16 +288,15 @@ export class PaymentsService {
     };
   }
 
-  async create(dto: CreatePaymentDto, userId: string) {
-    // 1. Translate the Index/Reference number
+  // 2. Updated signature to accept the active user
+  async create(
+    dto: CreatePaymentDto,
+    activeUser: ActiveUserPayload,
+    req?: Request,
+  ) {
     const member = await this.membersService.findOne(dto.memberIdentifier);
-
-    // 2. Fetch the Active Dues Configuration
     const activeDues = await this.duesConfigService.getActive();
-
-    // 3. Wrap everything in a transaction
     const payment = await this.prisma.$transaction(async (tx) => {
-      // --- START AUTOMATED STATUS LOGIC ---
       let calculatedStatus: PaymentStatus = PaymentStatus.PARTIAL;
 
       if (dto.paymentType === 'DUES') {
@@ -309,14 +317,11 @@ export class PaymentsService {
         const newTotal = totalPaidSoFar + Number(dto.amount);
 
         if (newTotal >= expectedAmount) {
-          // 2. Use the Enum here
           calculatedStatus = PaymentStatus.FULL;
         }
       } else {
-        // 3. Use the Enum here
         calculatedStatus = PaymentStatus.FULL;
       }
-      // --- END AUTOMATED STATUS LOGIC ---
 
       const year = new Date().getFullYear();
       const paymentCount = await tx.payment.count();
@@ -327,25 +332,30 @@ export class PaymentsService {
           amount: dto.amount,
           paymentType: dto.paymentType,
           paymentMethod: dto.paymentMethod,
-          paymentStatus: calculatedStatus, // <-- Use the system-calculated status
+          paymentStatus: calculatedStatus,
           paymentChannel: dto.paymentChannel,
           purpose: dto.purpose,
           transactionReference: dto.transactionReference,
           notes: dto.notes,
           receiptNumber,
           memberId: member.id,
-          recordedById: userId,
+          recordedById: activeUser.id, // 3. Use activeUser.id for the database relation
         },
       });
     });
 
-    await this.auditLogs.createLog(
-      'CREATE',
-      'PAYMENT',
-      undefined,
-      payment.id,
-      `Recorded payment of GHS ${Number(payment.amount).toFixed(2)} for ${member.indexNumber || member.referenceNumber}. Status: ${payment.paymentStatus}`,
-    );
+    // 4. Safely fire the audit log using the active user
+    void this.auditLogs
+      .createLog(
+        'CREATE',
+        'PAYMENT',
+        activeUser,
+        payment.id,
+        `Recorded payment of GHS ${Number(payment.amount).toFixed(2)} for ${member.indexNumber || member.referenceNumber}. Status: ${payment.paymentStatus}`,
+        undefined, // snapshots (6th)
+        req, // network context (7th)
+      )
+      .catch((err) => console.error('Audit Log failed:', err));
 
     return payment;
   }

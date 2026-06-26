@@ -7,84 +7,123 @@ import {
   Patch,
   Post,
   UseGuards,
-  Request,
   Res,
 } from '@nestjs/common';
 
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
-import type { Request as ExpressRequest, Response } from 'express';
+import type { Response } from 'express';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { CurrentUser } from './current-user.decorator';
 import type { AuthUser } from './interfaces/auth-user.interface';
+import { DashboardGateway } from '../dashboard/dashboard.gateway';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+
 import {
   ForgotPasswordDto,
   ResetPasswordDto,
   UpdatePasswordDto,
 } from './dto/password.dto';
-import { DashboardGateway } from '../dashboard/dashboard.gateway'; // <-- 1. Import Gateway
-
-interface LoginResult {
-  access_token: string;
-  id?: string;
-  email?: string;
-  role?: string;
-  [key: string]: unknown;
-}
-
-interface AuthenticatedRequest extends ExpressRequest {
-  user: {
-    id: string;
-    email: string;
-    role: string;
-  };
-}
 
 @Controller('auth')
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
-    private readonly dashboardGateway: DashboardGateway, // <-- 2. Inject Gateway
+    private readonly dashboardGateway: DashboardGateway,
+    private readonly auditLogs: AuditLogsService, // 2. Inject it here
   ) {}
 
   @Post('register')
   async register(@Body() dto: RegisterDto) {
     const user = await this.authService.register(dto);
 
-    // ⚡ REAL-TIME TRIGGERS ⚡
-    // A new user has joined the system! Update the Admin metrics instantly.
-    this.dashboardGateway.emitAdminUpdate();
+    // 3. Log the registration using the newly created user as the actor
+    void this.auditLogs
+      .createLog(
+        'REGISTER',
+        'USER',
+        {
+          id: user.id,
+          email: user.email,
+          // FIX: Safely convert null to undefined so it matches the string | undefined type
+          userName: user.userName ?? undefined,
+        },
+        user.id,
+        `New user registered: ${user.email}`,
+      )
+      .catch((err: unknown) => console.error('Audit Log failed:', err));
+
+    // Safely trigger real-time update
+    this.triggerAdminUpdate();
 
     return user;
   }
 
-  // --- UPDATED FOR HTTP-ONLY COOKIES ---
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { access_token, ...userData } = (await this.authService.login(
-      dto,
-    )) as LoginResult;
+    const { token, user } = await this.authService.login(dto);
 
-    res.cookie('access_token', access_token, {
+    res.cookie('access_token', token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      maxAge: 1000 * 60 * 60 * 24,
+      maxAge: 1500000, // 25 minutes
+      path: '/',
     });
 
-    return userData;
+    // Log the login using the authenticated user as the actor
+    void this.auditLogs
+      .createLog(
+        'LOGIN',
+        'USER',
+        {
+          id: user.id,
+          email: user.email,
+          userName: user.userName ?? undefined, // <-- FIX: Pass userName
+        },
+        user.id,
+        `User logged in: ${user.email}`,
+      )
+      .catch((err: unknown) => console.error('Audit Log failed:', err));
+
+    this.triggerAdminUpdate();
+
+    return { user };
   }
 
-  // --- NEW LOGOUT ENDPOINT ---
   @Post('logout')
+  @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
-  logout(@Res({ passthrough: true }) res: Response) {
-    res.clearCookie('access_token');
+  logout(
+    @Res({ passthrough: true }) res: Response,
+    @CurrentUser() user: AuthUser,
+  ) {
+    res.clearCookie('access_token', {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+    });
+
+    void this.auditLogs
+      .createLog(
+        'LOGOUT',
+        'USER',
+        {
+          id: user.id,
+          email: user.email,
+          userName: user.userName ?? undefined, // <-- FIX: Pass userName from the CurrentUser
+        },
+        user.id,
+        `User logged out: ${user.email}`,
+      )
+      .catch((err: unknown) => console.error('Audit Log failed:', err));
+
     return { message: 'Logged out successfully' };
   }
 
@@ -107,9 +146,21 @@ export class AuthController {
   @Patch('update-password')
   @UseGuards(JwtAuthGuard)
   updatePassword(
-    @Request() req: AuthenticatedRequest,
+    @CurrentUser() user: AuthUser, // Cleaner than using @Request() and custom interface
     @Body() dto: UpdatePasswordDto,
   ) {
-    return this.authService.updatePassword(req.user.id, dto);
+    return this.authService.updatePassword(user.id, dto);
+  }
+
+  /**
+   * Helper to execute real-time updates safely.
+   * This isolates websocket-related exceptions from failing HTTP requests.
+   */
+  private triggerAdminUpdate() {
+    try {
+      this.dashboardGateway.emitAdminUpdate();
+    } catch (error) {
+      console.error('Failed to emit real-time admin update:', error);
+    }
   }
 }

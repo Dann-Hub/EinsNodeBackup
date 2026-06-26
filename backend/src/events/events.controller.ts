@@ -10,6 +10,7 @@ import {
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
+  Request, // <-- 1. Imported Request
 } from '@nestjs/common';
 import { EventsService } from './events.service';
 import { CreateEventDto } from './dto/create-event.dto';
@@ -19,20 +20,24 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { DashboardGateway } from '../dashboard/dashboard.gateway';
+import type { AuthRequest } from '../users/users.controller'; // <-- 2. Imported AuthRequest type
 
 @Controller('events')
 export class EventsController {
   constructor(
     private readonly eventsService: EventsService,
-    private readonly dashboardGateway: DashboardGateway, // <-- 2. Inject Gateway
+    private readonly dashboardGateway: DashboardGateway,
   ) {}
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @HttpCode(HttpStatus.CREATED)
-  async create(@Body() dto: CreateEventDto) {
-    const event = await this.eventsService.create(dto);
+  async create(
+    @Body() dto: CreateEventDto,
+    @Request() req: AuthRequest, // <-- 3. Extracted req
+  ) {
+    const event = await this.eventsService.create(dto, req.user);
 
     // ⚡ REAL-TIME TRIGGERS
     this.dashboardGateway.emitAdminUpdate();
@@ -59,7 +64,6 @@ export class EventsController {
     return this.eventsService.getPast();
   }
 
-  // Note: Only Admins can see event statistics
   @Get('stats')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
@@ -81,8 +85,9 @@ export class EventsController {
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateEventDto,
+    @Request() req: AuthRequest, // <-- Extracted req
   ) {
-    const updated = await this.eventsService.update(id, dto);
+    const updated = await this.eventsService.update(id, dto, req.user);
 
     // ⚡ REAL-TIME TRIGGERS
     this.dashboardGateway.emitAdminUpdate();
@@ -95,8 +100,11 @@ export class EventsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(@Param('id', ParseUUIDPipe) id: string) {
-    const removed = await this.eventsService.remove(id);
+  async remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: AuthRequest, // <-- Extracted req
+  ) {
+    const removed = await this.eventsService.remove(id, req.user);
 
     // ⚡ REAL-TIME TRIGGERS
     this.dashboardGateway.emitAdminUpdate();

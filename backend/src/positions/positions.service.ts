@@ -7,13 +7,28 @@ import { Position } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePositionDto } from './dto/create-position.dto';
 import { UpdatePositionDto } from './dto/update-position.dto';
+import { AuditLogsService } from '../audit-logs/audit-logs.service'; // <-- 1. Import Audit Logs
+
+// 2. Define the payload for strict typing
+export type ActiveUserPayload = {
+  id: string;
+  email: string;
+  name?: string;
+  role?: string;
+};
 
 @Injectable()
 export class PositionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogs: AuditLogsService, // <-- 3. Inject Audit Logs
+  ) {}
 
-  async create(dto: CreatePositionDto): Promise<Position> {
-    // Check if a position with this exact title already exists
+  // 4. Added activeUser parameter
+  async create(
+    dto: CreatePositionDto,
+    activeUser: ActiveUserPayload,
+  ): Promise<Position> {
     const existing = await this.prisma.position.findUnique({
       where: { title: dto.title },
     });
@@ -24,9 +39,22 @@ export class PositionsService {
       );
     }
 
-    return this.prisma.position.create({
+    const position = await this.prisma.position.create({
       data: dto,
     });
+
+    // 5. Fire Audit Log
+    void this.auditLogs
+      .createLog(
+        'CREATE',
+        'POSITION',
+        activeUser,
+        position.id,
+        `Created position: ${position.title}`,
+      )
+      .catch((err) => console.error('Audit Log failed:', err));
+
+    return position;
   }
 
   findAll(): Promise<Position[]> {
@@ -37,17 +65,14 @@ export class PositionsService {
     });
   }
 
-  // --- REFACTORED: Search by Title ---
   async findOne(title: string): Promise<Position> {
-    // 1. Decode just in case there are spaces (e.g., %20)
     const cleanTitle = decodeURIComponent(title).trim();
 
-    // 2. Use findFirst instead of findUnique to unlock the 'insensitive' mode
     const position = await this.prisma.position.findFirst({
       where: {
         title: {
           equals: cleanTitle,
-          mode: 'insensitive', // <-- This forces the database to ignore casing!
+          mode: 'insensitive',
         },
       },
     });
@@ -61,23 +86,55 @@ export class PositionsService {
     return position;
   }
 
-  async update(title: string, dto: UpdatePositionDto): Promise<Position> {
-    // 1. Find the internal ID using the title
+  // 4. Added activeUser parameter
+  async update(
+    title: string,
+    dto: UpdatePositionDto,
+    activeUser: ActiveUserPayload,
+  ): Promise<Position> {
     const position = await this.findOne(title);
 
-    // 2. Update using the secure UUID
-    return this.prisma.position.update({
+    const updatedPosition = await this.prisma.position.update({
       where: { id: position.id },
       data: dto,
     });
+
+    // 5. Fire Audit Log
+    void this.auditLogs
+      .createLog(
+        'UPDATE',
+        'POSITION',
+        activeUser,
+        updatedPosition.id,
+        `Updated position: ${updatedPosition.title}`,
+      )
+      .catch((err) => console.error('Audit Log failed:', err));
+
+    return updatedPosition;
   }
 
-  async remove(title: string): Promise<Position> {
-    // 1. Find the internal ID using the title
+  // 4. Added activeUser parameter
+  async remove(
+    title: string,
+    activeUser: ActiveUserPayload,
+  ): Promise<Position> {
     const position = await this.findOne(title);
 
-    return this.prisma.position.delete({
+    const deletedPosition = await this.prisma.position.delete({
       where: { id: position.id },
     });
+
+    // 5. Fire Audit Log
+    void this.auditLogs
+      .createLog(
+        'DELETE',
+        'POSITION',
+        activeUser,
+        deletedPosition.id,
+        `Deleted position: ${deletedPosition.title}`,
+      )
+      .catch((err) => console.error('Audit Log failed:', err));
+
+    return deletedPosition;
   }
 }

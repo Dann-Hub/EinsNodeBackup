@@ -4,6 +4,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { UpdateSettingDto } from './dto/update-setting.dto';
 
+// 1. Define the payload for strict typing
+export type ActiveUserPayload = {
+  id: string;
+  email: string;
+  name?: string;
+  role?: string;
+};
+
 @Injectable()
 export class SettingsService {
   constructor(
@@ -39,7 +47,11 @@ export class SettingsService {
     return setting?.value ?? null;
   }
 
-  async update(dto: UpdateSettingDto): Promise<SystemSetting> {
+  // 2. Added activeUser parameter
+  async update(
+    dto: UpdateSettingDto,
+    activeUser: ActiveUserPayload,
+  ): Promise<SystemSetting> {
     const updatedSetting = await this.prisma.systemSetting.upsert({
       where: {
         key: dto.key,
@@ -53,16 +65,22 @@ export class SettingsService {
       },
     });
 
-    // Audit the configuration change
+    // 3. Fire the Audit Log with the actual user!
     void this.auditLogs
       .createLog(
         'UPDATE',
         'SETTING',
+        activeUser, // <-- FIX: Replaced undefined with the active user
         dto.key,
-        undefined,
-        `Updated setting ${dto.key} to ${dto.value}`,
+        `Updated system setting: ${dto.key}`,
       )
-      .catch((err) => console.error('Audit Log failed:', err));
+      .catch((err: unknown) => {
+        if (err instanceof Error) {
+          console.error('Audit Log failed:', err.message);
+        } else {
+          console.error('Audit Log failed:', String(err));
+        }
+      });
 
     return updatedSetting;
   }

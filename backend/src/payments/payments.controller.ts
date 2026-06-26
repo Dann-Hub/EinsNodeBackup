@@ -7,8 +7,11 @@ import {
   Query,
   Res,
   UseGuards,
+  Request,
 } from '@nestjs/common';
 import type { Response } from 'express';
+// FIX: Imported with "import type" to satisfy emitDecoratorMetadata + isolatedModules
+import type { Request as ExpressRequest } from 'express';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -24,18 +27,22 @@ import { DashboardGateway } from '../dashboard/dashboard.gateway';
 export class PaymentsController {
   constructor(
     private readonly paymentsService: PaymentsService,
-    private readonly dashboardGateway: DashboardGateway, // <-- 2. Inject Gateway
+    private readonly dashboardGateway: DashboardGateway,
   ) {}
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  async create(@Body() dto: CreatePaymentDto, @CurrentUser() user: AuthUser) {
-    const payment = await this.paymentsService.create(dto, user.userId);
+  async create(
+    @Body() dto: CreatePaymentDto,
+    @CurrentUser() user: AuthUser,
+    @Request() req: ExpressRequest, // <-- 3. Extract the req object
+  ) {
+    // 4. Pass the req object to the service
+    const payment = await this.paymentsService.create(dto, user, req);
 
-    // ⚡ REAL-TIME TRIGGERS
-    this.dashboardGateway.emitAdminUpdate(); // Update overall revenue
-    this.dashboardGateway.emitUserUpdate(user.userId); // Update member's dues status
+    this.dashboardGateway.emitAdminUpdate();
+    this.dashboardGateway.emitUserUpdate(user.id);
 
     return payment;
   }
@@ -63,7 +70,7 @@ export class PaymentsController {
   ) {
     return this.paymentsService.generateReceipt(identifier, res);
   }
-  // Public Route - No Auth Guards so the QR Code scanner can read it
+
   @Get('verify/:receiptNumber')
   verifyReceipt(@Param('receiptNumber') receiptNumber: string) {
     return this.paymentsService.verifyReceipt(receiptNumber);

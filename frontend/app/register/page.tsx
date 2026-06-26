@@ -82,32 +82,38 @@ export default function RegisterPage() {
         setLoading(true);
         try {
             const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/members/${formData.identifier}`);
+
             if (res.ok) {
                 const data = await res.json();
 
-                // Sanitize and filter only keys that exist in our schema to prevent state pollution
+                // 1. Check if the user already has an account first
+                if (data.hasUserAccount) {
+                    // Update state to trigger the "Account Already Exists" UI
+                    setAccountExists(true);
+                    // Pre-fill the data for the display card
+                    setFormData(prev => ({ ...prev, ...data }));
+                    setLoading(false);
+                    return; // Stop here! Do not setStep(2)
+                }
+
+                // 2. If NO account, pre-fill and proceed to step 2
                 const sanitizedData = Object.fromEntries(
                     Object.entries(data)
                         .filter(([key]) => Object.prototype.hasOwnProperty.call(formData, key))
                         .map(([key, value]) => [key, value === null ? '' : value])
                 ) as Partial<RegistrationForm>;
 
-                // Save snapshot of original DB values
                 setDbRecord(sanitizedData);
-
                 setFormData(prev => ({ ...prev, ...sanitizedData }));
                 setIsExistingMember(true);
-
-                if (data.hasUserAccount || data.user) {
-                    setAccountExists(true);
-                    return;
-                }
+                setAccountExists(false);
+                setStep(2); // Only proceed if no account exists
             } else {
+                toast.error("Member not found in database.");
                 setDbRecord(null);
                 setIsExistingMember(false);
                 setAccountExists(false);
             }
-            setStep(2);
         } catch {
             toast.error('Verification failed. Please check your connection.');
         } finally {
@@ -236,7 +242,18 @@ export default function RegisterPage() {
                         >
                             {loading ? 'Verifying...' : 'Verify Identity'}
                         </button>
+                        <p className="text-center text-sm text-slate-500 mt-6">
+                            Already have an account?{' '}
+                            <button
+                                type="button"
+                                onClick={() => router.push('/login')}
+                                className="text-[#facc15] font-bold hover:underline"
+                            >
+                                Login
+                            </button>
+                        </p>
                     </form>
+
                 )}
 
                 {/* --- STATE: ACCOUNT ALREADY EXISTS --- */}
@@ -580,6 +597,16 @@ export default function RegisterPage() {
                                 {loading ? 'Creating Account...' : 'Finalize Registration'}
                             </button>
                         </div>
+                        <p className="text-center text-sm text-slate-500 mt-6">
+                            Already have an account?{' '}
+                            <button
+                                type="button"
+                                onClick={() => router.push('/login')}
+                                className="text-emerald-600 font-bold hover:underline"
+                            >
+                                Login
+                            </button>
+                        </p>
                     </form>
                 )}
 

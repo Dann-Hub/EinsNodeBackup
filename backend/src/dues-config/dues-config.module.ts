@@ -4,9 +4,10 @@ import { DuesConfigController } from './dues-config.controller';
 import { PrismaModule } from '../prisma/prisma.module';
 import { SettingsModule } from '../settings/settings.module';
 import { DashboardModule } from '../dashboard/dashboard.module';
+import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 
 @Module({
-  imports: [PrismaModule, SettingsModule, DashboardModule],
+  imports: [PrismaModule, SettingsModule, DashboardModule, AuditLogsModule],
   providers: [DuesConfigService],
   controllers: [DuesConfigController],
   exports: [DuesConfigService],

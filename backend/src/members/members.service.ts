@@ -11,6 +11,7 @@ import { MemberQueryDto } from './dto/member-query.dto';
 import { Member, Prisma, MemberCategory } from '@prisma/client';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import * as xlsx from 'xlsx';
+import { Request } from 'express'; // <-- 1. Import Express Request
 
 interface ExcelMemberRow {
   firstName?: string;
@@ -25,6 +26,13 @@ interface ExcelMemberRow {
   level?: string | number;
 }
 
+export type ActiveUserPayload = {
+  id: string;
+  email: string;
+  name?: string;
+  role?: string;
+};
+
 @Injectable()
 export class MembersService {
   constructor(
@@ -32,23 +40,26 @@ export class MembersService {
     private readonly auditLogs: AuditLogsService,
   ) {}
 
-  // --- Helper: Safely catch and transform unique constraint errors ---
   private handlePrismaError(error: any): never {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === 'P2002') {
         const target = error.meta?.target;
-        const field = Array.isArray(target)
-          ? target.join(', ')
-          : String(target || 'unique field');
+
+        let field = 'unique field';
+        if (Array.isArray(target)) {
+          field = target.join(', ');
+        } else if (typeof target === 'string') {
+          field = target;
+        }
+
         throw new ConflictException(
           `A member with this ${field} already exists in the system.`,
         );
       }
     }
-    throw error; // This ensures the method always throws and satisfies the 'never' type
+    throw error;
   }
 
-  // --- Helper: Automation Logic ---
   private determineMemberCategory(level?: string | number): MemberCategory {
     if (!level) return MemberCategory.FRESHER;
 
@@ -63,7 +74,12 @@ export class MembersService {
     return MemberCategory.FRESHER;
   }
 
-  async create(dto: CreateMemberDto): Promise<Member> {
+  // 2. Added req: Request parameter
+  async create(
+    dto: CreateMemberDto,
+    activeUser: ActiveUserPayload,
+    req: Request,
+  ): Promise<Member> {
     try {
       const automatedCategory = this.determineMemberCategory(dto.level);
 
@@ -74,12 +90,15 @@ export class MembersService {
         },
       });
 
+      // Passed req as the 4th argument, shifting member.id and description to 5th and 6th
       await this.auditLogs.createLog(
         'CREATE',
         'MEMBER',
-        undefined,
+        activeUser,
         member.id,
         `Created member ${member.firstName} ${member.lastName}`,
+        undefined, // snapshots position placeholder
+        req, // req is now 7th
       );
 
       return member;
@@ -117,18 +136,44 @@ export class MembersService {
     };
   }
 
-  async uploadPhoto(identifier: string, filename: string): Promise<Member> {
+  // 3. Added req: Request parameter
+  async uploadPhoto(
+    identifier: string,
+    filename: string,
+    activeUser: ActiveUserPayload,
+    req: Request,
+  ): Promise<Member> {
     const member = await this.findOne(identifier);
-    return this.prisma.member.update({
+    const updatedMember = await this.prisma.member.update({
       where: { id: member.id },
       data: { photoUrl: `/uploads/${filename}` },
     });
+
+    // Passed req as the 4th argument
+    await this.auditLogs.createLog(
+      'UPDATE',
+      'MEMBER',
+      activeUser,
+      member.id,
+      `Uploaded new photo for ${member.firstName} ${member.lastName}`,
+      undefined,
+      req,
+    );
+
+    return updatedMember;
   }
 
-  async update(identifier: string, dto: UpdateMemberDto): Promise<Member> {
+  async update(
+    identifier: string,
+    dto: UpdateMemberDto,
+    activeUser: ActiveUserPayload,
+    req: Request, // Changed typing from any to Request
+  ): Promise<Member> {
     const member = await this.findOne(identifier);
 
     try {
+      const beforeState = { ...member };
+
       const updateData: Prisma.MemberUpdateInput = { ...dto };
       if (dto.level) {
         updateData.memberCategory = this.determineMemberCategory(dto.level);
@@ -142,9 +187,11 @@ export class MembersService {
       await this.auditLogs.createLog(
         'UPDATE',
         'MEMBER',
-        undefined,
+        activeUser,
         member.id,
         `Updated member ${member.firstName} ${member.lastName}`,
+        { before: beforeState, after: updatedMember }, // actual snapshots
+        req,
       );
 
       return updatedMember;
@@ -153,19 +200,27 @@ export class MembersService {
     }
   }
 
-  async remove(identifier: string): Promise<{ message: string }> {
+  // 4. Added req: Request parameter
+  async remove(
+    identifier: string,
+    activeUser: ActiveUserPayload,
+    req: Request,
+  ): Promise<{ message: string }> {
     const member = await this.findOne(identifier);
 
     await this.prisma.member.delete({
       where: { id: member.id },
     });
 
+    // Passed req as the 4th argument
     await this.auditLogs.createLog(
       'DELETE',
       'MEMBER',
-      undefined,
+      activeUser,
       member.id,
       `Deleted member ${member.firstName} ${member.lastName}`,
+      undefined,
+      req,
     );
 
     return { message: 'Member deleted successfully' };
@@ -277,7 +332,12 @@ export class MembersService {
     };
   }
 
-  async processBulkUpload(file: Express.Multer.File) {
+  // 5. Added req: Request parameter
+  async processBulkUpload(
+    file: Express.Multer.File,
+    activeUser: ActiveUserPayload,
+    req: Request,
+  ) {
     let membersData: ExcelMemberRow[];
 
     try {
@@ -356,12 +416,15 @@ export class MembersService {
       }
     }
 
+    // Passed req as the 4th argument, and undefined as the 5th (since there's no single member.id)
     await this.auditLogs.createLog(
       'CREATE',
       'MEMBER',
-      undefined,
+      activeUser,
       undefined,
       `Bulk uploaded members via Excel: ${successCount} successful, ${failCount} failed.`,
+      undefined,
+      req,
     );
 
     return {

@@ -9,7 +9,9 @@ import {
   Patch,
   Query,
   UseGuards,
+  Request,
 } from '@nestjs/common';
+import { Request as ExpressRequest } from 'express';
 import { User, UserRole } from '@prisma/client';
 import { UsersService } from './users.service';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -18,13 +20,22 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { DashboardGateway } from '../dashboard/dashboard.gateway';
 
+export interface AuthRequest extends ExpressRequest {
+  user: {
+    id: string;
+    email: string;
+    userName?: string;
+    role?: string;
+  };
+}
+
 @Controller('users')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.SUPER_ADMIN) // Restricted to Super Admins for security
+@Roles(UserRole.SUPER_ADMIN)
 export class UsersController {
   constructor(
     private readonly usersService: UsersService,
-    private readonly dashboardGateway: DashboardGateway, // <-- 2. Inject Gateway
+    private readonly dashboardGateway: DashboardGateway,
   ) {}
 
   @Get()
@@ -47,11 +58,13 @@ export class UsersController {
   async update(
     @Param('id') id: string,
     @Body() dto: UpdateUserDto,
+    @Request() req: AuthRequest,
   ): Promise<User> {
-    const updatedUser = await this.usersService.update(id, dto);
+    console.log('CURRENT USER IS:', req.user);
 
-    // ⚡ REAL-TIME TRIGGERS ⚡
-    // Update admin stats and force the affected user's UI to react to the change
+    // FIX: Pass 'req' as the 4th argument to match the service's signature
+    const updatedUser = await this.usersService.update(id, dto, req.user, req);
+
     this.dashboardGateway.emitAdminUpdate();
     this.dashboardGateway.emitUserUpdate(id);
 
@@ -60,11 +73,15 @@ export class UsersController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(@Param('id') id: string): Promise<void> {
-    await this.usersService.remove(id);
+  async remove(
+    @Param('id') id: string,
+    @Request() req: AuthRequest,
+  ): Promise<void> {
+    console.log('CURRENT USER IS:', req.user);
 
-    // ⚡ REAL-TIME TRIGGERS ⚡
-    // Update admin stats and alert the affected user's UI that their account is gone
+    // FIX: Pass 'req' as the 3rd argument to match the service's signature
+    await this.usersService.remove(id, req.user, req);
+
     this.dashboardGateway.emitAdminUpdate();
     this.dashboardGateway.emitUserUpdate(id);
   }
