@@ -15,7 +15,7 @@ import {
     ReportIcon,
     AnnouncementIcon,
     EventsIcon,
-    SettingsIcon
+    SettingsIcon, AuditIcon
 } from './admin-tabs/icons';
 import AuditTab from "@/app/dashboard/views/admin-tabs/AuditTab"; // adjust path if necessary
 
@@ -32,7 +32,7 @@ export default function AdminView() {
         { id: 'Report', label: 'Report', icon: <ReportIcon /> },
         { id: 'Announcement', label: 'Announcement', icon: <AnnouncementIcon /> },
         { id: 'Events', label: 'Events', icon: <EventsIcon /> },
-        { id: 'Audit', label: 'Audit', },
+        { id: 'Audit', label: 'Audit', icon: <AuditIcon /> },
         { id: 'System Settings', label: 'System Settings', icon: <SettingsIcon /> },
     ];
 
