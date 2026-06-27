@@ -22,13 +22,22 @@ export default function AdminView() {
 
     const menuItems = [
         { id: 'Dashboard', label: 'Dashboard', icon: <DashboardIcon /> },
-        { id: 'Users', label: 'Users', icon: <UsersIcon /> },
         { id: 'Members', label: 'Members', icon: <MembersIcon /> },
-        { id: 'Payment', label: 'Payment', icon: <PaymentIcon /> },
-        { id: 'Report', label: 'Report', icon: <ReportIcon /> },
+        {
+            id: 'Payment',
+            label: 'Payment',
+            icon: <PaymentIcon />,
+            subItems: [
+                { id: 'Summary', label: 'Summary' },
+                { id: 'Payment List', label: 'Payment List' },
+                { id: 'Verify Receipt', label: 'Verify Receipt  ' },
+            ]
+        },
         { id: 'Announcement', label: 'Announcement', icon: <AnnouncementIcon /> },
         { id: 'Events', label: 'Events', icon: <EventsIcon /> },
+        { id: 'Report', label: 'Report', icon: <ReportIcon /> },
         { id: 'Audit', label: 'Audit', icon: <AuditIcon /> },
+        { id: 'Users', label: 'Users', icon: <UsersIcon /> },
         {
             id: 'System Settings',
             label: 'System Settings',
@@ -53,7 +62,7 @@ export default function AdminView() {
             case 'Dashboard': return <DashboardTab />;
             case 'Members': return <MembersTab />;
             case 'Audit': return <AuditTab />;
-            case 'Payment': return <PaymentTab/>;
+            case 'Summary': return <PaymentTab/>;
             case 'Dues Configuration': return <DuesConfigTab />; // New Tab
             // Add other cases as needed
             default: return <PlaceholderTab tabName={activeTab} />;
