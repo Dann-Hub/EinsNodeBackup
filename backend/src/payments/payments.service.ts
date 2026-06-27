@@ -584,7 +584,7 @@ export class PaymentsService {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename=receipt-${payment.receiptNumber ?? payment.id}.pdf`,
+      `inline; filename=receipt-${payment.receiptNumber ?? payment.id}.pdf`,
     );
 
     doc.pipe(res);

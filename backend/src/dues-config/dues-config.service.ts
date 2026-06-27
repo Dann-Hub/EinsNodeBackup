@@ -2,14 +2,20 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  ForbiddenException, // Added for blocking edits
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateDuesConfigDto } from './dto/create-dues-config.dto';
 import { UpdateDuesConfigDto } from './dto/update-dues-config.dto';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
-import { AcademicYearsService } from '../academic-years/academic-years.service'; // <-- 1. Import Audit Logs
+import { AcademicYearsService } from '../academic-years/academic-years.service';
 
-// 2. Define the payload for strict typing
+interface QueryWhere {
+  itemName?: { contains: string; mode: 'insensitive' | 'default' };
+  year?: string;
+  isActive?: boolean;
+}
+
 export type ActiveUserPayload = {
   id: string;
   email: string;
@@ -21,9 +27,50 @@ export type ActiveUserPayload = {
 export class DuesConfigService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly academicYearsService: AcademicYearsService, // Inject AcademicYearsService
+    private readonly academicYearsService: AcademicYearsService,
     private readonly auditLogs: AuditLogsService,
   ) {}
+
+  /**
+   * Helper: Ensures the operation is only allowed if the configuration
+   * belongs to the currently active academic year.
+   */
+  private async validateIsCurrentYear(configYear: string) {
+    const activeAcademicYear = await this.academicYearsService.getActive();
+
+    if (!activeAcademicYear) {
+      throw new NotFoundException('No active academic year found.');
+    }
+
+    // Assuming .userName is the label used in your system (e.g., "2023/2024")
+    if (configYear !== activeAcademicYear.userName) {
+      throw new ForbiddenException(
+        `Modification denied. Dues configuration for ${configYear} is locked because it is not the current active academic year.`,
+      );
+    }
+
+    return activeAcademicYear;
+  }
+
+  private async syncDatabaseActiveStatus(activeYearLabel: string) {
+    // 1. Set all records that match the current year to isActive: true
+    await this.prisma.billConfiguration.updateMany({
+      where: {
+        year: activeYearLabel,
+        isActive: false, // Only update if it's currently wrong
+      },
+      data: { isActive: true },
+    });
+
+    // 2. Set all records that DO NOT match the current year to isActive: false
+    await this.prisma.billConfiguration.updateMany({
+      where: {
+        year: { not: activeYearLabel },
+        isActive: true, // Only update if it's currently wrong
+      },
+      data: { isActive: false },
+    });
+  }
 
   async findSpecificItem(year: string, itemName: string) {
     const cleanYear = decodeURIComponent(year).trim();
@@ -45,68 +92,48 @@ export class DuesConfigService {
   }
 
   async create(dto: CreateDuesConfigDto, activeUser: ActiveUserPayload) {
-    // 1. Fetch the currently active academic year
     const activeAcademicYear = await this.academicYearsService.getActive();
-
     if (!activeAcademicYear) {
-      throw new NotFoundException(
-        'No active academic year found. Please activate an academic year first.',
-      );
+      throw new NotFoundException('No active academic year found.');
     }
 
-    const yearLabel = activeAcademicYear.userName; // or .year, depending on your Prisma field
+    const yearLabel = activeAcademicYear.userName;
 
-    // 2. Check if this specific item is already configured for THIS active year
+    // Check if already exists
     const existing = await this.prisma.billConfiguration.findFirst({
-      where: {
-        year: yearLabel,
-        itemName: dto.itemName.trim(),
-      },
+      where: { year: yearLabel, itemName: dto.itemName.trim() },
     });
 
     if (existing) {
       throw new ConflictException(
-        `${dto.itemName} is already configured for the academic year ${yearLabel}.`,
+        `${dto.itemName} already exists for ${yearLabel}`,
       );
     }
 
-    // 3. Create the configuration
+    // CREATE: Explicitly set isActive to true
     const config = await this.prisma.billConfiguration.create({
       data: {
         ...dto,
-        year: yearLabel, // Use the fetched year
+        year: yearLabel,
         itemName: dto.itemName.trim(),
+        isActive: true,
       },
     });
 
-    // 4. Audit Log
-    void this.auditLogs
-      .createLog(
-        'CREATE',
-        'DUES_CONFIG',
-        activeUser,
-        config.id,
-        `Created dues item "${config.itemName}" for ${config.year} at ${config.amount?.toString() ?? '0.00'}`,
-      )
-      .catch((err) => console.error('Audit Log failed:', err));
+    // Run sync to make sure any old years are set to false
+    // (In case the academic year just changed)
+    await this.syncDatabaseActiveStatus(yearLabel);
+
+    // Audit Log...
+    void this.auditLogs.createLog(
+      'CREATE',
+      'DUES_CONFIG',
+      activeUser,
+      config.id,
+      `Created ${config.itemName}`,
+    );
 
     return config;
-  }
-
-  // Update findByYear to return an array, since one year now has multiple items
-  async findByYear(year: string) {
-    const cleanYear = decodeURIComponent(year).trim();
-    const configs = await this.prisma.billConfiguration.findMany({
-      where: { year: cleanYear },
-    });
-
-    if (!configs || configs.length === 0) {
-      throw new NotFoundException(
-        `No dues configurations found for ${cleanYear}.`,
-      );
-    }
-
-    return configs;
   }
 
   async update(
@@ -118,11 +145,13 @@ export class DuesConfigService {
     // 1. Find the specific record
     const config = await this.findSpecificItem(year, itemName);
 
-    // 2. Update using the ID we just found
+    // 2. Requirement: Disable editing of previous years
+    await this.validateIsCurrentYear(config.year);
+
+    // 3. Update using the ID
     const updatedConfig = await this.prisma.billConfiguration.update({
       where: { id: config.id },
       data: {
-        // Only update amount or itemName if provided
         amount: dto.amount,
         itemName: dto.itemName?.trim(),
       },
@@ -141,28 +170,11 @@ export class DuesConfigService {
     return updatedConfig;
   }
 
-  async findById(id: string) {
-    const config = await this.prisma.billConfiguration.findUnique({
-      where: { id },
-    });
-
-    if (!config) {
-      throw new NotFoundException(
-        `Dues configuration with ID ${id} not found.`,
-      );
-    }
-
-    return config;
-  }
-
-  async findAll() {
-    return this.prisma.billConfiguration.findMany({
-      orderBy: { year: 'desc' },
-    });
-  }
-
   async remove(year: string, itemName: string, activeUser: ActiveUserPayload) {
     const config = await this.findSpecificItem(year, itemName);
+
+    // Requirement: Disable deleting of previous years
+    await this.validateIsCurrentYear(config.year);
 
     await this.prisma.billConfiguration.delete({
       where: { id: config.id },
@@ -177,6 +189,68 @@ export class DuesConfigService {
         `Deleted ${config.itemName} for ${config.year}`,
       )
       .catch((err) => console.error('Audit Log failed:', err));
+  }
+
+  async findByYear(year: string) {
+    const cleanYear = decodeURIComponent(year).trim();
+    const configs = await this.prisma.billConfiguration.findMany({
+      where: { year: cleanYear },
+    });
+
+    if (!configs || configs.length === 0) {
+      throw new NotFoundException(
+        `No dues configurations found for ${cleanYear}.`,
+      );
+    }
+
+    return configs;
+  }
+
+  async findById(id: string) {
+    const config = await this.prisma.billConfiguration.findUnique({
+      where: { id },
+    });
+
+    if (!config) {
+      throw new NotFoundException(
+        `Dues configuration with ID ${id} not found.`,
+      );
+    }
+
+    return config;
+  }
+
+  async findAll(filters: {
+    search?: string;
+    year?: string;
+    isActive?: boolean;
+  }) {
+    const activeYearRecord = await this.academicYearsService.getActive();
+    const currentActiveYearLabel = activeYearRecord?.userName;
+
+    // Trigger sync in the background (don't 'await' if you want it to be faster,
+    // or 'await' to ensure the DB is updated before the return)
+    if (currentActiveYearLabel) {
+      await this.syncDatabaseActiveStatus(currentActiveYearLabel);
+    }
+
+    const { search, year, isActive } = filters;
+    const where: QueryWhere = {};
+
+    if (search) {
+      where.itemName = { contains: search, mode: 'insensitive' };
+    }
+    if (year) {
+      where.year = year;
+    }
+    if (isActive !== undefined) {
+      where.isActive = isActive;
+    }
+
+    return this.prisma.billConfiguration.findMany({
+      where,
+      orderBy: { year: 'desc' },
+    });
   }
 
   async getActive() {

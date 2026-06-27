@@ -17,7 +17,8 @@ api.interceptors.request.use((config) => {
 
 export const duesApi = {
     // Get all configs
-    findAll: () => api.get('/dues-config').then(res => res.data),
+    findAll: (params?: { search?: string; year?: string; isActive?: boolean }) =>
+        api.get('/dues-config', { params }).then(res => res.data),
 
     // Create new (Year is handled by backend automatically)
     create: (data: { itemName: string; amount: number }) =>

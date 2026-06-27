@@ -1,178 +1,229 @@
 "use client";
 
-import React, { useState } from 'react';
-import { Search, User, CreditCard, X, Check, AlertCircle, Loader2 } from 'lucide-react';
-import { toast } from 'react-hot-toast';
+import React, { useState, useEffect } from 'react';
+import { toast } from 'sonner';
+import { Search, User, X, AlertCircle, Loader2, CheckCircle2 } from 'lucide-react';
+import { motion } from 'framer-motion';
+import {DuesConfig, Member} from "@/app/dashboard/views/admin-tabs/PaymentTab";
 
-interface Member {
-    firstName: string;
-    lastName: string;
-    indexNumber: string;
-    referenceNumber: string;
-    level: string;
-    programme: string;
+interface AddPaymentModalProps {
+    onClose: () => void;
+    onRefresh: () => void;
 }
 
-export default function AddPaymentModal({ onClose, onRefresh }: { onClose: () => void, onRefresh: () => void }) {
-    const [step, setStep] = useState(1);
-    const [identifier, setIdentifier] = useState('');
-    const [loading, setLoading] = useState(false);
+export default function AddPaymentModal({ onClose, onRefresh }: AddPaymentModalProps) {
+    const [step, setStep] = useState<number>(1);
+    const [loading, setLoading] = useState<boolean>(false);
+    const [identifier, setIdentifier] = useState<string>('');
     const [foundMember, setFoundMember] = useState<Member | null>(null);
+    const [billConfigs, setBillConfigs] = useState<DuesConfig[]>([]);
+    const [selectedConfig, setSelectedConfig] = useState<DuesConfig | null>(null);
+
     const [form, setForm] = useState({
         amount: '',
-        paymentType: 'DUES',
+        paymentType: '',
         paymentMethod: 'CASH',
         paymentChannel: 'OFFLINE',
-        purpose: '',
         transactionReference: '',
-        notes: ''
     });
 
-    // Step 1: Lookup Member
+    useEffect(() => {
+        fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/dues-config`, { credentials: 'include' })
+            .then(res => res.json())
+            .then((data: DuesConfig[]) => setBillConfigs(data))
+            .catch(() => toast.error("Billing sync failed"));
+    }, []);
+
     const handleLookup = async () => {
-        if (!identifier) return;
         setLoading(true);
         try {
-            const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/members/${identifier}`, { credentials: 'include' });
-            if (!res.ok) throw new Error("Member not found");
-            const data = await res.json();
+            const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/members/${identifier}`, { credentials: 'include' });
+            if (!res.ok) throw new Error();
+            const data: Member = await res.json();
             setFoundMember(data);
             setStep(2);
-        } catch (err) {
-            toast.error("Student identifier not recognized.");
+        } catch {
+            toast.error("Member not found");
         } finally {
             setLoading(false);
         }
     };
 
-    // Step 2: Submit Payment
+    const handleConfigChange = (itemName: string) => {
+        const config = billConfigs.find(c => c.itemName === itemName);
+        if (config) {
+            setSelectedConfig(config);
+            setForm(prev => ({ ...prev, paymentType: config.itemName, amount: config.amount.toString() }));
+        }
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setLoading(true);
         try {
-            const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/payments`, {
+            const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payments`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ ...form, memberIdentifier: identifier, amount: Number(form.amount) }),
                 credentials: 'include'
             });
-            if (res.ok) {
-                toast.success("Payment recorded and receipt generated!");
-                onRefresh();
-                onClose();
-            } else {
-                const error = await res.json();
-                toast.error(error.message || "Failed to process payment");
-            }
-        } catch (err) {
-            toast.error("Network error");
+            if (!res.ok) throw new Error();
+            toast.success("Payment recorded");
+            onRefresh();
+            onClose();
+        } catch {
+            toast.error("Submission failed");
         } finally {
             setLoading(false);
         }
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-            <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-                <div className="flex justify-between items-center p-6 border-b">
-                    <h2 className="text-xl font-black text-slate-800">Record New Payment</h2>
-                    <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-full"><X size={20}/></button>
+        <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-md p-4"
+        >
+            <motion.div
+                initial={{ scale: 0.95, y: 20 }} animate={{ scale: 1, y: 0 }}
+                className="bg-white w-full max-w-xl rounded-[2.5rem] shadow-2xl overflow-hidden"
+            >
+                {/* Modal Header */}
+                <div className="flex justify-between items-center p-8 border-b border-slate-100">
+                    <div>
+                        <h2 className="text-2xl font-black text-slate-900 tracking-tight">Record Payment</h2>
+                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">Step {step} of 2 • Financial Auth</p>
+                    </div>
+                    <button onClick={onClose} className="p-3 hover:bg-slate-100 text-slate-400 rounded-2xl transition-colors"><X size={20}/></button>
                 </div>
 
-                <div className="p-6">
+                <div className="p-8">
                     {step === 1 ? (
-                        <div className="space-y-4">
-                            <div className="bg-blue-50 p-4 rounded-xl flex gap-3 text-blue-700 text-sm">
-                                <AlertCircle className="shrink-0" />
-                                <p>Enter the student's Index or Reference Number to verify their profile before recording payment.</p>
+                        <div className="space-y-6">
+                            <div className="bg-indigo-50/50 border border-indigo-100 p-5 rounded-[1.5rem] flex gap-4">
+                                <div className="h-10 w-10 bg-white rounded-xl flex items-center justify-center text-indigo-600 shadow-sm shrink-0">
+                                    <AlertCircle size={20} />
+                                </div>
+                                <p className="text-xs font-bold text-indigo-700 leading-relaxed">
+                                    Verify student identity using their Index Number or Reference Number before proceeding to billing.
+                                </p>
                             </div>
-                            <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block">Student Identifier</label>
+
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Student Identifier</label>
                                 <div className="relative">
-                                    <Search className="absolute left-3 top-3 text-slate-400" size={18} />
+                                    <Search className="absolute left-4 top-4 text-slate-300" size={20} />
                                     <input
                                         autoFocus
-                                        className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
-                                        placeholder="e.g. UA12345 or 5221040001"
+                                        className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all font-bold text-sm"
+                                        placeholder="UA1234567..."
                                         value={identifier}
-                                        onChange={(e) => setIdentifier(e.target.value)}
+                                        onChange={(e) => setIdentifier(e.target.value.toUpperCase())}
                                         onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
                                     />
                                 </div>
                             </div>
+
                             <button
                                 onClick={handleLookup}
-                                disabled={loading}
-                                className="w-full bg-slate-900 text-white py-3 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-black transition disabled:opacity-50"
+                                disabled={loading || !identifier}
+                                className="w-full bg-slate-900 text-white py-5 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-indigo-600 transition-all disabled:opacity-30 disabled:hover:bg-slate-900"
                             >
                                 {loading ? <Loader2 className="animate-spin" /> : "Verify Identity"}
                             </button>
                         </div>
                     ) : (
-                        <form onSubmit={handleSubmit} className="space-y-4">
-                            {/* Profile Card */}
-                            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-center gap-4">
-                                <div className="h-12 w-12 bg-blue-100 rounded-full flex items-center justify-center text-blue-600">
-                                    <User size={24} />
+                        <form onSubmit={handleSubmit} className="space-y-6">
+                            {/* Member Card */}
+                            <div className="bg-indigo-600 p-6 rounded-[2rem] text-white shadow-xl shadow-indigo-100 flex items-center justify-between">
+                                <div className="flex items-center gap-4">
+                                    <div className="h-12 w-12 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center border border-white/20">
+                                        <User size={24} />
+                                    </div>
+                                    <div>
+                                        <p className="text-[10px] font-black uppercase tracking-widest opacity-60">Verified Payer</p>
+                                        <h4 className="font-black text-lg">{foundMember?.firstName} {foundMember?.lastName}</h4>
+                                        <p className="text-[10px] font-bold opacity-80 uppercase">{foundMember?.programme} • Lvl {foundMember?.level}</p>
+                                    </div>
                                 </div>
-                                <div className="flex-1">
-                                    <p className="text-xs font-bold text-slate-400 uppercase">Confirming Payer</p>
-                                    <p className="font-bold text-slate-800">{foundMember?.firstName} {foundMember?.lastName}</p>
-                                    <p className="text-xs text-slate-500">{foundMember?.programme} • Lvl {foundMember?.level}</p>
-                                </div>
-                                <button type="button" onClick={() => setStep(1)} className="text-xs font-bold text-blue-600 hover:underline">Change</button>
+                                <button type="button" onClick={() => setStep(1)} className="text-[10px] font-black uppercase tracking-widest bg-white/10 px-3 py-2 rounded-xl hover:bg-white/20">Edit</button>
                             </div>
 
                             <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Amount (GHS)</label>
-                                    <input required type="number" step="0.01" className="w-full p-2.5 bg-slate-50 border rounded-lg" value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} />
-                                </div>
-                                <div>
-                                    <label className="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Type</label>
-                                    <select className="w-full p-2.5 bg-slate-50 border rounded-lg" value={form.paymentType} onChange={e => setForm({...form, paymentType: e.target.value})}>
-                                        <option value="DUES">Dues</option>
-                                        <option value="DONATION">Donation</option>
-                                        <option value="SPECIAL_LEVY">Special Levy</option>
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Select Bill Type</label>
+                                    <select
+                                        required
+                                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:border-indigo-500"
+                                        value={form.paymentType}
+                                        onChange={e => handleConfigChange(e.target.value)}
+                                    >
+                                        <option value="">Choose Bill...</option>
+                                        {billConfigs.map(config => (
+                                            <option key={config.id} value={config.itemName}>
+                                                {config.itemName} ({config.year})
+                                            </option>
+                                        ))}
                                     </select>
                                 </div>
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Expected Amount</label>
+                                    <div className="relative">
+                                        <span className="absolute left-4 top-4 text-[10px] font-black text-slate-400">GHS</span>
+                                        <input
+                                            readOnly
+                                            className="w-full pl-12 pr-4 py-4 bg-indigo-50 border border-indigo-100 rounded-2xl font-black text-sm text-indigo-600 outline-none"
+                                            value={selectedConfig ? Number(selectedConfig.amount).toFixed(2) : '0.00'}
+                                        />
+                                    </div>
+                                </div>
                             </div>
 
                             <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Method</label>
-                                    <select className="w-full p-2.5 bg-slate-50 border rounded-lg" value={form.paymentMethod} onChange={e => setForm({...form, paymentMethod: e.target.value})}>
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Actual Amount Paid</label>
+                                    <input
+                                        required
+                                        type="number" step="0.01"
+                                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl font-black text-sm outline-none focus:border-emerald-500"
+                                        value={form.amount}
+                                        onChange={e => setForm({...form, amount: e.target.value})}
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Payment Method</label>
+                                    <select
+                                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none"
+                                        value={form.paymentMethod}
+                                        onChange={e => setForm({...form, paymentMethod: e.target.value})}
+                                    >
                                         <option value="CASH">Cash</option>
                                         <option value="MOMO">Mobile Money</option>
                                         <option value="BANK">Bank Transfer</option>
                                     </select>
                                 </div>
-                                <div>
-                                    <label className="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Channel</label>
-                                    <select className="w-full p-2.5 bg-slate-50 border rounded-lg" value={form.paymentChannel} onChange={e => setForm({...form, paymentChannel: e.target.value})}>
-                                        <option value="OFFLINE">Offline / In-Person</option>
-                                        <option value="WEB">Web Portal</option>
-                                        <option value="MOBILE_APP">Mobile App</option>
-                                    </select>
-                                </div>
                             </div>
 
-                            <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Reference (Optional)</label>
-                                <input type="text" className="w-full p-2.5 bg-slate-50 border rounded-lg" value={form.transactionReference} onChange={e => setForm({...form, transactionReference: e.target.value})} placeholder="MoMo Ref ID or Bank Slip No." />
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Transaction Ref (Optional)</label>
+                                <input
+                                    className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none"
+                                    placeholder="MoMo Transaction ID or Slip No."
+                                    value={form.transactionReference}
+                                    onChange={e => setForm({...form, transactionReference: e.target.value})}
+                                />
                             </div>
 
                             <button
                                 type="submit"
                                 disabled={loading}
-                                className="w-full bg-emerald-600 text-white py-3 rounded-xl font-bold hover:bg-emerald-700 transition flex items-center justify-center gap-2"
+                                className="w-full bg-emerald-600 text-white py-5 rounded-[1.5rem] font-black text-xs uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-emerald-700 shadow-xl shadow-emerald-100 transition-all active:scale-95"
                             >
-                                {loading ? <Loader2 className="animate-spin" /> : "Confirm & Process Payment"}
+                                {loading ? <Loader2 className="animate-spin" /> : <><CheckCircle2 size={18}/> Authorize Transaction</>}
                             </button>
                         </form>
                     )}
                 </div>
-            </div>
-        </div>
+            </motion.div>
+        </motion.div>
     );
 }

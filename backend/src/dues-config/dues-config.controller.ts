@@ -9,7 +9,8 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
-  Request, // <-- 1. Imported Request
+  Request,
+  Query, // <-- 1. Imported Request
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { DuesConfigService } from './dues-config.service';
@@ -49,9 +50,17 @@ export class DuesConfigController {
 
   @Get()
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  @HttpCode(HttpStatus.OK)
-  findAll() {
-    return this.duesConfigService.findAll();
+  async findAll(
+    @Query('search') search?: string,
+    @Query('year') year?: string,
+    @Query('isActive') isActive?: string,
+  ) {
+    return this.duesConfigService.findAll({
+      search,
+      year,
+      isActive:
+        isActive === 'true' ? true : isActive === 'false' ? false : undefined,
+    });
   }
 
   @Get('active')
