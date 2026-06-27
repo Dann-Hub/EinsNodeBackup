@@ -5,9 +5,16 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { SettingsModule } from '../settings/settings.module';
 import { DashboardModule } from '../dashboard/dashboard.module';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
+import { AcademicYearsModule } from '../academic-years/academic-years.module';
 
 @Module({
-  imports: [PrismaModule, SettingsModule, DashboardModule, AuditLogsModule],
+  imports: [
+    PrismaModule,
+    SettingsModule,
+    DashboardModule,
+    AuditLogsModule,
+    AcademicYearsModule,
+  ],
   providers: [DuesConfigService],
   controllers: [DuesConfigController],
   exports: [DuesConfigService],

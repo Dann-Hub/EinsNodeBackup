@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { MembershipStatus, PaymentType } from '@prisma/client';
+import { MembershipStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -123,8 +123,8 @@ export class DashboardService {
       const typeKey = String(agg.paymentType);
       paymentsByType[typeKey] = amount;
 
-      if (agg.paymentType === PaymentType.DUES) duesRevenue = amount;
-      if (agg.paymentType === PaymentType.DONATION) donationRevenue = amount;
+      if (agg.paymentType === 'DUES') duesRevenue = amount;
+      if (agg.paymentType === 'DONATION') donationRevenue = amount;
     });
 
     const formatGrouping = (

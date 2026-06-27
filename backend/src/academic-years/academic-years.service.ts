@@ -19,7 +19,7 @@ export class AcademicYearsService {
   async create(dto: CreateAcademicYearDto) {
     const existing = await this.prisma.academicYear.findUnique({
       where: {
-        name: dto.name,
+        userName: dto.name,
       },
     });
 
@@ -29,7 +29,7 @@ export class AcademicYearsService {
 
     return this.prisma.academicYear.create({
       data: {
-        name: dto.name,
+        userName: dto.name,
       },
     });
   }
@@ -62,7 +62,7 @@ export class AcademicYearsService {
 
   // ⚡ THE AUTOMATED CRON JOB ⚡
   // Runs at 00:00 (midnight) on September 1st, every year.
-  @Cron('50 12 24 6 *')
+  @Cron('56 17 26 6 *')
   async handleAutomatedAcademicYearRollover() {
     const currentYear = new Date().getFullYear(); // e.g., 2026
     const nextYear = currentYear + 1; // e.g., 2027
@@ -74,13 +74,13 @@ export class AcademicYearsService {
 
     // 1. Check if the year was already manually created by an admin beforehand
     let targetYear = await this.prisma.academicYear.findUnique({
-      where: { name: targetName },
+      where: { userName: targetName },
     });
 
     // 2. If it doesn't exist, create it on the fly
     if (!targetYear) {
       targetYear = await this.prisma.academicYear.create({
-        data: { name: targetName },
+        data: { userName: targetName },
       });
     }
 

@@ -7,11 +7,14 @@ import {
   Query,
   Res,
   UseGuards,
-  Request,
+  UseInterceptors,
+  UploadedFile,
+  Req,
+  BadRequestException,
 } from '@nestjs/common';
-import type { Response } from 'express';
-// FIX: Imported with "import type" to satisfy emitDecoratorMetadata + isolatedModules
-import type { Request as ExpressRequest } from 'express';
+
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response, Request as ExpressRequest } from 'express';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -24,6 +27,7 @@ import { PaymentFilterDto } from './dto/payment-filter.dto';
 import { DashboardGateway } from '../dashboard/dashboard.gateway';
 
 @Controller('payments')
+@UseGuards(JwtAuthGuard, RolesGuard) // Applied globally to the controller for safety
 export class PaymentsController {
   constructor(
     private readonly paymentsService: PaymentsService,
@@ -31,16 +35,15 @@ export class PaymentsController {
   ) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   async create(
     @Body() dto: CreatePaymentDto,
     @CurrentUser() user: AuthUser,
-    @Request() req: ExpressRequest, // <-- 3. Extract the req object
+    @Req() req: ExpressRequest,
   ) {
-    // 4. Pass the req object to the service
     const payment = await this.paymentsService.create(dto, user, req);
 
+    // Trigger real-time updates
     this.dashboardGateway.emitAdminUpdate();
     this.dashboardGateway.emitUserUpdate(user.id);
 
@@ -48,21 +51,18 @@ export class PaymentsController {
   }
 
   @Get()
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   findAll(@Query() filters: PaymentFilterDto) {
     return this.paymentsService.findAll(filters);
   }
 
   @Get('summary')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   getSummary() {
     return this.paymentsService.getSummary();
   }
 
   @Get(':identifier/receipt')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
   async downloadReceipt(
     @Param('identifier') identifier: string,
@@ -72,7 +72,45 @@ export class PaymentsController {
   }
 
   @Get('verify/:receiptNumber')
+  // @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
   verifyReceipt(@Param('receiptNumber') receiptNumber: string) {
     return this.paymentsService.verifyReceipt(receiptNumber);
+  }
+
+  /**
+   * REFACTORED: Now accepts both filters (to export search results)
+   * and the specific exportType (debtors, none, etc.)
+   */
+  @Get('export')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  async exportPayments(
+    @Query() filters: PaymentFilterDto,
+    @Query('exportType')
+    exportType: 'all' | 'full' | 'partial' | 'none' | 'debtors',
+    @Res() res: Response,
+  ) {
+    return this.paymentsService.exportPaymentsToExcel(res, filters, exportType);
+  }
+
+  @Post('bulk-upload')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadPayments(
+    @UploadedFile() file: Express.Multer.File,
+    @CurrentUser() user: AuthUser,
+    @Req() req: ExpressRequest,
+  ) {
+    if (!file)
+      throw new BadRequestException('No Excel file provided for upload');
+
+    const results = await this.paymentsService.processBulkUpload(
+      file.buffer,
+      user,
+      req,
+    );
+
+    this.dashboardGateway.emitAdminUpdate();
+
+    return results;
   }
 }

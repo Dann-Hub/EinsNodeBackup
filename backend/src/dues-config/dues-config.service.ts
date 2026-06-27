@@ -4,16 +4,16 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { SettingsService } from '../settings/settings.service';
 import { CreateDuesConfigDto } from './dto/create-dues-config.dto';
 import { UpdateDuesConfigDto } from './dto/update-dues-config.dto';
-import { AuditLogsService } from '../audit-logs/audit-logs.service'; // <-- 1. Import Audit Logs
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { AcademicYearsService } from '../academic-years/academic-years.service'; // <-- 1. Import Audit Logs
 
 // 2. Define the payload for strict typing
 export type ActiveUserPayload = {
   id: string;
   email: string;
-  name?: string;
+  userName?: string;
   role?: string;
 };
 
@@ -21,120 +21,166 @@ export type ActiveUserPayload = {
 export class DuesConfigService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settingsService: SettingsService,
-    private readonly auditLogs: AuditLogsService, // <-- 3. Inject Audit Logs
+    private readonly academicYearsService: AcademicYearsService, // Inject AcademicYearsService
+    private readonly auditLogs: AuditLogsService,
   ) {}
 
-  async create(dto: CreateDuesConfigDto, activeUser: ActiveUserPayload) {
-    const cleanYear = dto.year.trim();
+  async findSpecificItem(year: string, itemName: string) {
+    const cleanYear = decodeURIComponent(year).trim();
+    const cleanName = decodeURIComponent(itemName).trim();
 
-    const existing = await this.prisma.duesConfiguration.findUnique({
-      where: { year: cleanYear },
+    const config = await this.prisma.billConfiguration.findFirst({
+      where: {
+        year: cleanYear,
+        itemName: cleanName,
+      },
+    });
+
+    if (!config) {
+      throw new NotFoundException(
+        `Config "${cleanName}" for year ${cleanYear} not found.`,
+      );
+    }
+    return config;
+  }
+
+  async create(dto: CreateDuesConfigDto, activeUser: ActiveUserPayload) {
+    // 1. Fetch the currently active academic year
+    const activeAcademicYear = await this.academicYearsService.getActive();
+
+    if (!activeAcademicYear) {
+      throw new NotFoundException(
+        'No active academic year found. Please activate an academic year first.',
+      );
+    }
+
+    const yearLabel = activeAcademicYear.userName; // or .year, depending on your Prisma field
+
+    // 2. Check if this specific item is already configured for THIS active year
+    const existing = await this.prisma.billConfiguration.findFirst({
+      where: {
+        year: yearLabel,
+        itemName: dto.itemName.trim(),
+      },
     });
 
     if (existing) {
       throw new ConflictException(
-        `Dues configuration for year ${cleanYear} already exists.`,
+        `${dto.itemName} is already configured for the academic year ${yearLabel}.`,
       );
     }
 
-    const config = await this.prisma.duesConfiguration.create({
+    // 3. Create the configuration
+    const config = await this.prisma.billConfiguration.create({
       data: {
         ...dto,
-        year: cleanYear,
+        year: yearLabel, // Use the fetched year
+        itemName: dto.itemName.trim(),
       },
     });
 
-    // 4. Fire Audit Log
+    // 4. Audit Log
     void this.auditLogs
       .createLog(
         'CREATE',
         'DUES_CONFIG',
         activeUser,
         config.id,
-        `Created dues configuration for ${config.year}`,
+        `Created dues item "${config.itemName}" for ${config.year} at ${config.amount?.toString() ?? '0.00'}`,
       )
       .catch((err) => console.error('Audit Log failed:', err));
 
     return config;
   }
 
+  // Update findByYear to return an array, since one year now has multiple items
+  async findByYear(year: string) {
+    const cleanYear = decodeURIComponent(year).trim();
+    const configs = await this.prisma.billConfiguration.findMany({
+      where: { year: cleanYear },
+    });
+
+    if (!configs || configs.length === 0) {
+      throw new NotFoundException(
+        `No dues configurations found for ${cleanYear}.`,
+      );
+    }
+
+    return configs;
+  }
+
   async update(
     year: string,
+    itemName: string,
     dto: UpdateDuesConfigDto,
     activeUser: ActiveUserPayload,
   ) {
-    const config = await this.findByYear(year);
+    // 1. Find the specific record
+    const config = await this.findSpecificItem(year, itemName);
 
-    const updatedConfig = await this.prisma.duesConfiguration.update({
+    // 2. Update using the ID we just found
+    const updatedConfig = await this.prisma.billConfiguration.update({
       where: { id: config.id },
       data: {
-        ...dto,
-        year: dto.year ? dto.year.trim() : undefined,
+        // Only update amount or itemName if provided
+        amount: dto.amount,
+        itemName: dto.itemName?.trim(),
       },
     });
 
-    // 4. Fire Audit Log
     void this.auditLogs
       .createLog(
         'UPDATE',
         'DUES_CONFIG',
         activeUser,
         updatedConfig.id,
-        `Updated dues configuration for ${updatedConfig.year}`,
+        `Updated ${updatedConfig.itemName} for ${updatedConfig.year}`,
       )
       .catch((err) => console.error('Audit Log failed:', err));
 
     return updatedConfig;
   }
 
-  async findAll() {
-    return this.prisma.duesConfiguration.findMany({
-      orderBy: { year: 'desc' },
-    });
-  }
-
-  async findByYear(year: string) {
-    const cleanYear = decodeURIComponent(year).trim();
-
-    const config = await this.prisma.duesConfiguration.findUnique({
-      where: { year: cleanYear },
+  async findById(id: string) {
+    const config = await this.prisma.billConfiguration.findUnique({
+      where: { id },
     });
 
     if (!config) {
       throw new NotFoundException(
-        `Dues configuration for ${cleanYear} not found.`,
+        `Dues configuration with ID ${id} not found.`,
       );
     }
 
     return config;
   }
 
-  async remove(year: string, activeUser: ActiveUserPayload) {
-    const config = await this.findByYear(year);
+  async findAll() {
+    return this.prisma.billConfiguration.findMany({
+      orderBy: { year: 'desc' },
+    });
+  }
 
-    await this.prisma.duesConfiguration.delete({
+  async remove(year: string, itemName: string, activeUser: ActiveUserPayload) {
+    const config = await this.findSpecificItem(year, itemName);
+
+    await this.prisma.billConfiguration.delete({
       where: { id: config.id },
     });
 
-    // 4. Fire Audit Log
     void this.auditLogs
       .createLog(
         'DELETE',
         'DUES_CONFIG',
         activeUser,
         config.id,
-        `Deleted dues configuration for ${config.year}`,
+        `Deleted ${config.itemName} for ${config.year}`,
       )
       .catch((err) => console.error('Audit Log failed:', err));
-
-    return {
-      message: `Configuration for ${config.year} deleted successfully.`,
-    };
   }
 
   async getActive() {
-    const activeConfig = await this.prisma.duesConfiguration.findFirst({
+    const activeConfig = await this.prisma.billConfiguration.findFirst({
       where: { isActive: true },
     });
 
@@ -145,34 +191,5 @@ export class DuesConfigService {
     }
 
     return activeConfig;
-  }
-
-  async setActiveYear(year: string, activeUser: ActiveUserPayload) {
-    const config = await this.findByYear(year);
-
-    const result = await this.prisma.$transaction(async (tx) => {
-      await tx.duesConfiguration.updateMany({
-        where: { isActive: true },
-        data: { isActive: false },
-      });
-
-      return tx.duesConfiguration.update({
-        where: { id: config.id },
-        data: { isActive: true },
-      });
-    });
-
-    // 4. Fire Audit Log
-    void this.auditLogs
-      .createLog(
-        'UPDATE',
-        'DUES_CONFIG',
-        activeUser,
-        config.id,
-        `Set ${config.year} as the active dues configuration`,
-      )
-      .catch((err) => console.error('Audit Log failed:', err));
-
-    return result;
   }
 }

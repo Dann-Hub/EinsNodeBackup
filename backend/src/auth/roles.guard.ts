@@ -27,6 +27,6 @@ export class RolesGuard implements CanActivate {
     }
 
     // FIX: Cast user.role as UserRole to satisfy the strict Array.includes type check
-    return requiredRoles.includes(user.role as UserRole);
+    return requiredRoles.includes(user.role);
   }
 }

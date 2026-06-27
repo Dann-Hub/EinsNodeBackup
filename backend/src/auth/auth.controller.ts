@@ -72,7 +72,7 @@ export class AuthController {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      maxAge: 1500000, // 25 minutes
+      maxAge: 3600000, // 1 hour
       path: '/',
     });
 

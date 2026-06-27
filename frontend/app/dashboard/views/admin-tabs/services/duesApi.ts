@@ -1,0 +1,47 @@
+import axios from 'axios';
+
+const api = axios.create({
+    // Ensure this matches your backend port and prefix
+    baseURL: process.env.NEXT_PUBLIC_BACKEND_API_URL,
+    withCredentials: true
+});
+
+// Add Interceptors to attach the JWT token
+api.interceptors.request.use((config) => {
+    const token = localStorage.getItem('token'); // or wherever you store it
+    if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+});
+
+export const duesApi = {
+    // Get all configs
+    findAll: () => api.get('/dues-config').then(res => res.data),
+
+    // Create new (Year is handled by backend automatically)
+    create: (data: { itemName: string; amount: number }) =>
+        api.post('/dues-config', data).then(res => res.data),
+
+    // Update using composite key
+    update: (year: string, oldItemName: string, data: { itemName?: string; amount?: number }) => {
+        const encodedYear = encodeURIComponent(year);
+        const encodedName = encodeURIComponent(oldItemName);
+        return api.patch(`/dues-config/${encodedYear}/${encodedName}`, data).then(res => res.data);
+    },
+
+    // Delete using composite key
+    remove: (year: string, itemName: string) => {
+        const encodedYear = encodeURIComponent(year);
+        const encodedName = encodeURIComponent(itemName);
+        return api.delete(`/dues-config/${encodedYear}/${encodedName}`);
+    },
+
+    // Activate all items for a specific year
+    activateYear: (year: string) => {
+        const encodedYear = encodeURIComponent(year);
+        return api.patch(`/dues-config/${encodedYear}/activate`).then(res => res.data);
+    },
+
+    getActiveYear: () => api.get('/academic-years/active').then(res => res.data),
+};

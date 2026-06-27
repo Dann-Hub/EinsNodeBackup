@@ -32,34 +32,10 @@ enum Gender {
   FEMALE
 }
 
-enum PaymentType {
-  DUES
-  DONATION
-  MEMBERSHIP_CARD
-  T_SHIRT
-  CLOTH
-  DINNER
-  FIELD_TRIP
-  OTHER
-}
-
-enum PaymentMethod {
-  CASH
-  MOMO
-  BANK_TRANSFER
-  CARD
-  ONLINE
-}
-
 enum PaymentStatus {
   FULL
   PARTIAL
   PENDING
-}
-
-enum PaymentChannel {
-  ONLINE
-  OFFLINE
 }
 
 // Models
@@ -172,24 +148,24 @@ model Employment {
 }
 
 model Payment {
-  id                   String         @id @default(uuid())
+  id                   String        @id @default(uuid())
   memberId             String
-  member               Member         @relation(fields: [memberId], references: [id])
-  amount               Decimal        @db.Decimal(10, 2)
-  paymentType          PaymentType
-  paymentMethod        PaymentMethod
-  paymentStatus        PaymentStatus  @default(FULL)
-  paymentChannel       PaymentChannel
+  member               Member        @relation(fields: [memberId], references: [id])
+  amount               Decimal       @db.Decimal(10, 2)
+  paymentType          String
+  paymentMethod        String
+  paymentStatus        PaymentStatus @default(FULL)
+  paymentChannel       String?
   purpose              String?
-  receiptNumber        String?        @unique
+  receiptNumber        String?       @unique
   transactionReference String?
   notes                String?
   metadata             Json?
   recordedById         String?
-  recordedBy           User?          @relation("RecordedPayments", fields: [recordedById], references: [id])
-  paymentDate          DateTime       @default(now())
-  createdAt            DateTime       @default(now())
-  updatedAt            DateTime       @updatedAt
+  recordedBy           User?         @relation("RecordedPayments", fields: [recordedById], references: [id])
+  paymentDate          DateTime      @default(now())
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
 }
 
 model Announcement {
@@ -240,20 +216,24 @@ model SystemSetting {
 
 model AcademicYear {
   id        String   @id @default(uuid())
-  userName      String   @unique
+  userName  String   @unique
   isActive  Boolean  @default(false)
   createdAt DateTime @default(now())
 }
 
-model DuesConfiguration {
-  id                   String   @id @default(uuid())
-  year                 String   @unique
-  newMemberDues        Decimal  @db.Decimal(10, 2)
-  continuingMemberDues Decimal  @db.Decimal(10, 2)
-  membershipCardFee    Decimal  @db.Decimal(10, 2)
-  tshirtFee            Decimal  @db.Decimal(10, 2)
-  isActive             Boolean  @default(false)
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
-  academicYearId       String?
+model BillConfiguration {
+  id        String   @id @default(uuid())
+  itemName  String
+  year      String
+  amount    Decimal? @db.Decimal(10, 2)
+  // newMemberDues        Decimal? @db.Decimal(10, 2)
+  // continuingMemberDues Decimal? @db.Decimal(10, 2)
+  // membershipCardFee    Decimal? @db.Decimal(10, 2)
+  // tshirtFee            Decimal? @db.Decimal(10, 2)
+  isActive  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  // academicYearId String?
+
+  @@unique([year, itemName])
 }

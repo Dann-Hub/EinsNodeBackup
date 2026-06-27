@@ -1,9 +1,4 @@
-import {
-  PaymentChannel,
-  PaymentMethod,
-  PaymentStatus,
-  PaymentType,
-} from '@prisma/client';
+import { PaymentStatus } from '@prisma/client';
 
 import {
   IsEnum,
@@ -17,20 +12,20 @@ import { Type } from 'class-transformer';
 
 export class PaymentFilterDto {
   @IsOptional()
-  @IsEnum(PaymentType)
-  paymentType?: PaymentType;
+  @IsString() // Changed from IsEnum
+  paymentType?: string;
 
   @IsOptional()
-  @IsEnum(PaymentMethod)
-  paymentMethod?: PaymentMethod;
+  @IsString() // Changed from IsEnum
+  paymentMethod?: string;
+
+  @IsOptional()
+  @IsString() // Changed from IsEnum
+  paymentChannel?: string;
 
   @IsOptional()
   @IsEnum(PaymentStatus)
   paymentStatus?: PaymentStatus;
-
-  @IsOptional()
-  @IsEnum(PaymentChannel)
-  paymentChannel?: PaymentChannel;
 
   @IsOptional()
   @IsString()

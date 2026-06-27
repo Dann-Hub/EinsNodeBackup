@@ -25,7 +25,7 @@ export class AuditLogsService {
   async createLog(
     action: string,
     entity: string,
-    user: { id?: string; email?: string; userName?: string },
+    user: { id?: string; email?: string; userName?: string | null },
     entityId?: string, // 4th: string (matches old calls)
     description?: string, // 5th: string (matches old calls)
     snapshots?: { before?: any; after?: any }, // 6th: object (matches old calls)

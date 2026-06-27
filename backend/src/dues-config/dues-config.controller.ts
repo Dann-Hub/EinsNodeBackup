@@ -68,50 +68,35 @@ export class DuesConfigController {
     return this.duesConfigService.findByYear(year);
   }
 
-  @Patch(':year/activate')
+  @Patch(':year/:itemName') // Identifies a specific config via composite keys
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  @HttpCode(HttpStatus.OK)
-  async setActiveYear(
-    @Param('year') year: string,
-    @Request() req: AuthRequest, // <-- Extracted req
-  ) {
-    const result = await this.duesConfigService.setActiveYear(year, req.user);
-
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
-
-    return result;
-  }
-
-  @Patch(':year')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  @HttpCode(HttpStatus.OK)
   async update(
     @Param('year') year: string,
+    @Param('itemName') itemName: string,
     @Body() updateDuesConfigDto: UpdateDuesConfigDto,
-    @Request() req: AuthRequest, // <-- Extracted req
+    @Request() req: AuthRequest,
   ) {
     const updatedConfig = await this.duesConfigService.update(
       year,
+      itemName,
       updateDuesConfigDto,
       req.user,
     );
 
     this.dashboardGateway.emitAdminUpdate();
     this.dashboardGateway.emitGlobalUpdate();
-
     return updatedConfig;
   }
 
-  @Delete(':year')
+  @Delete(':year/:itemName')
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
     @Param('year') year: string,
-    @Request() req: AuthRequest, // <-- Extracted req
+    @Param('itemName') itemName: string,
+    @Request() req: AuthRequest,
   ) {
-    await this.duesConfigService.remove(year, req.user);
-
+    await this.duesConfigService.remove(year, itemName, req.user);
     this.dashboardGateway.emitAdminUpdate();
     this.dashboardGateway.emitGlobalUpdate();
   }

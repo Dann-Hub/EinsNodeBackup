@@ -1,5 +1,4 @@
 import {
-  IsEnum,
   IsNumber,
   IsOptional,
   IsString,
@@ -7,30 +6,28 @@ import {
   IsPositive,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { PaymentChannel, PaymentMethod, PaymentType } from '@prisma/client';
 
 export class CreatePaymentDto {
-  // --- REPLACED: memberId, indexNumber, and referenceNumber ---
   @IsString()
   @IsNotEmpty()
   memberIdentifier: string;
 
   @Type(() => Number)
   @IsNumber()
-  @IsPositive({ message: 'Payment amount must be greater than zero' })
+  @IsPositive()
   amount: number;
 
-  @IsEnum(PaymentType)
+  @IsString() // Changed from IsEnum
   @IsNotEmpty()
-  paymentType: PaymentType;
+  paymentType: string;
 
-  @IsEnum(PaymentMethod)
+  @IsString() // Changed from IsEnum
   @IsNotEmpty()
-  paymentMethod: PaymentMethod;
+  paymentMethod: string;
 
-  @IsEnum(PaymentChannel)
-  @IsNotEmpty()
-  paymentChannel: PaymentChannel;
+  @IsOptional() // Changed to Optional per requirements
+  @IsString()
+  paymentChannel?: string;
 
   @IsOptional()
   @IsString()

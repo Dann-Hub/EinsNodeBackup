@@ -33,13 +33,6 @@ async function main() {
     });
   }
 
-  // 2. Seed Academic Year
-  await prisma.academicYear.upsert({
-    where: { name: '2025/2026' },
-    update: {},
-    create: { name: '2025/2026', isActive: true },
-  });
-
   // 3. Seed System Settings
   const settings = [
     { key: 'ASSOCIATION_NAME', value: 'EINS ASSOCIATION' },
