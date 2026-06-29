@@ -7,6 +7,7 @@ import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 import { SettingsModule } from '../settings/settings.module';
 import { DuesConfigModule } from '../dues-config/dues-config.module';
 import { DashboardModule } from '../dashboard/dashboard.module';
+import { AcademicYearsModule } from '../academic-years/academic-years.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { DashboardModule } from '../dashboard/dashboard.module';
     MembersModule,
     DuesConfigModule,
     DashboardModule,
+    AcademicYearsModule,
   ],
   controllers: [PaymentsController],
   providers: [PaymentsService],

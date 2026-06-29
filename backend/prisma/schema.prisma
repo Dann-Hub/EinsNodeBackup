@@ -152,6 +152,7 @@ model Payment {
   memberId             String
   member               Member        @relation(fields: [memberId], references: [id])
   amount               Decimal       @db.Decimal(10, 2)
+  academicYear         String
   paymentType          String
   paymentMethod        String
   paymentStatus        PaymentStatus @default(FULL)

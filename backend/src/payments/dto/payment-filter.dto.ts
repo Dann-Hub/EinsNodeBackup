@@ -1,5 +1,4 @@
 import { PaymentStatus } from '@prisma/client';
-
 import {
   IsEnum,
   IsOptional,
@@ -7,20 +6,27 @@ import {
   IsInt,
   Min,
   IsDateString,
+  // IsNotEmpty, // You can remove this if it's optional
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class PaymentFilterDto {
   @IsOptional()
-  @IsString() // Changed from IsEnum
+  @IsString()
   paymentType?: string;
 
+  // --- FIX APPLIED HERE ---
   @IsOptional()
-  @IsString() // Changed from IsEnum
+  @IsString()
+  academicYear?: string;
+  // -----------------------
+
+  @IsOptional()
+  @IsString()
   paymentMethod?: string;
 
   @IsOptional()
-  @IsString() // Changed from IsEnum
+  @IsString()
   paymentChannel?: string;
 
   @IsOptional()
@@ -38,6 +44,18 @@ export class PaymentFilterDto {
   @IsOptional()
   @IsDateString()
   endDate?: string;
+
+  @IsOptional()
+  @IsString()
+  level?: string;
+
+  @IsOptional()
+  @IsString()
+  department?: string;
+
+  @IsOptional()
+  @IsString()
+  programme?: string;
 
   @IsOptional()
   @IsString()

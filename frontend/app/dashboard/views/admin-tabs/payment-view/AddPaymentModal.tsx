@@ -141,7 +141,7 @@ export default function AddPaymentModal({ onClose, onRefresh }: AddPaymentModalP
                                     </div>
                                     <div>
                                         <p className="text-[10px] font-black uppercase tracking-widest opacity-60">Verified Payer</p>
-                                        <h4 className="font-black text-lg">{foundMember?.firstName} {foundMember?.lastName}</h4>
+                                        <h4 className="font-black text-lg">{foundMember?.firstName} {foundMember?.otherNames} {foundMember?.lastName}</h4>
                                         <p className="text-[10px] font-bold opacity-80 uppercase">{foundMember?.programme} • Lvl {foundMember?.level}</p>
                                     </div>
                                 </div>

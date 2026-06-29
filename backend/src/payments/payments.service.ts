@@ -17,6 +17,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as QRCode from 'qrcode';
 import PDFDocument from 'pdfkit';
+import { AcademicYearsService } from 'src/academic-years/academic-years.service';
 
 // --- TYPES & INTERFACES ---
 export type ActiveUserPayload = {
@@ -42,6 +43,7 @@ interface ExcelPaymentRow {
   identifier: string;
   amount: number;
   type: string;
+  academicYear: string;
   method: string;
   paymentChannel: string;
   reference: string | null;
@@ -61,6 +63,7 @@ export class PaymentsService {
     private readonly settingsService: SettingsService,
     private readonly membersService: MembersService,
     private readonly duesConfigService: DuesConfigService,
+    private readonly academicYearsService: AcademicYearsService,
   ) {}
 
   // --- PRIVATE HELPERS ---
@@ -90,14 +93,15 @@ export class PaymentsService {
    */
   private async getExpectedAmount(
     itemName: string,
+    academicYear: string,
     tx: Prisma.TransactionClient,
   ): Promise<number | null> {
-    const activeConfigs = await tx.billConfiguration.findMany({
-      where: { isActive: true },
+    const config = await tx.billConfiguration.findFirst({
+      where: {
+        itemName: { equals: itemName.trim(), mode: 'insensitive' },
+        year: { equals: academicYear.trim(), mode: 'insensitive' },
+      },
     });
-    const config = activeConfigs.find(
-      (c) => c.itemName.trim().toUpperCase() === itemName.trim().toUpperCase(),
-    );
     return config ? Number(config.amount) : null;
   }
 
@@ -107,59 +111,44 @@ export class PaymentsService {
   private buildWhereClause(
     filters: PaymentFilterDto,
   ): Prisma.PaymentWhereInput {
-    const where: Prisma.PaymentWhereInput = {};
-    const { search } = filters;
+    const where: any = {};
 
-    if (search) {
-      const searchLower = search.trim();
+    // 1. Direct Payment Filters
+    if (filters.search?.trim()) {
+      const s = filters.search.trim();
       where.OR = [
-        { receiptNumber: { contains: searchLower, mode: 'insensitive' } },
-        {
-          transactionReference: { contains: searchLower, mode: 'insensitive' },
-        },
-        { purpose: { contains: searchLower, mode: 'insensitive' } },
-        {
-          member: { firstName: { contains: searchLower, mode: 'insensitive' } },
-        },
-        {
-          member: { lastName: { contains: searchLower, mode: 'insensitive' } },
-        },
-        {
-          member: {
-            indexNumber: { contains: searchLower, mode: 'insensitive' },
-          },
-        },
-        {
-          member: {
-            referenceNumber: { contains: searchLower, mode: 'insensitive' },
-          },
-        },
+        { receiptNumber: { contains: s, mode: 'insensitive' } },
+        { transactionReference: { contains: s, mode: 'insensitive' } },
+        { member: { firstName: { contains: s, mode: 'insensitive' } } },
+        { member: { lastName: { contains: s, mode: 'insensitive' } } },
+        { member: { indexNumber: { contains: s, mode: 'insensitive' } } },
       ];
-
-      const parts = searchLower.split(/\s+/);
-      if (parts.length >= 2) {
-        where.OR.push({
-          member: {
-            AND: [
-              { firstName: { contains: parts[0], mode: 'insensitive' } },
-              {
-                lastName: {
-                  contains: parts.slice(1).join(' '),
-                  mode: 'insensitive',
-                },
-              },
-            ],
-          },
-        });
-      }
     }
 
-    if (filters.paymentType) where.paymentType = filters.paymentType;
-    if (filters.paymentMethod) where.paymentMethod = filters.paymentMethod;
+    if (filters.academicYear?.trim())
+      where.academicYear = filters.academicYear.trim();
+    if (filters.paymentType?.trim())
+      where.paymentType = filters.paymentType.trim();
     if (filters.paymentStatus) where.paymentStatus = filters.paymentStatus;
-    if (filters.paymentChannel) where.paymentChannel = filters.paymentChannel;
-    if (filters.memberId) where.memberId = filters.memberId;
 
+    // 2. NESTED Member Filters (Level, Dept, Programme)
+    // We initialize the member object only if one of these filters exists
+    if (filters.level || filters.department || filters.programme) {
+      where.member = {};
+      if (filters.level) where.member.level = filters.level;
+      if (filters.department)
+        where.member.department = {
+          contains: filters.department,
+          mode: 'insensitive',
+        };
+      if (filters.programme)
+        where.member.programme = {
+          contains: filters.programme,
+          mode: 'insensitive',
+        };
+    }
+
+    // 3. Date Range
     if (filters.startDate || filters.endDate) {
       where.paymentDate = {};
       if (filters.startDate)
@@ -180,37 +169,58 @@ export class PaymentsService {
     const member = await this.membersService.findOne(dto.memberIdentifier);
 
     const payment = await this.prisma.$transaction(async (tx) => {
-      let calculatedStatus: PaymentStatus = PaymentStatus.FULL;
-      const expectedAmount = await this.getExpectedAmount(dto.paymentType, tx);
+      // 1. Find the expected amount for the SPECIFIC year and item name
+      const expectedAmount = await this.getExpectedAmount(
+        dto.paymentType,
+        dto.academicYear,
+        tx,
+      );
 
-      if (expectedAmount !== null) {
-        const aggregate = await tx.payment.aggregate({
-          where: { memberId: member.id, paymentType: dto.paymentType },
-          _sum: { amount: true },
-        });
-
-        const totalPaidSoFar = Number(aggregate._sum.amount || 0);
-        const newTotal = totalPaidSoFar + Number(dto.amount);
-        calculatedStatus =
-          newTotal >= expectedAmount
-            ? PaymentStatus.FULL
-            : PaymentStatus.PARTIAL;
+      if (expectedAmount === null) {
+        throw new BadRequestException(
+          `No billing configuration found for "${dto.paymentType}" in academic year ${dto.academicYear}.`,
+        );
       }
 
+      // 2. Calculate current status based on history for THIS year and THIS item
+      let calculatedStatus: PaymentStatus = PaymentStatus.PARTIAL;
+
+      const aggregate = await tx.payment.aggregate({
+        where: {
+          memberId: member.id,
+          paymentType: dto.paymentType,
+          academicYear: dto.academicYear, // Ensure your schema has this field or uses it in purpose
+        },
+        _sum: { amount: true },
+      });
+
+      const totalPaidForThisYearItem = Number(aggregate._sum.amount || 0);
+      const totalAfterThisPayment =
+        totalPaidForThisYearItem + Number(dto.amount);
+
+      if (totalAfterThisPayment >= expectedAmount) {
+        calculatedStatus = PaymentStatus.FULL;
+      }
+
+      // 3. Generate Receipt Number
       const now = new Date();
       const month = (now.getMonth() + 1).toString().padStart(2, '0');
       const year = now.getFullYear();
       const paymentCount = await tx.payment.count();
       const receiptNumber = `${month}-${String(paymentCount + 1).padStart(6, '0')}-${year}`;
 
+      // 4. Create the Payment record
       return tx.payment.create({
         data: {
           amount: dto.amount,
           paymentType: dto.paymentType,
+          academicYear: dto.academicYear, // IMPORTANT: Save the year target
           paymentMethod: dto.paymentMethod,
           paymentStatus: calculatedStatus,
           paymentChannel: dto.paymentChannel || 'OFFLINE',
-          purpose: dto.purpose || `Payment for ${dto.paymentType}`,
+          purpose:
+            dto.purpose ||
+            `Payment for ${dto.paymentType} (${dto.academicYear})`,
           transactionReference: dto.transactionReference,
           notes: dto.notes,
           receiptNumber,
@@ -220,13 +230,14 @@ export class PaymentsService {
       });
     });
 
+    // Audit and Receipt generation logic remains...
     void this.auditLogs
       .createLog(
         'CREATE',
         'PAYMENT',
         activeUser,
         payment.id,
-        `Recorded ${payment.paymentType} (GHS ${Number(payment.amount).toFixed(2)}) for ${member.indexNumber || member.referenceNumber}.`,
+        `Recorded ${payment.paymentType} for ${dto.academicYear} (GHS ${Number(payment.amount).toFixed(2)}) for ${member.indexNumber || member.referenceNumber}.`,
         undefined,
         req,
       )
@@ -249,6 +260,7 @@ export class PaymentsService {
             select: {
               id: true,
               firstName: true,
+              otherNames: true,
               lastName: true,
               indexNumber: true,
               referenceNumber: true,
@@ -265,48 +277,95 @@ export class PaymentsService {
     ]);
 
     return {
-      data,
-      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+      data, // This will now contain the academicYear field for each payment
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
     };
   }
 
   async getSummary() {
     const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const endOfMonth = new Date(
-      now.getFullYear(),
-      now.getMonth() + 1,
-      0,
-      23,
-      59,
-      59,
-      999,
+    const currentYear = now.getFullYear();
+
+    // 1. Calculate the "Academic Year" Range (Starting June 1st)
+    // If current month is Jan-May (0-4), the academic year started June last year.
+    // If current month is June-Dec (5-11), the academic year started June this year.
+    const startYear = now.getMonth() >= 5 ? currentYear : currentYear - 1;
+
+    const academicYearStart = new Date(startYear, 5, 1); // June 1st
+    const academicYearEnd = new Date(startYear + 1, 4, 31, 23, 59, 59, 999); // May 31st
+
+    // 2. Fetch all configured items from Dues Config to know what to aggregate
+    const configs = await this.prisma.billConfiguration.findMany({
+      select: { itemName: true },
+      distinct: ['itemName'],
+    });
+    const configItemNames = configs.map((c) => c.itemName);
+
+    // 3. Perform General Aggregates
+    const [totalPayments, totalRev, currentAcademicYearRev] = await Promise.all(
+      [
+        this.prisma.payment.count(),
+        this.prisma.payment.aggregate({
+          _sum: { amount: true },
+        }),
+        this.prisma.payment.aggregate({
+          where: {
+            paymentDate: {
+              gte: academicYearStart,
+              lte: academicYearEnd,
+            },
+          },
+          _sum: { amount: true },
+        }),
+      ],
     );
 
-    const [totalPayments, totalRev, duesRev, donationRev, thisMonthRev] =
-      await Promise.all([
-        this.prisma.payment.count(),
-        this.prisma.payment.aggregate({ _sum: { amount: true } }),
-        this.prisma.payment.aggregate({
-          where: { paymentType: { contains: 'DUES', mode: 'insensitive' } },
-          _sum: { amount: true },
-        }),
-        this.prisma.payment.aggregate({
-          where: { paymentType: { contains: 'DONATION', mode: 'insensitive' } },
-          _sum: { amount: true },
-        }),
-        this.prisma.payment.aggregate({
-          where: { paymentDate: { gte: startOfMonth, lte: endOfMonth } },
-          _sum: { amount: true },
-        }),
-      ]);
+    // 4. Dynamic Grouping by Payment Type
+    // This aggregates totals for every type of payment currently in the system
+    const typeBreakdown = await this.prisma.payment.groupBy({
+      by: ['paymentType'],
+      _sum: { amount: true },
+    });
+
+    // 5. Format the breakdown into a clean object
+    // We separate configured dues items from other types (like donations)
+    const duesRevenue = {};
+    let donationRevenue = 0;
+
+    typeBreakdown.forEach((item) => {
+      const amount = Number(item._sum.amount ?? 0);
+
+      // Check if this item exists in our Dues Configuration
+      const isConfiguredDue = configItemNames.some(
+        (name) => name.toLowerCase() === item.paymentType.toLowerCase(),
+      );
+
+      if (isConfiguredDue) {
+        duesRevenue[item.paymentType] = amount;
+      } else if (item.paymentType.toUpperCase() === 'DONATION') {
+        donationRevenue = amount;
+      }
+    });
+
+    // Calculate total for all "Dues" categories combined
+    const totalDuesCollected = Object.values(duesRevenue).reduce(
+      (acc: number, cur: number) => acc + cur,
+      0,
+    );
 
     return {
       totalPayments,
       totalRevenue: Number(totalRev._sum.amount ?? 0),
-      duesRevenue: Number(duesRev._sum.amount ?? 0),
-      donationRevenue: Number(donationRev._sum.amount ?? 0),
-      thisMonth: Number(thisMonthRev._sum.amount ?? 0),
+      academicYearRevenue: Number(currentAcademicYearRev._sum.amount ?? 0),
+      academicYearLabel: `${startYear}/${startYear + 1}`,
+      totalDuesCollected,
+      duesBreakdown: duesRevenue, // Returns { "Dues": 500, "Shirt": 200, ... }
+      donationRevenue,
     };
   }
 
@@ -316,25 +375,31 @@ export class PaymentsService {
     exportType: 'all' | 'full' | 'partial' | 'none' | 'debtors',
   ) {
     const where = this.buildWhereClause(filters);
+
+    // Specific status filtering for Excel types
     if (exportType === 'full') where.paymentStatus = 'FULL';
     if (exportType === 'partial') where.paymentStatus = 'PARTIAL';
 
     const workbook = new Workbook();
     const worksheet = workbook.addWorksheet('Payments Report');
+
+    // 1. Updated Columns to include Academic Year
     worksheet.columns = [
       { header: 'Receipt No', key: 'receipt', width: 15 },
       { header: 'Date', key: 'date', width: 15 },
       { header: 'Member Name', key: 'name', width: 25 },
       { header: 'Identifier', key: 'identifier', width: 20 },
+      { header: 'Academic Year', key: 'academicYear', width: 15 }, // New Column
       { header: 'Item Type', key: 'type', width: 20 },
-      { header: 'Amount (GHS)', key: 'amount', width: 15 },
+      { header: 'Amount Paid (GHS)', key: 'amount', width: 18 },
       { header: 'Status', key: 'status', width: 15 },
       { header: 'Method', key: 'method', width: 15 },
     ];
     worksheet.getRow(1).font = { bold: true };
 
-    let reportData: PaymentReportRow[] = [];
+    let reportData: any[] = [];
 
+    // 2. Logic for Paid Records (All, Full, Partial)
     if (['all', 'full', 'partial'].includes(exportType)) {
       const payments = await this.prisma.payment.findMany({
         where,
@@ -344,20 +409,29 @@ export class PaymentsService {
       reportData = payments.map((p) => ({
         receipt: p.receiptNumber ?? 'N/A',
         date: p.paymentDate.toLocaleDateString(),
-        name: `${p.member.firstName} ${p.member.lastName}`,
+        name: `${p.member.firstName} ${p.member.otherNames} ${p.member.lastName}`,
         identifier: p.member.indexNumber || p.member.referenceNumber,
+        academicYear: p.academicYear, // Mapping the new field
         type: p.paymentType,
         amount: Number(p.amount).toFixed(2),
         status: p.paymentStatus,
         method: p.paymentMethod,
       }));
-    } else if (exportType === 'none') {
+    }
+
+    // 3. Logic for Unpaid Records (None)
+    else if (exportType === 'none') {
       const targetType = filters.paymentType || 'DUES';
+      // If no year is filtered, we target the currently active academic year
+      const targetYear =
+        filters.academicYear || (await this.duesConfigService.getActive()).year;
+
       const members = await this.prisma.member.findMany({
         where: {
           payments: {
             none: {
-              paymentType: { contains: targetType, mode: 'insensitive' },
+              paymentType: { equals: targetType, mode: 'insensitive' },
+              academicYear: targetYear, // Only check for this specific year
             },
           },
         },
@@ -365,35 +439,48 @@ export class PaymentsService {
       reportData = members.map((m) => ({
         receipt: 'N/A',
         date: 'N/A',
-        name: `${m.firstName} ${m.lastName}`,
+        name: `${m.firstName} ${m.otherNames} ${m.lastName}`,
         identifier: m.indexNumber || m.referenceNumber,
+        academicYear: targetYear,
         type: targetType,
         amount: '0.00',
         status: 'UNPAID',
         method: 'N/A',
       }));
-    } else if (exportType === 'debtors') {
-      const activeConfigs = await this.prisma.billConfiguration.findMany({
-        where: { isActive: true },
+    }
+
+    // 4. Logic for Debtors (Partial Payers)
+    else if (exportType === 'debtors') {
+      // Determine which configurations to check against
+      const configsWhere: any = { isActive: true };
+      if (filters.academicYear) configsWhere.year = filters.academicYear;
+
+      const billingConfigs = await this.prisma.billConfiguration.findMany({
+        where: configsWhere,
       });
+
       const members = await this.prisma.member.findMany({
         include: { payments: true },
       });
 
       members.forEach((m) => {
-        activeConfigs.forEach((config) => {
+        billingConfigs.forEach((config) => {
+          // Calculate sum of payments for THIS SPECIFIC ITEM in THIS SPECIFIC YEAR
           const totalPaid = m.payments
             .filter(
               (p) =>
-                p.paymentType.toUpperCase() === config.itemName.toUpperCase(),
+                p.paymentType.toLowerCase() === config.itemName.toLowerCase() &&
+                p.academicYear === config.year,
             )
             .reduce((sum, p) => sum + Number(p.amount), 0);
+
           if (totalPaid < Number(config.amount)) {
             reportData.push({
               receipt: 'N/A',
               date: 'N/A',
-              name: `${m.firstName} ${m.lastName}`,
+              name: `${m.firstName} ${m.otherNames} ${m.lastName}`,
               identifier: m.indexNumber || m.referenceNumber,
+              academicYear: config.year,
               type: config.itemName,
               amount: totalPaid.toFixed(2),
               status: `OWES: ${(Number(config.amount) - totalPaid).toFixed(2)}`,
@@ -404,15 +491,17 @@ export class PaymentsService {
       });
     }
 
+    // 5. Generate and Send File
     worksheet.addRows(reportData);
+
+    const fileName = `Financial_Report_${exportType}_${new Date().toISOString().split('T')[0]}.xlsx`;
+
     res.setHeader(
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename=Payments_${exportType}.xlsx`,
-    );
+    res.setHeader('Content-Disposition', `attachment; filename=${fileName}`);
+
     await workbook.xlsx.write(res);
     res.end();
   }
@@ -430,10 +519,14 @@ export class PaymentsService {
     const results = { successful: 0, failed: 0, errors: [] as string[] };
     const rows: ExcelPaymentRow[] = [];
 
+    // Fallback active year
+    const activeYearLabel = (await this.duesConfigService.getActive()).year;
+
     worksheet.eachRow((row, rowNumber) => {
       if (rowNumber > 1) {
         const identifier = this.getSafeString(row.getCell(1).value);
         const amount = Number(row.getCell(2).value);
+
         if (identifier && !isNaN(amount)) {
           rows.push({
             rowNumber,
@@ -441,9 +534,12 @@ export class PaymentsService {
             amount,
             type: this.getSafeString(row.getCell(3).value) || 'DUES',
             method: this.getSafeString(row.getCell(4).value) || 'CASH',
-            paymentChannel:
-              this.getSafeString(row.getCell(6).value) || 'OFFLINE',
             reference: this.getSafeString(row.getCell(5).value) || null,
+            // AUTOMATICALLY SET TO OFFLINE
+            paymentChannel: 'OFFLINE',
+            // Academic Year from Column 7 (or Column 6 if you shifted your template)
+            academicYear:
+              this.getSafeString(row.getCell(7).value) || activeYearLabel,
           });
         }
       }
@@ -460,6 +556,7 @@ export class PaymentsService {
               ],
             },
           });
+
           if (!member) {
             results.failed++;
             results.errors.push(
@@ -468,17 +565,33 @@ export class PaymentsService {
             continue;
           }
 
-          let status: PaymentStatus = PaymentStatus.FULL;
-          const expected = await this.getExpectedAmount(data.type, tx);
-          if (expected !== null) {
-            const prev = await tx.payment.aggregate({
-              where: { memberId: member.id, paymentType: data.type },
-              _sum: { amount: true },
-            });
-            status =
-              Number(prev._sum.amount || 0) + data.amount >= expected
-                ? PaymentStatus.FULL
-                : PaymentStatus.PARTIAL;
+          const expected = await this.getExpectedAmount(
+            data.type,
+            data.academicYear,
+            tx,
+          );
+
+          if (expected === null) {
+            results.failed++;
+            results.errors.push(
+              `Row ${data.rowNumber}: No configuration for "${data.type}" in ${data.academicYear}.`,
+            );
+            continue;
+          }
+
+          let status: PaymentStatus = PaymentStatus.PARTIAL;
+          const prev = await tx.payment.aggregate({
+            where: {
+              memberId: member.id,
+              paymentType: data.type,
+              academicYear: data.academicYear,
+            },
+            _sum: { amount: true },
+          });
+
+          const totalPaidSoFar = Number(prev._sum.amount || 0) + data.amount;
+          if (totalPaidSoFar >= expected) {
+            status = PaymentStatus.FULL;
           }
 
           const count = await tx.payment.count();
@@ -488,25 +601,24 @@ export class PaymentsService {
             data: {
               amount: data.amount,
               paymentType: data.type,
+              academicYear: data.academicYear,
               paymentMethod: data.method,
               paymentStatus: status,
-              paymentChannel: data.paymentChannel,
+              paymentChannel: 'OFFLINE', // Hardcoded for DB safety
               transactionReference: data.reference,
               receiptNumber: receipt,
               memberId: member.id,
               recordedById: activeUser.id,
               notes: 'Bulk Uploaded',
+              purpose: `Bulk payment for ${data.type} (${data.academicYear})`,
             },
           });
           results.successful++;
         } catch (err) {
           results.failed++;
-          // Safely extract the error message
-          const errorMessage =
-            err instanceof Error ? err.message : 'Unknown internal error';
-
-          // Actually use the error message in your response!
-          results.errors.push(`Row ${data.rowNumber}: ${errorMessage}`);
+          results.errors.push(
+            `Row ${data.rowNumber}: ${err instanceof Error ? err.message : 'Unknown error'}`,
+          );
         }
       }
     });
@@ -517,28 +629,23 @@ export class PaymentsService {
         'PAYMENT',
         activeUser,
         'BULK_UPLOAD',
-        `Processed ${results.successful} records.`,
+        `Processed ${results.successful} records. All channels set to OFFLINE.`,
         undefined,
         req,
       )
-      .catch((e) => console.error(e));
+      .catch(console.error);
+
     return results;
   }
 
-  // --- PDF RECEIPT (REMAINS SAME AS PREVIOUS TURN) ---
   async generateReceipt(identifier: string, res: Response) {
-    // --- REFACTORED: Search by Member's Index or Reference Number ---
     const payment = await this.prisma.payment.findFirst({
       where: {
         member: {
           OR: [{ indexNumber: identifier }, { referenceNumber: identifier }],
         },
       },
-      // CRITICAL: Since a member can have multiple payments,
-      // we must sort by date to grab their most recent one!
-      orderBy: {
-        paymentDate: 'desc',
-      },
+      orderBy: { paymentDate: 'desc' },
       include: {
         member: true,
         recordedBy: true,
@@ -547,11 +654,10 @@ export class PaymentsService {
 
     if (!payment) {
       throw new NotFoundException(
-        `No payment history found for student with identifier: ${identifier}`,
+        `No payment history found for: ${identifier}`,
       );
     }
 
-    // 1. Fetch Organization Info from SettingsService
     const [associationName, address, phone, email, website] = await Promise.all(
       [
         this.settingsService.get('ASSOCIATION_NAME'),
@@ -562,24 +668,26 @@ export class PaymentsService {
       ],
     );
 
-    // 2. Fetch the Active Academic Year from DuesConfigService!
     let currentAcademicYear = 'N/A';
     try {
-      const activeDues = await this.duesConfigService.getActive();
-      currentAcademicYear = activeDues.year;
-    } catch {
-      // Safe fallback just in case an admin hasn't activated a year yet
-      currentAcademicYear = new Date().getFullYear().toString();
+      const activeYearConfig = await this.academicYearsService.getActive();
+      if (activeYearConfig) currentAcademicYear = activeYearConfig.userName;
+    } catch (error) {
+      currentAcademicYear =
+        payment.academicYear || new Date().getFullYear().toString();
     }
 
-    const orgName = associationName?.value ?? 'EINS ASSOCIATION';
-    const orgAddress = address?.value ?? 'Sunyani, Ghana';
-    const orgPhone = phone?.value ?? '+233XXXXXXXXX';
-    const orgEmail = email?.value ?? 'info@eins.org';
-    const orgWebsite = website?.value ?? 'www.eins.org';
+    const orgName = associationName?.value ?? 'ASSOCIATION';
+    const orgAddress = address?.value ?? '';
+    const orgPhone = phone?.value ?? '';
+    const orgEmail = email?.value ?? '';
+    const orgWebsite = website?.value ?? '';
 
-    // ... (The rest of your PDFKit drawing logic remains exactly the same below this line!)
-    const doc = new PDFDocument({ margin: 50 });
+    // 1. Initialize A5 Document (size: 'A5' is 419.53 x 595.28 points)
+    const doc = new PDFDocument({
+      size: 'A5',
+      margin: 30, // Reduced margin for A5
+    });
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
@@ -589,186 +697,200 @@ export class PaymentsService {
 
     doc.pipe(res);
 
-    // Watermark
+    // ==========================
+    // Watermark (Adjusted for A5 center)
+    // ==========================
     doc.save();
-    doc.rotate(-45, {
-      origin: [300, 400],
-    });
-
+    doc.rotate(-45, { origin: [210, 297] }); // Center of A5
     doc.fillColor('#F0F0F0');
-    doc.fontSize(60);
-    doc.text(orgName, 50, 350, {
-      align: 'center',
-    });
+    doc.fontSize(40); // Smaller font for A5
+    doc.text(orgName, 0, 280, { align: 'center', width: 420 });
     doc.restore();
     doc.fillColor('black');
 
     // ==========================
-    // Logo
+    // Logo (Scaled down)
     // ==========================
-
     const logoPath = path.join(process.cwd(), 'assets', 'logo.jpg');
-
     if (fs.existsSync(logoPath)) {
-      doc.image(logoPath, 50, 40, {
-        width: 70,
-      });
+      doc.image(logoPath, 30, 30, { width: 50 });
     }
 
     // ==========================
-    // Header
+    // Header (Repositioned)
     // ==========================
+    doc.fontSize(14).font('Helvetica-Bold');
+    doc.text(orgName, 90, 32);
+    doc.fontSize(8).font('Helvetica');
+    doc.text(orgAddress, 90, 50);
+    doc.text(`Phone: ${orgPhone} | Email: ${orgEmail}`, 90, 60);
+    doc.text(orgWebsite, 90, 70);
 
-    doc.fontSize(22);
-    doc.text(orgName, 140, 45);
-    doc.fontSize(10);
-    doc.text(orgAddress, 140, 72);
-    doc.text(`Phone: ${orgPhone}`, 140, 87);
-    doc.text(`Email: ${orgEmail}`, 140, 102);
-    doc.text(orgWebsite, 140, 117);
-    doc.moveTo(50, 140).lineTo(550, 140).stroke();
-    doc.moveDown(3);
-    doc.fontSize(18);
-    doc.text('OFFICIAL PAYMENT RECEIPT', {
-      align: 'center',
-    });
+    doc.moveTo(30, 90).lineTo(390, 90).stroke(); // Line adjusted for A5 width
 
-    doc.moveDown();
-
-    // ==========================
-    // Payment Details
-    // ==========================
-
-    doc.fontSize(12);
+    doc.moveDown(1);
+    doc
+      .fontSize(12)
+      .font('Helvetica-Bold')
+      .text('OFFICIAL PAYMENT RECEIPT', { align: 'center' });
+    doc.moveDown(0.5);
 
     // ==========================
-    // QR Verification
+    // Payment Details (Condensed for A5)
     // ==========================
+    const leftCol = 35;
+    const currentY = doc.y;
 
-    const receiptNo = payment.receiptNumber ?? payment.id;
-    doc.fontSize(12);
-    doc.text(`Receipt Number: ${receiptNo}`);
-    doc.text(`Academic Year: ${currentAcademicYear}`);
-    doc.text(`Name: ${payment.member.firstName} ${payment.member.lastName}`);
+    doc.fontSize(9).font('Helvetica');
+    doc.text(`Receipt No:`, leftCol);
+    doc
+      .font('Helvetica-Bold')
+      .text(payment.receiptNumber ?? payment.id, leftCol + 70, doc.y - 9);
+
+    doc.font('Helvetica').text(`Academic Year:`, leftCol);
+    doc
+      .font('Helvetica-Bold')
+      .text(currentAcademicYear, leftCol + 70, doc.y - 9);
+
+    doc.font('Helvetica').text(`Payer Name:`, leftCol);
+    const fullName = `${payment.member.firstName} ${payment.member.otherNames ?? ''} ${payment.member.lastName}`;
+    doc
+      .font('Helvetica-Bold')
+      .text(fullName.toUpperCase(), leftCol + 70, doc.y - 9);
+
+    doc.font('Helvetica').text(`ID Number:`, leftCol);
+    doc
+      .font('Helvetica-Bold')
+      .text(
+        payment.member.indexNumber || payment.member.referenceNumber || 'N/A',
+        leftCol + 70,
+        doc.y - 9,
+      );
+
+    doc.font('Helvetica').text(`Programme:`, leftCol);
+    doc
+      .font('Helvetica-Bold')
+      .text(
+        `${payment.member.programme ?? 'N/A'} (L${payment.member.level ?? ''})`,
+        leftCol + 70,
+        doc.y - 9,
+      );
+
+    doc.moveDown(0.5);
+    doc.rect(30, doc.y, 360, 0.5).fill('#EEEEEE'); // Subtle separator
+    doc.moveDown(0.5);
+
+    doc.fillColor('black').font('Helvetica').text(`Payment For:`, leftCol);
+    doc
+      .font('Helvetica-Bold')
+      .text(
+        `${payment.paymentType} (${payment.academicYear})`,
+        leftCol + 70,
+        doc.y - 9,
+      );
+
+    doc.font('Helvetica').text(`Amount:`, leftCol);
+    doc
+      .fontSize(11)
+      .text(
+        `GHS ${Number(payment.amount).toFixed(2)}`,
+        leftCol + 70,
+        doc.y - 11,
+      );
+
+    doc.fontSize(9).font('Helvetica').text(`Method/Date:`, leftCol);
     doc.text(
-      `Index/Ref Number: ${payment.member.indexNumber || payment.member.referenceNumber || 'N/A'}`,
+      `${payment.paymentMethod} | ${payment.paymentDate.toLocaleDateString()}`,
+      leftCol + 70,
+      doc.y - 9,
     );
-    doc.text(`Department: ${payment.member.department ?? 'N/A'}`);
-    doc.text(`Programme: ${payment.member.programme ?? 'N/A'}`);
-    doc.text(`Level: ${payment.member.level ?? 'N/A'}`);
-    doc.moveDown();
-    doc.text(`Amount Paid: GHS ${Number(payment.amount).toFixed(2)}`);
-    doc.text(`Payment Type: ${payment.paymentType}`);
-    doc.text(`Payment Method: ${payment.paymentMethod}`);
-    doc.text(`Payment Status: ${payment.paymentStatus}`);
-    doc.text(`Payment Date: ${payment.paymentDate.toLocaleDateString()}`);
 
     if (payment.transactionReference) {
-      doc.text(`Transaction Reference: ${payment.transactionReference}`);
+      doc.text(`Reference:`, leftCol);
+      doc.text(payment.transactionReference, leftCol + 70, doc.y - 9);
     }
 
-    doc.moveDown();
-    doc.text(`Recorded By: ${payment.recordedBy?.email ?? 'System'}`, {
-      align: 'center',
-    });
-
     // ==========================
-    // QR Verification Section
+    // QR Verification Section (Downsized for A5)
     // ==========================
-
-    doc.moveDown(2);
-
-    const verificationUrl =
-      `${process.env.FRONTEND_URL ?? 'http://localhost:3000'}` +
-      `/verify-receipt/${receiptNo}`;
-
+    doc.moveDown(1.5);
+    const receiptNo = payment.receiptNumber ?? payment.id;
+    const verificationUrl = `${process.env.FRONTEND_URL ?? 'http://localhost:3000'}/verify-receipt/${receiptNo}`;
     const qrBuffer = await QRCode.toBuffer(verificationUrl);
-    const qrSize = 120;
-    const boxWidth = 220;
-    const boxHeight = 190;
-    const boxX = (doc.page.width - boxWidth) / 2;
-    const boxY = doc.y;
 
-    // Verification Box
-    doc.roundedRect(boxX, boxY, boxWidth, boxHeight, 5).stroke();
+    const qrSize = 80; // Shrunk from 120
+    const boxWidth = 160; // Shrunk from 220
+    const boxX = (419.53 - boxWidth) / 2;
 
-    // Title
-    doc.fontSize(11);
-    doc.text('RECEIPT VERIFICATION', boxX, boxY + 10, {
+    doc.roundedRect(boxX, doc.y, boxWidth, 110, 5).lineWidth(0.5).stroke();
+    const currentBoxY = doc.y;
+
+    doc.fontSize(8).text('SCAN TO VERIFY', boxX, currentBoxY + 8, {
       width: boxWidth,
       align: 'center',
     });
-
-    // Center QR Code
-    const qrX = boxX + (boxWidth - qrSize) / 2;
-
-    doc.image(qrBuffer, qrX, boxY + 35, {
+    doc.image(qrBuffer, boxX + (boxWidth - qrSize) / 2, currentBoxY + 18, {
       width: qrSize,
     });
-
-    // Verification Text
-    doc.fontSize(10);
-    doc.text('Scan to verify receipt', boxX, boxY + 160, {
-      width: boxWidth,
-      align: 'center',
-    });
-
-    doc.fontSize(9);
-    doc.text(receiptNo, boxX, boxY + 175, {
+    doc.fontSize(7).text(receiptNo, boxX, currentBoxY + 100, {
       width: boxWidth,
       align: 'center',
     });
 
     // ==========================
-    // Footer
+    // Footer (Positioned at bottom)
     // ==========================
+    doc.fontSize(8).font('Helvetica-Oblique');
+    doc.text(
+      'Thank you for your payment. This is a computer-generated receipt.',
+      30,
+      520,
+      { align: 'center', width: 360 },
+    );
 
-    doc.moveDown();
-    doc.fontSize(12);
-    doc.text('Thank you for your payment.', {
-      align: 'left',
-    });
-
-    doc.moveDown(0.5);
-    doc.fontSize(10);
-    doc.text('This receipt serves as official proof of payment.', {
-      align: 'left',
-    });
-
-    doc.moveDown(0.5);
-    doc.text(`${orgName}`, {
-      align: 'left',
-    });
-
-    doc.text(`${orgPhone} | ${orgEmail}`, {
-      align: 'left',
-    });
-
-    doc.text(orgWebsite, {
-      align: 'left',
-    });
-
-    doc.moveDown(0.5);
-    doc.text(`Generated on ${new Date().toLocaleString()}`, {
-      align: 'left',
+    doc.fontSize(7).font('Helvetica').fillColor('#666666');
+    const footerY = 540;
+    doc.text(
+      `Recorded By: ${payment.recordedBy?.email ?? 'System'}`,
+      30,
+      footerY,
+      { align: 'center', width: 360 },
+    );
+    doc.text(`Generated on ${new Date().toLocaleString()}`, 30, footerY + 10, {
+      align: 'center',
+      width: 360,
     });
 
     doc.end();
   }
 
   async verifyReceipt(receiptNumber: string) {
-    const p = await this.prisma.payment.findUnique({
+    const payment = await this.prisma.payment.findUnique({
       where: { receiptNumber },
       include: { member: true },
     });
-    return p
-      ? {
-          valid: true,
-          receiptNumber,
-          member: `${p.member.firstName} ${p.member.lastName}`,
-          amount: p.amount,
-          date: p.paymentDate,
-        }
-      : { valid: false };
+
+    if (!payment) {
+      return { valid: false };
+    }
+
+    // Properly construct the full name including otherNames if they exist
+    const fullName = [
+      payment.member.firstName,
+      payment.member.otherNames,
+      payment.member.lastName,
+    ]
+      .filter(Boolean) // Removes null/undefined/empty strings
+      .join(' ');
+
+    return {
+      valid: true,
+      receiptNumber: payment.receiptNumber,
+      member: fullName,
+      amount: payment.amount,
+      paymentDate: payment.paymentDate,
+      academicYear: payment.academicYear, // Year the payment was for
+      paymentType: payment.paymentType, // e.g., "Dues" or "Shirt"
+    };
   }
 }

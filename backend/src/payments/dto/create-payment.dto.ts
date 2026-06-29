@@ -12,6 +12,10 @@ export class CreatePaymentDto {
   @IsNotEmpty()
   memberIdentifier: string;
 
+  @IsString()
+  @IsNotEmpty()
+  academicYear: string;
+
   @Type(() => Number)
   @IsNumber()
   @IsPositive()

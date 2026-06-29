@@ -13,7 +13,11 @@ import DashboardTab from "@/app/dashboard/views/admin-tabs/DashboardTab";
 import MembersTab from "@/app/dashboard/views/admin-tabs/MembersTab";
 import AuditTab from "@/app/dashboard/views/admin-tabs/AuditTab";
 import PaymentTab from "@/app/dashboard/views/admin-tabs/PaymentTab";
-import PlaceholderTab from "@/app/dashboard/views/admin-tabs/PlaceholderTab"; // Add these for the arrows
+import PlaceholderTab from "@/app/dashboard/views/admin-tabs/PlaceholderTab";
+import PaymentSummaryPage from "@/app/dashboard/views/admin-tabs/payment-view/PaymentSummaryPage";
+import PaymentListPage from "@/app/dashboard/views/admin-tabs/payment-view/PaymentListPage";
+import RecordPaymentPage from "@/app/dashboard/views/admin-tabs/payment-view/RecordPaymentPage";
+import VerifyReceiptPage from "@/app/dashboard/views/admin-tabs/payment-view/VerifyReceiptPage"; // Add these for the arrows
 
 export default function AdminView() {
     const { user } = useAuth();
@@ -30,6 +34,7 @@ export default function AdminView() {
             subItems: [
                 { id: 'Summary', label: 'Summary' },
                 { id: 'Payment List', label: 'Payment List' },
+                { id: 'Record Payment', label: 'Record Payment' },
                 { id: 'Verify Receipt', label: 'Verify Receipt  ' },
             ]
         },
@@ -62,7 +67,10 @@ export default function AdminView() {
             case 'Dashboard': return <DashboardTab />;
             case 'Members': return <MembersTab />;
             case 'Audit': return <AuditTab />;
-            case 'Summary': return <PaymentTab/>;
+            case 'Summary': return <PaymentSummaryPage/>;
+            case 'Payment List': return <PaymentListPage/>;
+            case 'Record Payment': return <RecordPaymentPage/>;
+            case 'Verify Receipt': return <VerifyReceiptPage/>;
             case 'Dues Configuration': return <DuesConfigTab />; // New Tab
             // Add other cases as needed
             default: return <PlaceholderTab tabName={activeTab} />;
