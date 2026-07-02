@@ -6,18 +6,19 @@ import {
     MembersIcon,
     PaymentIcon,
     ReportIcon
-} from "@/app/dashboard/views/admin-tabs/icons";
+} from "@/app/dashboard/views/admin/admin-tabs/icons";
 import {useAuth} from "@/context/AuthContext";
-import DuesConfigTab from "@/app/dashboard/views/admin-tabs/DuesConfigTab";
-import DashboardTab from "@/app/dashboard/views/admin-tabs/DashboardTab";
-import MembersTab from "@/app/dashboard/views/admin-tabs/MembersTab";
-import AuditTab from "@/app/dashboard/views/admin-tabs/AuditTab";
-import PaymentTab from "@/app/dashboard/views/admin-tabs/PaymentTab";
-import PlaceholderTab from "@/app/dashboard/views/admin-tabs/PlaceholderTab";
-import PaymentSummaryPage from "@/app/dashboard/views/admin-tabs/payment-view/PaymentSummaryPage";
-import PaymentListPage from "@/app/dashboard/views/admin-tabs/payment-view/PaymentListPage";
-import RecordPaymentPage from "@/app/dashboard/views/admin-tabs/payment-view/RecordPaymentPage";
-import VerifyReceiptPage from "@/app/dashboard/views/admin-tabs/payment-view/VerifyReceiptPage"; // Add these for the arrows
+import DuesConfigTab from "@/app/dashboard/views/admin/admin-tabs/DuesConfigTab";
+import DashboardTab from "@/app/dashboard/views/admin/admin-tabs/DashboardTab";
+import MembersTab from "@/app/dashboard/views/admin/admin-tabs/MembersTab";
+import AuditTab from "@/app/dashboard/views/admin/admin-tabs/AuditTab";
+import PaymentTab from "@/app/dashboard/views/admin/admin-tabs/PaymentTab";
+import PlaceholderTab from "@/app/dashboard/views/admin/admin-tabs/PlaceholderTab";
+import PaymentSummaryPage from "@/app/dashboard/views/admin/admin-tabs/payment-view/PaymentSummaryPage";
+import PaymentListPage from "@/app/dashboard/views/admin/admin-tabs/payment-view/PaymentListPage";
+import RecordPaymentPage from "@/app/dashboard/views/admin/admin-tabs/payment-view/RecordPaymentPage";
+import VerifyReceiptPage from "@/app/dashboard/views/admin/admin-tabs/payment-view/VerifyReceiptPage";
+import DebtorsListPage from "@/app/dashboard/views/admin/admin-tabs/payment-view/DebtorsList"; // Add these for the arrows
 
 export default function AdminView() {
     const { user } = useAuth();
@@ -34,6 +35,7 @@ export default function AdminView() {
             subItems: [
                 { id: 'Summary', label: 'Summary' },
                 { id: 'Payment List', label: 'Payment List' },
+                { id: 'Debtors List', label: 'Debtors List' },
                 { id: 'Record Payment', label: 'Record Payment' },
                 { id: 'Verify Receipt', label: 'Verify Receipt  ' },
             ]
@@ -69,9 +71,11 @@ export default function AdminView() {
             case 'Audit': return <AuditTab />;
             case 'Summary': return <PaymentSummaryPage/>;
             case 'Payment List': return <PaymentListPage/>;
+            case 'Debtors List': return <DebtorsListPage />;
             case 'Record Payment': return <RecordPaymentPage/>;
             case 'Verify Receipt': return <VerifyReceiptPage/>;
-            case 'Dues Configuration': return <DuesConfigTab />; // New Tab
+            case 'Dues Configuration': return <DuesConfigTab />;
+            // case 'Debtors List': return <DuesConfigTab />;
             // Add other cases as needed
             default: return <PlaceholderTab tabName={activeTab} />;
         }

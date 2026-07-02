@@ -81,6 +81,7 @@ model Member {
   isAlumni           Boolean          @default(false)
   guardianId         String?
   guardian           Guardian?        @relation(fields: [guardianId], references: [id])
+  userId             String?          @unique
   user               User?
   executiveTerms     Executive[]
   employments        Employment[]

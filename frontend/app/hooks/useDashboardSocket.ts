@@ -17,8 +17,8 @@ export function useDashboardSocket(
   useEffect(() => {
     if (!eventName) return;
 
-    const socket: Socket = io(
-        `${process.env.NEXT_PUBLIC_BACKEND_API_URL || 'http://localhost:3001'}/dashboard`,
+    const socket = io(
+        `${process.env.NEXT_PUBLIC_BACKEND_API_URL}`,
         {
           withCredentials: true,
         },

@@ -18,6 +18,8 @@ import { ReportsModule } from './reports/reports.module';
 import { SettingsModule } from './settings/settings.module';
 import { UsersModule } from './users/users.module';
 import { ScheduleModule } from '@nestjs/schedule';
+import { ServeStaticModule } from '@nestjs/serve-static';
+import { join } from 'path';
 
 @Module({
   imports: [
@@ -44,6 +46,11 @@ import { ScheduleModule } from '@nestjs/schedule';
     SettingsModule,
     UsersModule,
     ScheduleModule.forRoot(),
+    ServeStaticModule.forRoot({
+      // Use process.cwd() instead of __dirname
+      rootPath: join(process.cwd(), 'uploads'),
+      serveRoot: '/uploads',
+    }),
   ],
   controllers: [AppController],
   providers: [AppService],

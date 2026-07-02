@@ -26,6 +26,8 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import type { AuthRequest } from '../users/users.controller';
+import { diskStorage } from 'multer';
+import { extname } from 'path';
 
 @Controller('members')
 export class MembersController {
@@ -87,22 +89,11 @@ export class MembersController {
     return this.membersService.getPaymentHistory(identifier);
   }
 
-  @Post(':identifier/photo')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  @UseInterceptors(FileInterceptor('photo'))
-  async uploadPhoto(
-    @Param('identifier') identifier: string,
-    @UploadedFile() file: Express.Multer.File,
-    @Request() req: AuthRequest,
-  ) {
-    // FIX: Passed req as the 4th argument
-    return this.membersService.uploadPhoto(
-      identifier,
-      file.filename,
-      req.user,
-      req,
-    );
+  @Get('me/profile')
+  @UseGuards(JwtAuthGuard)
+  async getMyProfile(@Request() req: AuthRequest) {
+    const member = await this.membersService.findMemberByUserId(req.user.id);
+    return member;
   }
 
   @Post('bulk-upload')
@@ -135,5 +126,40 @@ export class MembersController {
 
     // FIX: Passed req as the 3rd argument
     return this.membersService.processBulkUpload(file, req.user, req);
+  }
+
+  @Post(':identifier/photo')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  // Make sure you actually added UserRole.MEMBER here!
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
+  @UseInterceptors(
+    FileInterceptor('photo', {
+      storage: diskStorage({
+        destination: './uploads', // <-- Make sure you create an "uploads" folder in your backend root!
+        filename: (req, file, cb) => {
+          // Generates a random name like 1684309834-482934.jpg
+          const uniqueSuffix =
+            Date.now() + '-' + Math.round(Math.random() * 1e9);
+          const ext = extname(file.originalname);
+          cb(null, `${uniqueSuffix}${ext}`);
+        },
+      }),
+    }),
+  )
+  async uploadPhoto(
+    @Param('identifier') identifier: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Request() req: AuthRequest,
+  ) {
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+
+    return this.membersService.uploadPhoto(
+      identifier,
+      file.filename, // This will now actually exist!
+      req.user,
+      req,
+    );
   }
 }

@@ -27,17 +27,6 @@ export type ActiveUserPayload = {
   role?: string;
 };
 
-interface PaymentReportRow {
-  receipt: string;
-  date: string;
-  name: string;
-  identifier: string | null;
-  type: string;
-  amount: string;
-  status: string;
-  method: string;
-}
-
 interface ExcelPaymentRow {
   rowNumber: number;
   identifier: string;
@@ -111,52 +100,85 @@ export class PaymentsService {
   private buildWhereClause(
     filters: PaymentFilterDto,
   ): Prisma.PaymentWhereInput {
-    const where: any = {};
+    const where: { AND: Record<string, unknown>[] } = { AND: [] };
 
-    // 1. Direct Payment Filters
-    if (filters.search?.trim()) {
-      const s = filters.search.trim();
-      where.OR = [
-        { receiptNumber: { contains: s, mode: 'insensitive' } },
-        { transactionReference: { contains: s, mode: 'insensitive' } },
-        { member: { firstName: { contains: s, mode: 'insensitive' } } },
-        { member: { lastName: { contains: s, mode: 'insensitive' } } },
-        { member: { indexNumber: { contains: s, mode: 'insensitive' } } },
-      ];
+    const search = filters.search?.trim();
+    const academicYear = filters.academicYear?.trim();
+    const paymentType = filters.paymentType?.trim();
+    const level = filters.level?.trim();
+    const department = filters.department?.trim();
+    const programme = filters.programme?.trim();
+
+    // 1. Global Search (OR logic inside the AND)
+    if (search) {
+      where.AND.push({
+        OR: [
+          { receiptNumber: { contains: search, mode: 'insensitive' } },
+          { transactionReference: { contains: search, mode: 'insensitive' } },
+          { member: { firstName: { contains: search, mode: 'insensitive' } } },
+          { member: { lastName: { contains: search, mode: 'insensitive' } } },
+          {
+            member: { indexNumber: { contains: search, mode: 'insensitive' } },
+          },
+          {
+            member: {
+              referenceNumber: { contains: search, mode: 'insensitive' },
+            },
+          },
+        ],
+      });
     }
 
-    if (filters.academicYear?.trim())
-      where.academicYear = filters.academicYear.trim();
-    if (filters.paymentType?.trim())
-      where.paymentType = filters.paymentType.trim();
-    if (filters.paymentStatus) where.paymentStatus = filters.paymentStatus;
+    // 2. Direct Payment Filters
+    if (academicYear) where.AND.push({ academicYear });
+    if (paymentType) where.AND.push({ paymentType });
+    // 3. Status Filter (CRITICAL: Normalize to Uppercase for Enum)
+    if (filters.paymentStatus) {
+      const status = filters.paymentStatus.toUpperCase() as PaymentStatus;
+      where.AND.push({ paymentStatus: status });
+    }
+    if (filters.paymentMethod)
+      where.AND.push({ paymentMethod: filters.paymentMethod });
 
-    // 2. NESTED Member Filters (Level, Dept, Programme)
-    // We initialize the member object only if one of these filters exists
-    if (filters.level || filters.department || filters.programme) {
-      where.member = {};
-      if (filters.level) where.member.level = filters.level;
-      if (filters.department)
-        where.member.department = {
-          contains: filters.department,
+    // 3. Nested Member Filters (Merged into one object)
+    if (level || department || programme) {
+      // ✅ Tell TS this is exactly what Prisma expects for a Member filter
+      const memberConditions: Prisma.MemberWhereInput = {};
+
+      if (level) {
+        memberConditions.level = level;
+      }
+
+      if (department) {
+        // ✅ No more TS errors here! Prisma knows 'contains' and 'mode' are perfectly legal.
+        memberConditions.department = {
+          contains: department,
           mode: 'insensitive',
         };
-      if (filters.programme)
-        where.member.programme = {
-          contains: filters.programme,
+      }
+
+      if (programme) {
+        memberConditions.programme = {
+          contains: programme,
           mode: 'insensitive',
         };
+      }
+
+      where.AND.push({ member: memberConditions });
     }
 
-    // 3. Date Range
+    // 4. Date Range
     if (filters.startDate || filters.endDate) {
-      where.paymentDate = {};
-      if (filters.startDate)
-        where.paymentDate.gte = new Date(filters.startDate);
-      if (filters.endDate) where.paymentDate.lte = new Date(filters.endDate);
+      const dateFilter: Prisma.DateTimeFilter = {};
+      if (filters.startDate) {
+        dateFilter.gte = new Date(filters.startDate);
+      }
+      if (filters.endDate) {
+        dateFilter.lte = new Date(filters.endDate);
+      }
+      where.AND.push({ paymentDate: dateFilter });
     }
-
-    return where;
+    return where.AND.length > 0 ? where : {};
   }
 
   // --- CORE METHODS ---
@@ -374,44 +396,63 @@ export class PaymentsService {
     filters: PaymentFilterDto,
     exportType: 'all' | 'full' | 'partial' | 'none' | 'debtors',
   ) {
+    // FIX 1: Override status before building the query to prevent Prisma contradictions
+    if (exportType === 'full') filters.paymentStatus = 'FULL';
+    if (exportType === 'partial') filters.paymentStatus = 'PARTIAL';
+
     const where = this.buildWhereClause(filters);
 
-    // Specific status filtering for Excel types
-    if (exportType === 'full') where.paymentStatus = 'FULL';
-    if (exportType === 'partial') where.paymentStatus = 'PARTIAL';
+    // FIX 2: Safely extract member filters. `where.member` is undefined because
+    // buildWhereClause nests member conditions inside the `AND` array.
+    const memberWhere: Prisma.MemberWhereInput = {};
+    if (filters.level) memberWhere.level = filters.level;
+    if (filters.department)
+      memberWhere.department = {
+        contains: filters.department,
+        mode: 'insensitive',
+      };
+    if (filters.programme)
+      memberWhere.programme = {
+        contains: filters.programme,
+        mode: 'insensitive',
+      };
 
     const workbook = new Workbook();
     const worksheet = workbook.addWorksheet('Payments Report');
+    const EXCEL_PASSWORD = String(process.env.FILE_PASSWORD);
 
-    // 1. Updated Columns to include Academic Year
     worksheet.columns = [
       { header: 'Receipt No', key: 'receipt', width: 15 },
       { header: 'Date', key: 'date', width: 15 },
       { header: 'Member Name', key: 'name', width: 25 },
-      { header: 'Identifier', key: 'identifier', width: 20 },
-      { header: 'Academic Year', key: 'academicYear', width: 15 }, // New Column
-      { header: 'Item Type', key: 'type', width: 20 },
-      { header: 'Amount Paid (GHS)', key: 'amount', width: 18 },
-      { header: 'Status', key: 'status', width: 15 },
+      { header: 'Index/Ref No.', key: 'identifier', width: 20 },
+      { header: 'Academic Year', key: 'academicYear', width: 15 },
+      { header: 'Payment Type', key: 'type', width: 20 },
+      { header: 'Amount Paid (GH¢)', key: 'amount', width: 18 },
+      { header: 'Debt/Amount Owing (GH¢)', key: 'status', width: 15 },
       { header: 'Method', key: 'method', width: 15 },
     ];
     worksheet.getRow(1).font = { bold: true };
 
     let reportData: any[] = [];
 
-    // 2. Logic for Paid Records (All, Full, Partial)
+    // Logic 1: Paid Records (all, full, partial)
     if (['all', 'full', 'partial'].includes(exportType)) {
       const payments = await this.prisma.payment.findMany({
         where,
         include: { member: true },
         orderBy: { paymentDate: 'desc' },
       });
+
       reportData = payments.map((p) => ({
-        receipt: p.receiptNumber ?? 'N/A',
+        receipt: p.receiptNumber,
         date: p.paymentDate.toLocaleDateString(),
-        name: `${p.member.firstName} ${p.member.otherNames} ${p.member.lastName}`,
+        name: `${p.member.firstName} ${p.member.otherNames ?? ''} ${p.member.lastName}`.replace(
+          /\s+/g,
+          ' ',
+        ),
         identifier: p.member.indexNumber || p.member.referenceNumber,
-        academicYear: p.academicYear, // Mapping the new field
+        academicYear: p.academicYear,
         type: p.paymentType,
         amount: Number(p.amount).toFixed(2),
         status: p.paymentStatus,
@@ -419,71 +460,116 @@ export class PaymentsService {
       }));
     }
 
-    // 3. Logic for Unpaid Records (None)
+    // Logic 2: Unpaid Records (none)
     else if (exportType === 'none') {
-      const targetType = filters.paymentType || 'DUES';
-      // If no year is filtered, we target the currently active academic year
+      const targetType = filters.paymentType;
       const targetYear =
-        filters.academicYear || (await this.duesConfigService.getActive()).year;
+        filters.academicYear?.trim() ||
+        (await this.duesConfigService.getActive()).year;
+
+      // --- FIX: Fetch the exact bill configuration to get the expected amount ---
+      const targetConfig = await this.prisma.billConfiguration.findFirst({
+        where: {
+          itemName: { equals: targetType, mode: 'insensitive' },
+          year: targetYear,
+        },
+      });
+
+      // If a config is found, format its amount. Otherwise, fallback safely.
+      const amountOwing = targetConfig
+        ? Number(targetConfig.amount).toFixed(2)
+        : 'UNPAID';
 
       const members = await this.prisma.member.findMany({
         where: {
+          ...memberWhere, // Using the safely extracted member filters
           payments: {
             none: {
               paymentType: { equals: targetType, mode: 'insensitive' },
-              academicYear: targetYear, // Only check for this specific year
+              academicYear: targetYear,
             },
           },
         },
       });
+
       reportData = members.map((m) => ({
         receipt: 'N/A',
         date: 'N/A',
-        name: `${m.firstName} ${m.otherNames} ${m.lastName}`,
+        name: `${m.firstName} ${m.otherNames ?? ''} ${m.lastName}`.replace(
+          /\s+/g,
+          ' ',
+        ),
         identifier: m.indexNumber || m.referenceNumber,
         academicYear: targetYear,
         type: targetType,
         amount: '0.00',
-        status: 'UNPAID',
+        status: amountOwing, // <--- Replaced 'UNPAID' with the actual expected amount
         method: 'N/A',
       }));
     }
 
-    // 4. Logic for Debtors (Partial Payers)
+    // Logic 3: Debtors (Partial Payers)
+    // Logic 3: Debtors (Calculated Balances)
     else if (exportType === 'debtors') {
-      // Determine which configurations to check against
-      const configsWhere: any = { isActive: true };
-      if (filters.academicYear) configsWhere.year = filters.academicYear;
+      const configsWhere: Prisma.BillConfigurationWhereInput = {};
+
+      // FIX 1: Only enforce `isActive` if the user didn't specify a year.
+      // If they ask for 2025/2026, we fetch it whether it's active, past, or future.
+      if (filters.academicYear) {
+        configsWhere.year = filters.academicYear;
+      } else {
+        configsWhere.isActive = true;
+      }
+
+      if (filters.paymentType) {
+        configsWhere.itemName = {
+          equals: filters.paymentType,
+          mode: 'insensitive',
+        };
+      }
 
       const billingConfigs = await this.prisma.billConfiguration.findMany({
         where: configsWhere,
       });
 
       const members = await this.prisma.member.findMany({
+        where: memberWhere,
         include: { payments: true },
       });
 
       members.forEach((m) => {
         billingConfigs.forEach((config) => {
-          // Calculate sum of payments for THIS SPECIFIC ITEM in THIS SPECIFIC YEAR
           const totalPaid = m.payments
             .filter(
               (p) =>
-                p.paymentType.toLowerCase() === config.itemName.toLowerCase() &&
-                p.academicYear === config.year,
+                // FIX 2: Added .trim() to ensure hidden spaces don't break the match
+                p.paymentType.toLowerCase().trim() ===
+                  config.itemName.toLowerCase().trim() &&
+                p.academicYear.trim() === config.year.trim(),
             )
             .reduce((sum, p) => sum + Number(p.amount), 0);
 
-          if (totalPaid < Number(config.amount)) {
+          let isDebtor = false;
+
+          if (filters.debtType === 'PARTIAL') {
+            isDebtor = totalPaid > 0 && totalPaid < Number(config.amount);
+          } else {
+            isDebtor = totalPaid < Number(config.amount);
+          }
+
+          if (isDebtor) {
             reportData.push({
               receipt: 'N/A',
               date: 'N/A',
-              name: `${m.firstName} ${m.otherNames} ${m.lastName}`,
+              name: `${m.firstName} ${m.otherNames ?? ''} ${m.lastName}`.replace(
+                /\s+/g,
+                ' ',
+              ),
               identifier: m.indexNumber || m.referenceNumber,
               academicYear: config.year,
               type: config.itemName,
               amount: totalPaid.toFixed(2),
-              status: `OWES: ${(Number(config.amount) - totalPaid).toFixed(2)}`,
+              status: `${(Number(config.amount) - totalPaid).toFixed(2)}`,
               method: 'N/A',
             });
           }
@@ -491,8 +577,24 @@ export class PaymentsService {
       });
     }
 
-    // 5. Generate and Send File
     worksheet.addRows(reportData);
+
+    // Apply protection
+    await worksheet.protect(EXCEL_PASSWORD, {
+      selectLockedCells: true,
+      selectUnlockedCells: true,
+      formatCells: false,
+      formatColumns: false,
+      formatRows: false,
+      insertColumns: false,
+      insertRows: false,
+      insertHyperlinks: false,
+      deleteColumns: false,
+      deleteRows: false,
+      sort: false,
+      autoFilter: false,
+      pivotTables: false,
+    });
 
     const fileName = `Financial_Report_${exportType}_${new Date().toISOString().split('T')[0]}.xlsx`;
 
@@ -641,9 +743,17 @@ export class PaymentsService {
   async generateReceipt(identifier: string, res: Response) {
     const payment = await this.prisma.payment.findFirst({
       where: {
-        member: {
-          OR: [{ indexNumber: identifier }, { referenceNumber: identifier }],
-        },
+        OR: [
+          { receiptNumber: identifier },
+          {
+            member: {
+              OR: [
+                { indexNumber: identifier },
+                { referenceNumber: identifier },
+              ],
+            },
+          },
+        ],
       },
       orderBy: { paymentDate: 'desc' },
       include: {
@@ -672,21 +782,30 @@ export class PaymentsService {
     try {
       const activeYearConfig = await this.academicYearsService.getActive();
       if (activeYearConfig) currentAcademicYear = activeYearConfig.userName;
-    } catch (error) {
+    } catch {
       currentAcademicYear =
         payment.academicYear || new Date().getFullYear().toString();
     }
 
-    const orgName = associationName?.value ?? 'ASSOCIATION';
+    const orgName = associationName?.value ?? '';
     const orgAddress = address?.value ?? '';
     const orgPhone = phone?.value ?? '';
     const orgEmail = email?.value ?? '';
     const orgWebsite = website?.value ?? '';
 
-    // 1. Initialize A5 Document (size: 'A5' is 419.53 x 595.28 points)
     const doc = new PDFDocument({
       size: 'A5',
-      margin: 30, // Reduced margin for A5
+      margin: 30,
+      userPassword: '',
+      ownerPassword: process.env.FILE_PASSWORD || 'OWNER_KEY_123',
+      permissions: {
+        modifying: false,
+        copying: false,
+        annotating: false,
+        fillingForms: false,
+        printing: 'highResolution',
+      },
+      pdfVersion: '1.4',
     });
 
     res.setHeader('Content-Type', 'application/pdf');
@@ -697,28 +816,46 @@ export class PaymentsService {
 
     doc.pipe(res);
 
+    // ==========================================
+    // 1. VECTOR SECURITY MESH (Flattening Camouflage)
+    // ==========================================
+    doc.save();
+    doc.lineWidth(0.1).opacity(0.04).strokeColor('#000000');
+    // Draw slanted paths to break up text-line detection
+    for (let i = 0; i < 420; i += 10) {
+      doc
+        .moveTo(i, 0)
+        .lineTo(i + 30, 600)
+        .stroke();
+    }
+    // Draw horizontal wave paths
+    for (let j = 0; j < 600; j += 20) {
+      doc
+        .moveTo(0, j)
+        .bezierCurveTo(140, j - 15, 280, j + 15, 420, j)
+        .stroke();
+    }
+    doc.restore();
+
     // ==========================
-    // Watermark (Adjusted for A5 center)
+    // 2. Watermark
     // ==========================
     doc.save();
-    doc.rotate(-45, { origin: [210, 297] }); // Center of A5
-    doc.fillColor('#F0F0F0');
-    doc.fontSize(40); // Smaller font for A5
+    doc.rotate(-45, { origin: [210, 297] });
+    doc.fillColor('#F2F2F2');
+    doc.fontSize(40);
     doc.text(orgName, 0, 280, { align: 'center', width: 420 });
     doc.restore();
     doc.fillColor('black');
 
     // ==========================
-    // Logo (Scaled down)
+    // 3. Logo & Header
     // ==========================
     const logoPath = path.join(process.cwd(), 'assets', 'logo.jpg');
     if (fs.existsSync(logoPath)) {
       doc.image(logoPath, 30, 30, { width: 50 });
     }
 
-    // ==========================
-    // Header (Repositioned)
-    // ==========================
     doc.fontSize(14).font('Helvetica-Bold');
     doc.text(orgName, 90, 32);
     doc.fontSize(8).font('Helvetica');
@@ -726,132 +863,154 @@ export class PaymentsService {
     doc.text(`Phone: ${orgPhone} | Email: ${orgEmail}`, 90, 60);
     doc.text(orgWebsite, 90, 70);
 
-    doc.moveTo(30, 90).lineTo(390, 90).stroke(); // Line adjusted for A5 width
+    doc.moveTo(30, 90).lineTo(390, 90).stroke('black');
 
-    doc.moveDown(1);
+    doc.moveDown(3);
     doc
       .fontSize(12)
       .font('Helvetica-Bold')
       .text('OFFICIAL PAYMENT RECEIPT', { align: 'center' });
-    doc.moveDown(0.5);
+    doc.moveDown(1);
 
-    // ==========================
-    // Payment Details (Condensed for A5)
-    // ==========================
-    const leftCol = 35;
-    const currentY = doc.y;
+    // ==========================================
+    // 4. Information Fields with Invisible Masks
+    // ==========================================
+    // Helper to draw text and immediately cover it with an invisible vector mask
+    const drawHardenedField = (
+      label: string,
+      value: string,
+      x: number,
+      y: number,
+      isAmount = false,
+    ) => {
+      const valueX = x + 75;
 
-    doc.fontSize(9).font('Helvetica');
-    doc.text(`Receipt No:`, leftCol);
-    doc
-      .font('Helvetica-Bold')
-      .text(payment.receiptNumber ?? payment.id, leftCol + 70, doc.y - 9);
+      // Draw Label
+      doc.fontSize(9).font('Helvetica').fillColor('#666666').text(label, x, y);
 
-    doc.font('Helvetica').text(`Academic Year:`, leftCol);
-    doc
-      .font('Helvetica-Bold')
-      .text(currentAcademicYear, leftCol + 70, doc.y - 9);
+      // Draw Value
+      doc
+        .fontSize(isAmount ? 11 : 9)
+        .font('Helvetica-Bold')
+        .fillColor('#000000')
+        .text(value, valueX, isAmount ? y - 1 : y);
 
-    doc.font('Helvetica').text(`Payer Name:`, leftCol);
-    const fullName = `${payment.member.firstName} ${payment.member.otherNames ?? ''} ${payment.member.lastName}`;
-    doc
-      .font('Helvetica-Bold')
-      .text(fullName.toUpperCase(), leftCol + 70, doc.y - 9);
+      // THE MASK: An invisible rectangle over the value to block selection/editing
+      // This is the core of "Vector Flattening" in PDFKit
+      doc
+        .rect(valueX - 2, y - 2, 280, isAmount ? 14 : 11)
+        .fillOpacity(0)
+        .fill('#FFFFFF')
+        .fillOpacity(1);
+      doc.fillColor('black'); // Reset
+    };
 
-    doc.font('Helvetica').text(`ID Number:`, leftCol);
-    doc
-      .font('Helvetica-Bold')
-      .text(
-        payment.member.indexNumber || payment.member.referenceNumber || 'N/A',
-        leftCol + 70,
-        doc.y - 9,
-      );
+    let rowY = doc.y;
 
-    doc.font('Helvetica').text(`Programme:`, leftCol);
-    doc
-      .font('Helvetica-Bold')
-      .text(
-        `${payment.member.programme ?? 'N/A'} (L${payment.member.level ?? ''})`,
-        leftCol + 70,
-        doc.y - 9,
-      );
-
-    doc.moveDown(0.5);
-    doc.rect(30, doc.y, 360, 0.5).fill('#EEEEEE'); // Subtle separator
-    doc.moveDown(0.5);
-
-    doc.fillColor('black').font('Helvetica').text(`Payment For:`, leftCol);
-    doc
-      .font('Helvetica-Bold')
-      .text(
-        `${payment.paymentType} (${payment.academicYear})`,
-        leftCol + 70,
-        doc.y - 9,
-      );
-
-    doc.font('Helvetica').text(`Amount:`, leftCol);
-    doc
-      .fontSize(11)
-      .text(
-        `GHS ${Number(payment.amount).toFixed(2)}`,
-        leftCol + 70,
-        doc.y - 11,
-      );
-
-    doc.fontSize(9).font('Helvetica').text(`Method/Date:`, leftCol);
-    doc.text(
-      `${payment.paymentMethod} | ${payment.paymentDate.toLocaleDateString()}`,
-      leftCol + 70,
-      doc.y - 9,
+    drawHardenedField(
+      `Receipt No:`,
+      payment.receiptNumber ?? payment.id,
+      35,
+      rowY,
     );
+    rowY += 15;
+    drawHardenedField(`Academic Year:`, currentAcademicYear, 35, rowY);
+    rowY += 15;
+
+    const fullName =
+      `${payment.member.firstName} ${payment.member.otherNames ?? ''} ${payment.member.lastName}`.toUpperCase();
+    drawHardenedField(`Payer Name:`, fullName, 35, rowY);
+    rowY += 15;
+
+    const idNum =
+      payment.member.indexNumber || payment.member.referenceNumber || 'N/A';
+    drawHardenedField(`Index Number:`, idNum, 35, rowY);
+    rowY += 15;
+
+    const progInfo = `${payment.member.programme ?? 'N/A'} (Level ${payment.member.level ?? ''})`;
+    drawHardenedField(`Programme:`, progInfo, 35, rowY);
+
+    rowY += 18;
+    doc.rect(30, rowY, 360, 0.5).fill('#EEEEEE');
+    rowY += 15;
+
+    drawHardenedField(
+      `Payment For:`,
+      `${payment.paymentType} (${payment.academicYear})`,
+      35,
+      rowY,
+    );
+    rowY += 20;
+
+    drawHardenedField(
+      `Amount:`,
+      `GHS ${Number(payment.amount).toFixed(2)}`,
+      35,
+      rowY,
+      true,
+    );
+    rowY += 18;
+
+    const methodDate = `${payment.paymentMethod} | ${payment.paymentDate.toLocaleDateString()}`;
+    drawHardenedField(`Method/Date:`, methodDate, 35, rowY);
+    rowY += 15;
+
+    drawHardenedField(`Status:`, `${payment.paymentStatus} PAYMENT`, 35, rowY);
 
     if (payment.transactionReference) {
-      doc.text(`Reference:`, leftCol);
-      doc.text(payment.transactionReference, leftCol + 70, doc.y - 9);
+      rowY += 15;
+      drawHardenedField(`Reference:`, payment.transactionReference, 35, rowY);
     }
 
     // ==========================
-    // QR Verification Section (Downsized for A5)
+    // 5. QR Verification Section
     // ==========================
-    doc.moveDown(1.5);
+    doc.moveDown(2);
     const receiptNo = payment.receiptNumber ?? payment.id;
-    const verificationUrl = `${process.env.FRONTEND_URL ?? 'http://localhost:3000'}/verify-receipt/${receiptNo}`;
+    const verificationUrl = `${process.env.FRONTEND_URL}/verify-receipt-qrcode/${receiptNo}`;
     const qrBuffer = await QRCode.toBuffer(verificationUrl);
 
-    const qrSize = 80; // Shrunk from 120
-    const boxWidth = 160; // Shrunk from 220
+    const qrSize = 80;
+    const boxWidth = 160;
     const boxX = (419.53 - boxWidth) / 2;
 
-    doc.roundedRect(boxX, doc.y, boxWidth, 110, 5).lineWidth(0.5).stroke();
-    const currentBoxY = doc.y;
+    // Position the box below the last text row
+    const qrBoxY = rowY + 25;
+    doc
+      .roundedRect(boxX, qrBoxY, boxWidth, 110, 5)
+      .lineWidth(0.5)
+      .stroke('#CCCCCC');
 
-    doc.fontSize(8).text('SCAN TO VERIFY', boxX, currentBoxY + 8, {
-      width: boxWidth,
-      align: 'center',
-    });
-    doc.image(qrBuffer, boxX + (boxWidth - qrSize) / 2, currentBoxY + 18, {
+    doc
+      .fontSize(8)
+      .font('Helvetica')
+      .text('SCAN TO VERIFY', boxX, qrBoxY + 8, {
+        width: boxWidth,
+        align: 'center',
+      });
+    doc.image(qrBuffer, boxX + (boxWidth - qrSize) / 2, qrBoxY + 18, {
       width: qrSize,
     });
-    doc.fontSize(7).text(receiptNo, boxX, currentBoxY + 100, {
+    doc.fontSize(7).text(receiptNo, boxX, qrBoxY + 100, {
       width: boxWidth,
       align: 'center',
     });
 
     // ==========================
-    // Footer (Positioned at bottom)
+    // 6. Footer
     // ==========================
-    doc.fontSize(8).font('Helvetica-Oblique');
+    doc.fontSize(8).font('Helvetica-Oblique').fillColor('#777777');
     doc.text(
-      'Thank you for your payment. This is a computer-generated receipt.',
+      'Thank you for your payment. This is a computer-generated, vector-protected receipt.',
       30,
       520,
       { align: 'center', width: 360 },
     );
 
-    doc.fontSize(7).font('Helvetica').fillColor('#666666');
+    doc.fontSize(7).font('Helvetica').fillColor('#999999');
     const footerY = 540;
     doc.text(
-      `Recorded By: ${payment.recordedBy?.email ?? 'System'}`,
+      `Recorded By: ${payment.recordedBy?.userName ?? 'System'} (${payment.recordedBy?.email})`,
       30,
       footerY,
       { align: 'center', width: 360 },
@@ -880,8 +1039,11 @@ export class PaymentsService {
       payment.member.otherNames,
       payment.member.lastName,
     ]
+
       .filter(Boolean) // Removes null/undefined/empty strings
       .join(' ');
+    const identifier =
+      payment.member.indexNumber || payment.member.referenceNumber;
 
     return {
       valid: true,
@@ -891,6 +1053,83 @@ export class PaymentsService {
       paymentDate: payment.paymentDate,
       academicYear: payment.academicYear, // Year the payment was for
       paymentType: payment.paymentType, // e.g., "Dues" or "Shirt"
+      identifier: identifier,
     };
+  }
+
+  // payments.service.ts
+  async findDebtors(filters: {
+    academicYear: string;
+    paymentType: string;
+    debtType: 'NONE' | 'PARTIAL' | 'ALL';
+  }) {
+    const { academicYear, paymentType, debtType } = filters;
+
+    // 1. Get the configuration for the expected amount
+    const config = await this.prisma.billConfiguration.findFirst({
+      where: { year: academicYear, itemName: paymentType },
+    });
+    if (!config)
+      throw new NotFoundException(
+        'Configuration not found for selected year/item',
+      );
+
+    // 2. Fetch members and their payments for this specific item/year
+    const members = await this.prisma.member.findMany({
+      include: {
+        payments: {
+          where: { paymentType, academicYear },
+        },
+      },
+    });
+
+    // 3. Map and Filter
+    const results = members
+      .map((m) => {
+        const paid = m.payments.reduce((sum, p) => sum + Number(p.amount), 0);
+        const balance = Number(config.amount) - paid;
+        return {
+          id: m.id,
+          name: `${m.firstName} ${m.otherNames ?? ''} ${m.lastName}`.trim(),
+          identifier: m.indexNumber || m.referenceNumber,
+          level: m.level,
+          programme: m.programme,
+          expected: Number(config.amount),
+          paid,
+          balance,
+          status: paid === 0 ? 'NONE' : 'PARTIAL',
+        };
+      })
+      .filter((d) => {
+        if (d.balance <= 0) return false; // Not a debtor
+        if (debtType === 'NONE') return d.paid === 0;
+        if (debtType === 'PARTIAL') return d.paid > 0;
+        return true; // 'ALL' debtors
+      });
+
+    return results;
+  }
+
+  // payments.service.ts
+
+  async findMemberHistoryByIdentifier(identifier: string) {
+    // 1. Find the member using either Index Number or Reference Number
+    const member = await this.prisma.member.findFirst({
+      where: {
+        OR: [{ indexNumber: identifier }, { referenceNumber: identifier }],
+      },
+    });
+
+    if (!member) {
+      throw new NotFoundException(
+        `Member with identifier ${identifier} not found.`,
+      );
+    }
+
+    // 2. Fetch payments for this specific member ID
+    return await this.prisma.payment.findMany({
+      where: { memberId: member.id },
+      orderBy: { paymentDate: 'desc' },
+    });
   }
 }

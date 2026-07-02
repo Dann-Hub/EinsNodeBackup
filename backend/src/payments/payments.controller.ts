@@ -27,7 +27,6 @@ import { PaymentFilterDto } from './dto/payment-filter.dto';
 import { DashboardGateway } from '../dashboard/dashboard.gateway';
 
 @Controller('payments')
-@UseGuards(JwtAuthGuard, RolesGuard) // Applied globally to the controller for safety
 export class PaymentsController {
   constructor(
     private readonly paymentsService: PaymentsService,
@@ -35,7 +34,8 @@ export class PaymentsController {
   ) {}
 
   @Post()
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
   async create(
     @Body() dto: CreatePaymentDto,
     @CurrentUser() user: AuthUser,
@@ -51,18 +51,21 @@ export class PaymentsController {
   }
 
   @Get()
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   findAll(@Query() filters: PaymentFilterDto) {
     return this.paymentsService.findAll(filters);
   }
 
   @Get('summary')
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   getSummary() {
     return this.paymentsService.getSummary();
   }
 
   @Get(':identifier/receipt')
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
   async downloadReceipt(
     @Param('identifier') identifier: string,
@@ -72,8 +75,7 @@ export class PaymentsController {
   }
 
   @Get('verify/:receiptNumber')
-  // @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
-  verifyReceipt(@Param('receiptNumber') receiptNumber: string) {
+  async verifyReceipt(@Param('receiptNumber') receiptNumber: string) {
     return this.paymentsService.verifyReceipt(receiptNumber);
   }
 
@@ -82,6 +84,7 @@ export class PaymentsController {
    * and the specific exportType (debtors, none, etc.)
    */
   @Get('export')
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   async exportPayments(
     @Query() filters: PaymentFilterDto,
@@ -93,6 +96,7 @@ export class PaymentsController {
   }
 
   @Post('bulk-upload')
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @UseInterceptors(FileInterceptor('file'))
   async uploadPayments(
@@ -112,5 +116,28 @@ export class PaymentsController {
     this.dashboardGateway.emitAdminUpdate();
 
     return results;
+  }
+
+  @Get('debtors')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  async getDebtors(
+    @Query('academicYear') academicYear: string,
+    @Query('paymentType') paymentType: string,
+    @Query('debtType') debtType: 'ALL' | 'PARTIAL' | 'NONE',
+  ) {
+    return this.paymentsService.findDebtors({
+      academicYear,
+      paymentType,
+      debtType,
+    });
+  }
+
+  @Get('history/:identifier')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  // Adjust roles as needed (e.g., ADMIN only, or ADMIN + MEMBER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
+  async getMemberHistoryByIdentifier(@Param('identifier') identifier: string) {
+    return this.paymentsService.findMemberHistoryByIdentifier(identifier);
   }
 }

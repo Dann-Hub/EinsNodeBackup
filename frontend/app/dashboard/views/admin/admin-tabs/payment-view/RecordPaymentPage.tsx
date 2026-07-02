@@ -25,6 +25,25 @@ interface DuesConfig {
     year: string;
 }
 
+interface BulkSummary {
+    total: number;
+    successful: number;
+    failed: number;
+    errors: string[];
+}
+
+interface TabBtnProps {
+    active: boolean;
+    onClick: () => void;
+    label: string;
+}
+
+interface ResultStatProps {
+    label: string;
+    val: string | number;
+    color: string;
+}
+
 export default function RecordPaymentPage() {
     const [activeTab, setActiveTab] = useState<'single' | 'bulk'>('single');
 
@@ -45,7 +64,7 @@ export default function RecordPaymentPage() {
 
     // Bulk Entry State
     const [file, setFile] = useState<File | null>(null);
-    const [bulkResults, setBulkResults] = useState<any>(null);
+    const [bulkResults, setBulkResults] = useState<BulkSummary | null>(null);
 
     useEffect(() => {
         // Fetch billing configs to populate types and amounts
@@ -282,19 +301,27 @@ export default function RecordPaymentPage() {
     );
 }
 
-function TabBtn({ active, onClick, label }: any) {
+function TabBtn({ active, onClick, label }: TabBtnProps) {
     return (
-        <button onClick={onClick} className={`px-6 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest transition-all ${active ? 'bg-slate-900 text-white shadow-lg' : 'text-slate-400 hover:text-slate-600'}`}>
+        <button
+            onClick={onClick}
+            className={`px-6 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest transition-all ${active ? 'bg-slate-900 text-white shadow-lg' : 'text-slate-400 hover:text-slate-600'}`}
+        >
             {label}
         </button>
     );
 }
 
-function ResultStat({ label, val, color }: any) {
+function ResultStat({ label, val, color }: ResultStatProps) {
     return (
         <div>
-            <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">{label}</p>
-            <p className={`text-3xl font-black ${color}`}>{val}</p>
+            <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">
+                {label}
+            </p>
+            {/* Tailwind will perfectly inject your color string here */}
+            <p className={`text-3xl font-black ${color}`}>
+                {val}
+            </p>
         </div>
     );
 }

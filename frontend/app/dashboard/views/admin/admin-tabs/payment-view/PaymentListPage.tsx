@@ -1,13 +1,46 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, {useState, useEffect, useCallback, ComponentProps} from 'react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
-import { Search, Download, FileSpreadsheet, Filter, User, Loader2, Calendar } from 'lucide-react';
+import { Search, Download, FileSpreadsheet, User, Loader2 } from 'lucide-react';
+
+interface PaymentsData{
+    id: string;
+    paymentStatus:string;
+    paymentType:string;
+    academicYear:string;
+    itemName:string;
+    receiptNumber:string;
+    year: number;
+    amount: string;
+    paymentDate: string;
+    member: {
+        firstName: string;
+        lastName: string;
+        otherNames: string;
+        indexNumber: string;
+        referenceNumber: string;
+    };
+}
+interface FilterSelectProps {
+    label: string;
+    value: string; // Or 'number' if your values are IDs
+    options: string[]; // This tells TS "this is an array of strings"
+    onChange: (value: string) => void; // This matches your inline onChange handler!
+}
+
+interface FilterInputProps extends Omit<ComponentProps<'input'>, 'onChange'> {
+    label: string;
+    // 2. Define our custom onChange that expects a string
+    onChange: (value: string) => void;
+}
 
 export default function PaymentListPage() {
-    const [payments, setPayments] = useState<any[]>([]);
+    const [payments, setPayments] = useState<PaymentsData[]>([]);
     const [loading, setLoading] = useState(true);
+    const [dynamicPaymentTypes, setDynamicPaymentTypes] = useState<string[]>([]);
+    const [dynamicAcademicYear, setDynamicAcademicYear] = useState<string[]>([]);
     const [filters, setFilters] = useState({
         search: '',
         academicYear: '',
@@ -16,6 +49,8 @@ export default function PaymentListPage() {
         level: '',
         department: '',
         programme: '',
+        startDate: '',
+        endDate: '',
         page: 1,
         limit: 50
     });
@@ -38,7 +73,7 @@ export default function PaymentListPage() {
             const queryString = params.toString();
             const url = `${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payments${queryString ? `?${queryString}` : ''}`;
 
-            console.log("Final Fetch URL:", url); // <--- Check this in your F12 console
+            // console.log("Final Fetch URL:", url); // <--- Check this in your F12 console
 
             const res = await fetch(url, { credentials: 'include' });
             const result = await res.json();
@@ -47,75 +82,141 @@ export default function PaymentListPage() {
             setPayments(result.data || []);
 
         } catch (err) {
-            console.error("Ledger Load Error:", err);
+            console.error("Payment List Load Error:", err);
             setPayments([]);
-            toast.error("Could not sync ledger");
+            toast.error("Could not sync Payment List");
         } finally {
             setLoading(false);
         }
     }, [filters]);
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         fetchList();
     }, [fetchList]);
 
-    const handleExport = (exportType: string) => {
-        const query = new URLSearchParams();
-        Object.entries(filters).forEach(([key, value]) => {
-            if (value) query.append(key, value.toString());
-        });
-        query.append('exportType', exportType);
+    const handleExport = () => {
+        const params = new URLSearchParams();
 
-        window.open(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payments/export?${query.toString()}`, '_blank');
-        toast.success(`Generating ${exportType} Excel report...`);
+        // 1. Map all active filters to the query string
+        Object.entries(filters).forEach(([key, value]) => {
+            if (value !== undefined && value !== null && value !== '' && value !== 'undefined') {
+                params.append(key, value.toString());
+            }
+        });
+
+        // 2. Specify the export type (using 'all' to get everything matching filters)
+        params.append('exportType', 'all');
+
+        const url = `${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payments/export?${params.toString()}`;
+
+        // 3. Trigger download
+        window.open(url, '_blank');
+        toast.success("Preparing your Excel report...");
     };
 
+    useEffect(() => {
+        const fetchConfigs = async () => {
+            try {
+                const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/dues-config`, {
+                    credentials: 'include'
+                });
+                const data = await res.json();
+                const types = Array.from(new Set(data.map((item: PaymentsData) => item.itemName))) as string[];
+                const year = Array.from(new Set(data.map((item:PaymentsData)=>item.year))) as string[];
+                // Optional: Manually add "DONATION" if it's a common type not in dues-config
+                if (!types.includes("DONATION")) types.push("DONATION");
+
+                setDynamicPaymentTypes(types.sort());
+                setDynamicAcademicYear(year.sort((a, b) => b.localeCompare(a)));
+            } catch (err) {
+                console.error("Payment types load error:", err);
+                toast.error("Failed to load payment types. Please refresh the page.");
+            }
+        };
+
+        fetchConfigs();
+    }, []);
     return (
-        <div className="p-8 space-y-6 bg-slate-50 min-h-screen">
+        <div className="p-0 space-y-6 bg-slate-50 min-h-screen">
+            {/* --- NEW DOWNLOAD BUTTON --- */}
+            <div className="place-items-end pr-4 mb-1">
+                <button
+                    onClick={handleExport}
+                    className="flex items-center self gap-2 px-6 py-2.5 bg-emerald-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-700 shadow-lg shadow-emerald-100 transition-all active:scale-95"
+                >
+                    <Download size={14} />
+                    Export Filtered List
+                </button>
+            </div>
             {/* Expanded Filter Bar */}
-            <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200 shadow-sm space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6">
+            <div className="bg-white p-4 rounded-[2.5rem] border border-slate-200 shadow-sm space-y-6 mt-0">
+                <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3">
                     {/* Row 1 */}
-                    <FilterInput label="Global Search" placeholder="Name, Receipt, ID..." onChange={(v) => setFilters({...filters, search: v, page: 1})} />
-                    <FilterInput label="Academic Year" placeholder="2024/2025" onChange={(v) => setFilters({...filters, academicYear: v, page: 1})} />
+                    <FilterInput label="Global Search" value={filters.search} placeholder="Name, Receipt, ID..." onChange={(v:string) => setFilters({...filters, search: v, page: 1})} />
+                    <FilterSelect
+                        label="Academic Year"
+                        value={filters.academicYear}
+                        options={dynamicAcademicYear}
+                        onChange={(v:string) => setFilters({...filters, academicYear: v, page: 1})} />
 
                     {/* Row 2: Dynamic Selects */}
                     <FilterSelect
                         label="Payment Type"
-                        options={['DUES', 'SHIRT', 'DONATION', 'SPECIAL_LEVY']}
-                        onChange={(v) => setFilters({...filters, paymentType: v, page: 1})}
+                        value={filters.paymentType}
+                        options={dynamicPaymentTypes}
+                        onChange={(v:string) => setFilters({...filters, paymentType: v, page: 1})}
                     />
                     <FilterSelect
-                        label="Compliance"
+                        label="Payment Status"
+                        value={filters.paymentStatus}
                         options={['FULL', 'PARTIAL']}
-                        onChange={(v) => setFilters({...filters, paymentStatus: v, page: 1})}
+                        onChange={(v:string) => setFilters({...filters, paymentStatus: v, page: 1})}
                     />
 
                     {/* Row 3: Student Specifics */}
                     <FilterSelect
                         label="Level"
+                        value={filters.level}
                         options={['100', '200', '300', '400']}
-                        onChange={(v) => setFilters({...filters, level: v, page: 1})}
+                        onChange={(v: string) => setFilters({...filters, level: v, page: 1})}
                     />
-                    <FilterInput label="Programme" placeholder="e.g. BSc Computer Science" onChange={(v) => setFilters({...filters, programme: v, page: 1})} />
-                    <FilterInput label="Department" placeholder="e.g. Mathematics" onChange={(v) => setFilters({...filters, department: v, page: 1})} />
+                    <FilterInput label="Programme" value={filters.programme} placeholder="e.g. BSc Computer Engineering" onChange={(v:string) => setFilters({...filters, programme: v, page: 1})} />
+                    <FilterInput label="Department" value={filters.department} placeholder="e.g. Computer and Electrical" onChange={(v:string) => setFilters({...filters, department: v, page: 1})} />
+                    <FilterInput label="Start Date" type="date" value={filters.startDate} placeholder="" onChange={(v:string) => setFilters({...filters, startDate: v, page: 1})} />
+                    <FilterInput label="End Date" type="date" value={filters.endDate} placeholder="" onChange={(v:string) => setFilters({...filters, endDate: v, page: 1})} />
                 </div>
 
                 <div className="flex justify-between items-center pt-4 border-t border-slate-100">
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                        Refining {payments?.length ?? 0} transactions
-                    </p>
-                    <button
-                        onClick={() => setFilters({ ...filters, search: '', level: '', department: '', programme: '', paymentType: '', paymentStatus: '' })}
-                        className="text-[10px] font-black text-indigo-600 uppercase tracking-widest hover:underline"
-                    >
-                        Reset All Filters
-                    </button>
+                    <div className="flex items-center gap-4">
+                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                            Refining {payments?.length ?? 0} transactions
+                        </p>
+                        <button
+                            onClick={() => setFilters({
+                                ...filters,
+                                search: '',
+                                academicYear: '',
+                                paymentType: '',
+                                paymentStatus: '',
+                                level: '',
+                                department: '',
+                                programme: '',
+                                startDate: '',
+                                endDate: '',
+                                page: 1,
+                                limit: 50
+                            })}
+                            className="text-[10px] font-black text-rose-500 uppercase tracking-widest hover:underline"
+                        >
+                            Reset All Filters
+                        </button>
+                    </div>
                 </div>
             </div>
 
             {/* Table */}
-            <div className="bg-white rounded-[2rem] border border-slate-200 shadow-sm overflow-hidden">
+            <div className="bg-white rounded-4xl border border-slate-200 shadow-sm overflow-hidden">
                 <table className="w-full text-left">
                     <thead>
                     <tr className="bg-slate-50/50 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">
@@ -136,7 +237,7 @@ export default function PaymentListPage() {
                             </td>
                         </tr>
                     ) : payments?.length > 0 ? (
-                        payments.map((p: any) => (
+                        payments.map((p: PaymentsData) => (
                             <tr key={p.id} className="hover:bg-indigo-50/20 transition-colors group">
                                 <td className="px-8 py-5">
                                     <p className="text-sm font-black text-slate-800">{p.receiptNumber}</p>
@@ -205,14 +306,19 @@ export default function PaymentListPage() {
 }
 
 // Helpers
-function FilterInput({ label, ...props }: any) {
+function FilterInput({ label, value, type = "text", ...props }: FilterInputProps) {
     return (
         <div className="space-y-1.5">
-            <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">{label}</label>
+            <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">
+                {label}
+            </label>
             <div className="relative">
                 <input
-                    {...props}
+                    {...props} // Other standard props (placeholder, maxLength) safely spread here
+                    type={type}
+                    value={value}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 outline-none transition-all"
+                    // 3. Now TypeScript perfectly understands what you are doing here!
                     onChange={(e) => props.onChange(e.target.value)}
                 />
             </div>
@@ -220,16 +326,17 @@ function FilterInput({ label, ...props }: any) {
     );
 }
 
-function FilterSelect({ label, options, onChange }: any) {
+function FilterSelect({ label, value, options, onChange }: FilterSelectProps) {
     return (
         <div className="space-y-1.5">
             <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">{label}</label>
             <select
+                value={value}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold outline-none focus:ring-4 focus:ring-indigo-500/10 transition-all appearance-none cursor-pointer"
                 onChange={(e) => onChange(e.target.value)}
             >
                 <option value="">All {label}s</option>
-                {options.map((o: any) => <option key={o} value={o}>{o}</option>)}
+                {options.map((o) => <option key={o} value={o}>{o}</option>)}
             </select>
         </div>
     );

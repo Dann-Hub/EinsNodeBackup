@@ -49,7 +49,7 @@ export class DuesConfigController {
   }
 
   @Get()
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
   async findAll(
     @Query('search') search?: string,
     @Query('year') year?: string,

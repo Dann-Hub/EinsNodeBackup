@@ -437,4 +437,19 @@ export class MembersService {
       errors: failedRows,
     };
   }
+
+  async findMemberByUserId(userId: string) {
+    const member = await this.prisma.member.findFirst({
+      where: {
+        user: {
+          // <-- 1. Target the 'user' relation
+          id: userId, // <-- 2. Query the user's ID inside it
+        },
+      },
+      include: { user: true },
+    });
+
+    if (!member) throw new NotFoundException('Member profile not found');
+    return member;
+  }
 }
