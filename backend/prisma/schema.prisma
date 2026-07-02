@@ -65,7 +65,7 @@ model Member {
   otherNames         String?
   gender             Gender?
   dateOfBirth        DateTime?
-  email              String?          @unique
+  email              String?
   phone              String?
   whatsappNumber     String?
   nationality        String?
@@ -161,6 +161,7 @@ model Payment {
   purpose              String?
   receiptNumber        String?       @unique
   transactionReference String?
+  transactionId        String?
   notes                String?
   metadata             Json?
   recordedById         String?

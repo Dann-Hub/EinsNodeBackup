@@ -12,20 +12,29 @@ const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL;
 const Payments = () => {
     const [member, setMember] = useState<any>(null);
     const [dues, setDues] = useState([]);
-    const [paymentHistory, setPaymentHistory] = useState<any[]>([]); // NEW STATE
+    const [paymentHistory, setPaymentHistory] = useState<any[]>([]);
 
     const [loading, setLoading] = useState(true);
     const [selectedBill, setSelectedBill] = useState<any>(null);
     const [isProcessing, setIsProcessing] = useState(false);
     const [paymentSuccess, setPaymentSuccess] = useState<any>(null);
-    const [paymentMethod, setPaymentMethod] = useState();
-
-    // const [academicYearStr, setAcademicYearStr] = useState<string>("2025/2026");
+    const [paymentMethod, setPaymentMethod] = useState<string>('ONLINE');
 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [payAmount, setPayAmount] = useState<string>('');
 
-    // 1. Fetch Data
+    // --- 1. LOAD PAYSTACK SCRIPT GLOBALLY ---
+    useEffect(() => {
+        const script = document.createElement('script');
+        script.src = 'https://js.paystack.co/v2/inline.js';
+        script.async = true;
+        document.body.appendChild(script);
+        return () => {
+            document.body.removeChild(script);
+        };
+    }, []);
+
+    // --- 2. FETCH INITIAL DATA ---
     useEffect(() => {
         const fetchInitialData = async () => {
             setLoading(true);
@@ -37,16 +46,13 @@ const Payments = () => {
 
                 if (billsRes.ok) {
                     const billsData = await billsRes.json();
-                    console.log("DEBUG: Bills Data Received:", billsData); // Check this in F12 Console
-
                     setDues(billsData);
-            }
+                }
 
                 if (memberRes.ok) {
                     const memberData = await memberRes.json();
                     setMember(memberData);
 
-                    // 2. NOW fetch the history using the identifier from the profile
                     const identifier = memberData.indexNumber || memberData.referenceNumber;
                     if (identifier) {
                         const historyRes = await fetch(`${API_BASE}/payments/history/${identifier}`, {
@@ -69,19 +75,15 @@ const Payments = () => {
         fetchInitialData();
     }, []);
 
-    // 2. SMART BILLING LOGIC (Calculates Debt, Balances, & Category Rules)
+    // --- 3. SMART BILLING LOGIC ---
     const displayBills = useMemo(() => {
         if (!member || dues.length === 0) return [];
 
-        const memberCategory = (member.category || '').toUpperCase();
-
-        // USE THE NEW STATE HERE
         const memberPayments = paymentHistory || [];
 
         return dues.map((bill: any) => {
             const itemNameUpper = bill.itemName.toUpperCase();
 
-            // Calculate paid amount from the fetched history
             const paidAmount = memberPayments
                 .filter((p: any) =>
                     p.paymentType.toUpperCase() === itemNameUpper &&
@@ -91,11 +93,9 @@ const Payments = () => {
 
             const balance = Number(bill.amount) - paidAmount;
 
-            // ... (Keep your Rules 1, 2, and 3 logic exactly the same)
             let isVisible = true;
             const isDefaulter = false;
 
-            // Rule logic remains the same...
             if (balance <= 0) isVisible = false;
 
             return {
@@ -107,16 +107,17 @@ const Payments = () => {
             };
         }).filter((b: any) => b.isVisible);
 
-    }, [dues, member, paymentHistory]); // Make sure to add paymentHistory as a dependency!
+    }, [dues, member, paymentHistory]);
 
     // --- MODAL HANDLERS ---
     const openPaymentModal = (bill: any) => {
         setSelectedBill(bill);
-        setPayAmount(String(bill.balance)); // Smart Default: Set input to their exact remaining balance!
+        setPayAmount(String(bill.balance));
         setIsModalOpen(true);
     };
 
     const closePaymentModal = () => {
+        if (isProcessing) return; // Prevent closing while processing
         setIsModalOpen(false);
         setTimeout(() => {
             setSelectedBill(null);
@@ -124,7 +125,7 @@ const Payments = () => {
         }, 300);
     };
 
-    // 3. Handle Payment Submission
+    // --- 4. HANDLE SECURE PAYSTACK PAYMENT ---
     const handlePayment = async (e: React.FormEvent) => {
         e.preventDefault();
 
@@ -145,31 +146,52 @@ const Payments = () => {
             amount: Number(payAmount),
             paymentType: selectedBill.itemName,
             academicYear: selectedBill.year,
-            paymentMethod: paymentMethod,
-            paymentChannel: 'ONLINE',
             purpose: `Portal Payment for ${selectedBill.itemName}`,
-            notes: "Paid via Member Dashboard"
+            paymentMethod: paymentMethod,
+            paymentChannel: 'PAYSTACK'
         };
 
         try {
-            const response = await fetch(`${API_BASE}/payments`, {
+            // STEP A: Initialize transaction securely on your backend
+            const initRes = await fetch(`${API_BASE}/payments/initialize`, {
                 method: 'POST',
                 credentials: 'include',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
 
-            if (!response.ok) {
-                const errData = await response.json().catch(() => null);
-                throw new Error(errData?.message || "Payment failed");
+            if (!initRes.ok) {
+                const errData = await initRes.json().catch(() => null);
+                throw new Error(errData?.message || "Failed to initialize secure payment");
             }
 
-            const result = await response.json();
-            setIsModalOpen(false);
-            setPaymentSuccess(result);
+            // Extract the access_code generated by Paystack from your backend
+            const { access_code, reference } = await initRes.json();
+
+            // STEP B: Launch the Paystack UI using the backend's access_code
+            const paystack = new (window as any).PaystackPop();
+
+            paystack.resumeTransaction(access_code, {
+                onSuccess: (transaction: any) => {
+                    // Payment succeeded! Backend webhook will catch this and write to DB.
+                    setIsProcessing(false);
+                    setIsModalOpen(false);
+
+                    // Show your existing success UI design
+                    setPaymentSuccess({
+                        id: reference,
+                        receiptNumber: "Processing...", // Webhook generates the actual number shortly after
+                    });
+                },
+                onCancel: () => {
+                    // User closed the Paystack modal
+                    setIsProcessing(false);
+                    console.log("Payment window closed by user");
+                }
+            });
+
         } catch (err: any) {
-            alert(err.message || "Payment failed. Please try again.");
-        } finally {
+            alert(err.message || "Payment initialization failed. Please try again.");
             setIsProcessing(false);
         }
     };
@@ -184,7 +206,7 @@ const Payments = () => {
                     setPaymentSuccess(null);
                     setSelectedBill(null);
                     setPayAmount('');
-                    // Optionally trigger a re-fetch of member data here to update balances instantly
+                    // Hard reload to fetch updated balances & history from DB
                     window.location.reload();
                 }}
             />
@@ -223,7 +245,6 @@ const Payments = () => {
                     {displayBills.map((bill: any) => (
                         <div
                             key={bill.id}
-                            // STRONG RED SIGNALING FOR DEBT
                             className={`p-6 rounded-[2rem] border-2 transition-all relative overflow-hidden group flex flex-col ${
                                 bill.isDefaulter
                                     ? 'bg-red-50 border-red-400 shadow-red-500/20 shadow-lg'
@@ -251,8 +272,6 @@ const Payments = () => {
                             </div>
 
                             <div className="relative z-10 flex-1">
-                                {/*<p className="text-red-600/70 text-xs font-bold mb-6">{bill.year} ACADEMIC YEAR</p>*/}
-
                                 <div className="space-y-1 mb-4">
                                     <div className="flex justify-between text-xm font-bold text-red-800/60 uppercase">
                                         <span>Total Bill:</span>
@@ -353,7 +372,7 @@ const Payments = () => {
                                     <MethodButton
                                         icon={<Smartphone size={16}/>}
                                         label="ONLINE PORTAL (MOBILE MONEY / CARD)"
-                                        active={paymentMethod === 'ONLINE'}
+                                        active={'ONLINE'}
                                         onClick={() => setPaymentMethod('ONLINE')}
                                     />
                                 </div>
@@ -403,7 +422,7 @@ const SuccessState = ({ receipt, memberIdentifier, onReset }: any) => (
         </div>
         <div>
             <h2 className="text-3xl font-black text-[#0F172A] mb-2">Payment Received!</h2>
-            <p className="text-slate-500 text-sm">Receipt <strong>#{receipt.receiptNumber}</strong> has been generated and added to your history.</p>
+            <p className="text-slate-500 text-sm">Receipt is being generated and added to your history.</p>
         </div>
         <div className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm space-y-4">
             <div className="flex justify-between text-sm">

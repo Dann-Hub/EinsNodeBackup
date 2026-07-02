@@ -147,10 +147,11 @@ export class PaymentsController {
   @Post('initialize')
   async initialize(
     @Body() dto: CreatePaymentDto,
-    // Add the type definition right here ▼
-    @Req() req: { user: ActiveUserPayload },
+    // Add the question mark after user to make it optional ▼
+    @Req() req: { user?: ActiveUserPayload },
   ) {
-    return await this.paymentsService.initializePayment(dto, req.user);
+    // Use optional chaining just in case
+    return await this.paymentsService.initializePayment(dto, req?.user);
   }
 
   @Post('webhook')
@@ -158,6 +159,8 @@ export class PaymentsController {
     @Headers('x-paystack-signature') signature: string,
     @Body() body: PaystackWebhookEvent, // Use the interface here too!
   ) {
+    console.log('\n--- WEBHOOK RECEIVED ---');
+    console.log('Event Type:', body?.event);
     return await this.paymentsService.handleWebhook(body, signature);
   }
 }

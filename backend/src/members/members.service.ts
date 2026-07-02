@@ -96,9 +96,11 @@ export class MembersService {
         'MEMBER',
         activeUser,
         member.id,
-        `Created member ${member.firstName} ${member.lastName}`,
-        undefined, // snapshots position placeholder
-        req, // req is now 7th
+        `Created member ${member.firstName} ${member.otherNames} ${member.lastName}`,
+        undefined,
+        req,
+        undefined, // tx placeholder
+        member, // <-- Pass the newly created member as the fallback
       );
 
       return member;
@@ -155,9 +157,11 @@ export class MembersService {
       'MEMBER',
       activeUser,
       member.id,
-      `Uploaded new photo for ${member.firstName} ${member.lastName}`,
+      `Uploaded new photo for ${member.firstName} ${member.otherNames} ${member.lastName}`,
       undefined,
       req,
+      undefined,
+      member,
     );
 
     return updatedMember;
@@ -192,6 +196,8 @@ export class MembersService {
         `Updated member ${member.firstName} ${member.lastName}`,
         { before: beforeState, after: updatedMember }, // actual snapshots
         req,
+        undefined,
+        updatedMember,
       );
 
       return updatedMember;
@@ -221,6 +227,8 @@ export class MembersService {
       `Deleted member ${member.firstName} ${member.lastName}`,
       undefined,
       req,
+      undefined,
+      member,
     );
 
     return { message: 'Member deleted successfully' };

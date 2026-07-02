@@ -23,7 +23,6 @@ import { DashboardGateway } from '../dashboard/dashboard.gateway';
 import type { AuthRequest } from '../users/users.controller'; // <-- 2. Imported AuthRequest type
 
 @Controller('dues-config')
-@UseGuards(JwtAuthGuard, RolesGuard)
 export class DuesConfigController {
   constructor(
     private readonly duesConfigService: DuesConfigService,
@@ -31,6 +30,7 @@ export class DuesConfigController {
   ) {}
 
   @Post()
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @HttpCode(HttpStatus.CREATED)
   async create(
@@ -49,7 +49,7 @@ export class DuesConfigController {
   }
 
   @Get()
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
+  // @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
   async findAll(
     @Query('search') search?: string,
     @Query('year') year?: string,
@@ -64,14 +64,14 @@ export class DuesConfigController {
   }
 
   @Get('active')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
+  // @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
   @HttpCode(HttpStatus.OK)
   getActive() {
     return this.duesConfigService.getActive();
   }
 
   @Get(':year')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  // @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
   findOne(@Param('year') year: string) {
     return this.duesConfigService.findByYear(year);

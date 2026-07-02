@@ -8,10 +8,6 @@ import { Request } from 'express';
 export class AuditLogsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /**
-   * Safely converts complex objects (containing Dates, BigInts, etc.)
-   * into clean, JSON-serializable primitives.
-   */
   private safeJson(data: any): any {
     if (!data) return null;
     try {
@@ -25,16 +21,23 @@ export class AuditLogsService {
   async createLog(
     action: string,
     entity: string,
-    user: { id?: string; email?: string; userName?: string | null },
-    entityId?: string, // 4th: string (matches old calls)
-    description?: string, // 5th: string (matches old calls)
-    snapshots?: { before?: any; after?: any }, // 6th: object (matches old calls)
-    req?: Request, // 7th: Now safely optional at the end
-    tx?: Prisma.TransactionClient, // 8th
+    user?: { id?: string; email?: string; userName?: string | null } | null,
+    entityId?: string,
+    description?: string,
+    snapshots?: { before?: any; after?: any },
+    req?: Request,
+    tx?: Prisma.TransactionClient,
+    fallbackMember?: {
+      id?: string;
+      email?: string | null;
+      firstName?: string;
+      otherNames?: string | null;
+      lastName?: string;
+      name?: string;
+    },
   ) {
     const client = tx || this.prisma;
 
-    // Defensively extract IP Address
     const ipAddress =
       req?.headers?.['x-forwarded-for']?.toString().split(',')[0]?.trim() ||
       req?.socket?.remoteAddress ||
@@ -42,7 +45,32 @@ export class AuditLogsService {
 
     const userAgent = req?.headers?.['user-agent'] || 'Unknown';
 
-    const userName = user?.userName || user?.email?.split('@')[0] || 'N/A';
+    // --- THE FIX IS HERE ---
+    // Strictly use user.id OR null. Never use the member's ID here!
+    const finalUserId = user?.id || null;
+
+    // It is safe to use the member's email for the text field
+    const finalUserEmail =
+      user?.email || fallbackMember?.email || 'SYSTEM/PUBLIC';
+
+    // It is safe to use the member's name for the text field
+    let finalUserName = user?.userName || user?.email?.split('@')[0];
+
+    if (!finalUserName && fallbackMember) {
+      const fallbackFullName = [
+        fallbackMember.firstName,
+        fallbackMember.otherNames,
+        fallbackMember.lastName,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      finalUserName =
+        fallbackMember.name ||
+        fallbackFullName ||
+        fallbackMember.email?.split('@')[0];
+    }
+
+    finalUserName = finalUserName || 'Anonymous Web User';
 
     return client.auditLog.create({
       data: {
@@ -54,9 +82,9 @@ export class AuditLogsService {
         userAgent,
         beforeState: this.safeJson(snapshots?.before) as Prisma.InputJsonValue,
         afterState: this.safeJson(snapshots?.after) as Prisma.InputJsonValue,
-        userId: user?.id || null,
-        userEmail: user?.email || 'N/A',
-        userName: userName,
+        userId: finalUserId, // Now strictly database-safe
+        userEmail: finalUserEmail,
+        userName: finalUserName,
       },
     });
   }
@@ -70,24 +98,9 @@ export class AuditLogsService {
 
       ...(search && {
         OR: [
-          {
-            description: {
-              contains: search,
-              mode: 'insensitive',
-            },
-          },
-          {
-            userEmail: {
-              contains: search,
-              mode: 'insensitive',
-            },
-          },
-          {
-            userName: {
-              contains: search,
-              mode: 'insensitive',
-            },
-          },
+          { description: { contains: search, mode: 'insensitive' } },
+          { userEmail: { contains: search, mode: 'insensitive' } },
+          { userName: { contains: search, mode: 'insensitive' } },
         ],
       }),
     };
@@ -97,32 +110,19 @@ export class AuditLogsService {
         where,
         include: {
           user: {
-            select: {
-              id: true,
-              email: true,
-              role: true,
-            },
+            select: { id: true, email: true, role: true },
           },
         },
         skip: (page - 1) * limit,
         take: limit,
-        orderBy: {
-          createdAt: 'desc',
-        },
+        orderBy: { createdAt: 'desc' },
       }),
-      this.prisma.auditLog.count({
-        where,
-      }),
+      this.prisma.auditLog.count({ where }),
     ]);
 
     return {
       data,
-      meta: {
-        total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit),
-      },
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
     };
   }
 }

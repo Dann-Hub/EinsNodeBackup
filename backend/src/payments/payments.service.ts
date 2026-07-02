@@ -1154,14 +1154,22 @@ export class PaymentsService {
 
   // ---------------------------------------------------------
   // 1. INITIALIZE: Call this from your frontend "Pay" button
-  async initializePayment(dto: CreatePaymentDto, user: ActiveUserPayload) {
-    // Delegate the call to your dedicated PaystackService
-    return await this.paystackService.initialize(user.email, dto.amount, {
+  async initializePayment(dto: CreatePaymentDto, user: any) {
+    // 1. Fetch the member securely from the database
+    const member = await this.membersService.findOne(dto.memberIdentifier);
+
+    // 2. Safely extract an email. Paystack strictly REQUIRES an email to initialize.
+    // Replace 'member.email' with whatever property holds the email in your Prisma schema.
+    // We add a fallback email just in case a member doesn't have an email on file.
+    const email = member.email || 'finance@yourschool.com';
+
+    // 3. Delegate to PaystackService, using optional chaining (?.) for the user ID
+    return await this.paystackService.initialize(email, dto.amount, {
       memberIdentifier: dto.memberIdentifier,
       paymentType: dto.paymentType,
       academicYear: dto.academicYear,
       purpose: dto.purpose,
-      userId: user.id,
+      userId: user?.id || 'SYSTEM_ONLINE', // Safe fallback if user is undefined
     });
   }
 
@@ -1177,22 +1185,103 @@ export class PaymentsService {
     }
   }
 
-  private async recordVerifiedPayment(data: any) {
-    // Call the same transaction logic you already have
-    // But map Paystack's 'data' to your local 'dto'
-    const dto: CreatePaymentDto = {
-      memberIdentifier: data.metadata.memberIdentifier,
-      amount: data.amount / 100,
-      paymentType: data.metadata.paymentType,
-      academicYear: data.metadata.academicYear,
-      paymentMethod: 'ONLINE',
-      paymentChannel: 'PAYSTACK',
-      transactionReference: data.reference,
-      purpose: data.metadata.purpose,
-    };
+  async recordVerifiedPayment(data: any) {
+    const rawAmount = data.amount / 100;
+    const transactionId = data.reference;
+    const customerEmail = data.customer?.email;
+    const { memberIdentifier, paymentType, academicYear, purpose } =
+      data.metadata;
 
-    return await this.create(dto, {
-      id: data.metadata.userId,
-    } as ActiveUserPayload);
+    if (!memberIdentifier) {
+      throw new Error(
+        'Strict Audit Failed: No memberIdentifier found in metadata.',
+      );
+    }
+
+    // 1. Fetch Member Profile
+    const memberProfile = await this.prisma.member.findFirst({
+      where: {
+        OR: [
+          { indexNumber: memberIdentifier },
+          { referenceNumber: memberIdentifier },
+        ],
+      },
+      include: { user: true },
+    });
+
+    if (!memberProfile) {
+      throw new Error(
+        `Strict Audit Failed: Could not find a Member profile for ${memberIdentifier}.`,
+      );
+    }
+
+    // 2. Determine Real User ID (Priority Order)
+    // Priority A: The User account directly linked to the Member profile
+    // Priority B: A User account that matches the email provided by Paystack
+    // Priority C: Admin Fallback
+
+    let realUserId: string | null = memberProfile.user?.id || null;
+
+    if (!realUserId && customerEmail) {
+      const userByEmail = await this.prisma.user.findUnique({
+        where: { email: customerEmail },
+        select: { id: true },
+      });
+      if (userByEmail) {
+        realUserId = userByEmail.id;
+        console.log(
+          `✅ Matched payment to User account via email: ${customerEmail}`,
+        );
+      }
+    }
+
+    // Admin Fallback
+    if (!realUserId) {
+      const fallbackAdmin = await this.prisma.user.findFirst({
+        where: { role: 'SUPER_ADMIN' },
+        select: { id: true },
+      });
+
+      if (!fallbackAdmin) {
+        throw new Error(
+          `Strict Audit Failed: No Admin found to record public payment for ${memberIdentifier}.`,
+        );
+      }
+      realUserId = fallbackAdmin.id;
+      console.log(`⚠️ Recording payment under Admin ID: ${realUserId}`);
+    }
+
+    // 3. Generate Receipt Number
+    const date = new Date();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const year = date.getFullYear();
+    const paymentCount = await this.prisma.payment.count();
+    const receiptNumber = `ONL-${month}-${String(paymentCount + 1).padStart(6, '0')}-${year}`;
+
+    // 4. Create Payment
+    const newPayment = await this.prisma.payment.create({
+      data: {
+        amount: rawAmount,
+        paymentType: paymentType,
+        academicYear: academicYear,
+        purpose: purpose,
+        paymentMethod: 'ONLINE',
+        paymentChannel: 'PAYSTACK',
+        transactionId: transactionId,
+        receiptNumber: receiptNumber,
+        notes: 'Automated portal payment via Paystack',
+        member: {
+          connect: { id: memberProfile.id },
+        },
+        recordedBy: {
+          connect: { id: realUserId },
+        },
+      },
+    });
+
+    console.log(
+      `✅ Payment successfully recorded in DB: ${newPayment.receiptNumber}`,
+    );
+    return newPayment;
   }
 }

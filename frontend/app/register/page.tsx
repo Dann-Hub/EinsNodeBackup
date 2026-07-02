@@ -88,12 +88,10 @@ export default function RegisterPage() {
 
                 // 1. Check if the user already has an account first
                 if (data.hasUserAccount) {
-                    // Update state to trigger the "Account Already Exists" UI
                     setAccountExists(true);
-                    // Pre-fill the data for the display card
                     setFormData(prev => ({ ...prev, ...data }));
                     setLoading(false);
-                    return; // Stop here! Do not setStep(2)
+                    return;
                 }
 
                 // 2. If NO account, pre-fill and proceed to step 2
@@ -107,12 +105,27 @@ export default function RegisterPage() {
                 setFormData(prev => ({ ...prev, ...sanitizedData }));
                 setIsExistingMember(true);
                 setAccountExists(false);
-                setStep(2); // Only proceed if no account exists
+                setStep(2);
             } else {
-                toast.error("Member not found in database.");
+                // --- THE FIX: NEW MEMBER FLOW ---
+                toast.info("No existing profile found. Please enter your details.");
+
+                // Clear any old fetched data
                 setDbRecord(null);
                 setIsExistingMember(false);
                 setAccountExists(false);
+
+                // Reset form data to blank, but KEEP the identifier they just typed
+                setFormData({
+                    identifier: formData.identifier, // Preserve this!
+                    firstName: '', lastName: '', otherNames: '',
+                    gender: '', dateOfBirth: '', department: '', programme: '',
+                    level: '', yearAdmitted: '', email: '', phone: '',
+                    whatsappNumber: '', password: ''
+                });
+
+                // Advance to Step 2 to let them fill it out manually
+                setStep(2);
             }
         } catch {
             toast.error('Verification failed. Please check your connection.');
