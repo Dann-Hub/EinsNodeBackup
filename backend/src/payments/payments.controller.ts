@@ -11,6 +11,7 @@ import {
   UploadedFile,
   Req,
   BadRequestException,
+  Headers,
 } from '@nestjs/common';
 
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -21,7 +22,8 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
-import { PaymentsService } from './payments.service';
+import { ActiveUserPayload, PaymentsService } from './payments.service';
+import type { PaystackWebhookEvent } from './payments.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentFilterDto } from './dto/payment-filter.dto';
 import { DashboardGateway } from '../dashboard/dashboard.gateway';
@@ -139,5 +141,23 @@ export class PaymentsController {
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
   async getMemberHistoryByIdentifier(@Param('identifier') identifier: string) {
     return this.paymentsService.findMemberHistoryByIdentifier(identifier);
+  }
+
+  //********** PAYSTACK ************//
+  @Post('initialize')
+  async initialize(
+    @Body() dto: CreatePaymentDto,
+    // Add the type definition right here ▼
+    @Req() req: { user: ActiveUserPayload },
+  ) {
+    return await this.paymentsService.initializePayment(dto, req.user);
+  }
+
+  @Post('webhook')
+  async webhook(
+    @Headers('x-paystack-signature') signature: string,
+    @Body() body: PaystackWebhookEvent, // Use the interface here too!
+  ) {
+    return await this.paymentsService.handleWebhook(body, signature);
   }
 }

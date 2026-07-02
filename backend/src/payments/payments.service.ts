@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-  BadRequestException,
-} from '@nestjs/common';
+import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentFilterDto } from './dto/payment-filter.dto';
@@ -18,6 +14,13 @@ import * as fs from 'fs';
 import * as QRCode from 'qrcode';
 import PDFDocument from 'pdfkit';
 import { AcademicYearsService } from 'src/academic-years/academic-years.service';
+
+// PAYSTACK INTEGRATION
+import { Injectable, UnauthorizedException } from '@nestjs/common';
+// import { HttpService } from '@nestjs/axios';
+import { PaystackService } from './paystack.service';
+
+//******* END OF PAYSTACK **********//
 
 // --- TYPES & INTERFACES ---
 export type ActiveUserPayload = {
@@ -44,6 +47,23 @@ interface ExcelValueObject {
   richText?: Array<{ text: string }>;
 }
 
+export interface PaystackWebhookEvent {
+  event: string;
+  data: {
+    reference: string;
+    amount: number;
+    metadata: {
+      memberIdentifier: string;
+      paymentType: string;
+      academicYear: string;
+      purpose?: string;
+      userId: string;
+    };
+    // Include this so TS doesn't complain about other Paystack fields
+    [key: string]: unknown;
+  };
+}
+
 @Injectable()
 export class PaymentsService {
   constructor(
@@ -53,6 +73,7 @@ export class PaymentsService {
     private readonly membersService: MembersService,
     private readonly duesConfigService: DuesConfigService,
     private readonly academicYearsService: AcademicYearsService,
+    private readonly paystackService: PaystackService,
   ) {}
 
   // --- PRIVATE HELPERS ---
@@ -1110,8 +1131,6 @@ export class PaymentsService {
     return results;
   }
 
-  // payments.service.ts
-
   async findMemberHistoryByIdentifier(identifier: string) {
     // 1. Find the member using either Index Number or Reference Number
     const member = await this.prisma.member.findFirst({
@@ -1131,5 +1150,49 @@ export class PaymentsService {
       where: { memberId: member.id },
       orderBy: { paymentDate: 'desc' },
     });
+  }
+
+  // ---------------------------------------------------------
+  // 1. INITIALIZE: Call this from your frontend "Pay" button
+  async initializePayment(dto: CreatePaymentDto, user: ActiveUserPayload) {
+    // Delegate the call to your dedicated PaystackService
+    return await this.paystackService.initialize(user.email, dto.amount, {
+      memberIdentifier: dto.memberIdentifier,
+      paymentType: dto.paymentType,
+      academicYear: dto.academicYear,
+      purpose: dto.purpose,
+      userId: user.id,
+    });
+  }
+
+  // Ensure your webhook method matches the name the controller is calling
+  // Change body: any to body: PaystackWebhookEvent
+  async handleWebhook(body: PaystackWebhookEvent, signature: string) {
+    if (!this.paystackService.verifySignature(signature, body)) {
+      throw new UnauthorizedException('Invalid Paystack Signature');
+    }
+
+    if (body.event === 'charge.success') {
+      return await this.recordVerifiedPayment(body.data);
+    }
+  }
+
+  private async recordVerifiedPayment(data: any) {
+    // Call the same transaction logic you already have
+    // But map Paystack's 'data' to your local 'dto'
+    const dto: CreatePaymentDto = {
+      memberIdentifier: data.metadata.memberIdentifier,
+      amount: data.amount / 100,
+      paymentType: data.metadata.paymentType,
+      academicYear: data.metadata.academicYear,
+      paymentMethod: 'ONLINE',
+      paymentChannel: 'PAYSTACK',
+      transactionReference: data.reference,
+      purpose: data.metadata.purpose,
+    };
+
+    return await this.create(dto, {
+      id: data.metadata.userId,
+    } as ActiveUserPayload);
   }
 }

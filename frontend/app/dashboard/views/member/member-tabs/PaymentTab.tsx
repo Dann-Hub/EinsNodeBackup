@@ -18,7 +18,7 @@ const Payments = () => {
     const [selectedBill, setSelectedBill] = useState<any>(null);
     const [isProcessing, setIsProcessing] = useState(false);
     const [paymentSuccess, setPaymentSuccess] = useState<any>(null);
-    const [paymentMethod, setPaymentMethod] = useState('ONLINE');
+    const [paymentMethod, setPaymentMethod] = useState();
 
     // const [academicYearStr, setAcademicYearStr] = useState<string>("2025/2026");
 

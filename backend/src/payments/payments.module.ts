@@ -8,6 +8,7 @@ import { SettingsModule } from '../settings/settings.module';
 import { DuesConfigModule } from '../dues-config/dues-config.module';
 import { DashboardModule } from '../dashboard/dashboard.module';
 import { AcademicYearsModule } from '../academic-years/academic-years.module';
+import { PaystackModule } from './paystack.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { AcademicYearsModule } from '../academic-years/academic-years.module';
     DuesConfigModule,
     DashboardModule,
     AcademicYearsModule,
+    PaystackModule,
   ],
   controllers: [PaymentsController],
   providers: [PaymentsService],
