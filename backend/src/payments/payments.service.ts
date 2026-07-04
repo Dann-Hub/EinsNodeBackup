@@ -1158,19 +1158,54 @@ export class PaymentsService {
     // 1. Fetch the member securely from the database
     const member = await this.membersService.findOne(dto.memberIdentifier);
 
-    // 2. Safely extract an email. Paystack strictly REQUIRES an email to initialize.
-    // Replace 'member.email' with whatever property holds the email in your Prisma schema.
-    // We add a fallback email just in case a member doesn't have an email on file.
+    // 2. Safely extract an email.
     const email = member.email || 'finance@yourschool.com';
 
-    // 3. Delegate to PaystackService, using optional chaining (?.) for the user ID
-    return await this.paystackService.initialize(email, dto.amount, {
-      memberIdentifier: dto.memberIdentifier,
-      paymentType: dto.paymentType,
-      academicYear: dto.academicYear,
-      purpose: dto.purpose,
-      userId: user?.id || 'SYSTEM_ONLINE', // Safe fallback if user is undefined
-    });
+    // 3. Await the Paystack response so we can log the generated reference
+    const paystackResponse = await this.paystackService.initialize(
+      email,
+      dto.amount,
+      {
+        memberIdentifier: dto.memberIdentifier,
+        paymentType: dto.paymentType,
+        academicYear: dto.academicYear,
+        purpose: dto.purpose,
+        userId: user?.id || 'UNKNOWN',
+      },
+    );
+
+    // 4. CREATE THE AUDIT LOG
+    try {
+      // Paystack returns the generated reference inside the data object
+      const paymentReference = paystackResponse?.reference || 'UNKNOWN_REF';
+
+      await this.auditLogs.createLog(
+        'PAYMENT_INITIALIZED', // Action
+        'PAYMENT', // Entity
+        user, // The user who clicked the pay button (if logged in)
+        paymentReference, // Entity ID: Use Paystack's transaction reference
+        `Initiated checkout of ${dto.amount} GHS for ${dto.memberIdentifier} (${dto.purpose})`,
+        { before: dto, after: paystackResponse }, // Snapshots: Store what they asked for vs what Paystack returned
+        undefined, // Express request object (unavailable here)
+        undefined, // Prisma transaction client
+        {
+          // Fallback Member details (if user is not logged in)
+          id: member.id,
+          email: member.email,
+          firstName: member.firstName,
+          lastName: member.lastName,
+        },
+      );
+    } catch (auditError) {
+      // Catch errors silently so the student still gets their checkout link even if logging fails
+      console.error(
+        'Failed to create audit log for payment initialization:',
+        auditError,
+      );
+    }
+
+    // 5. Return the link to the frontend
+    return paystackResponse;
   }
 
   // Ensure your webhook method matches the name the controller is calling
@@ -1186,9 +1221,12 @@ export class PaymentsService {
   }
 
   async recordVerifiedPayment(data: any) {
+    console.log('PAYSTACK WEBHOOK PAYLOAD:', JSON.stringify(data, null, 2));
     const rawAmount = data.amount / 100;
     const transactionId = data.reference;
     const customerEmail = data.customer?.email;
+    const paymentChannel = data.channel;
+    // const paymentMethod = data.authorization?.bank;
     const { memberIdentifier, paymentType, academicYear, purpose } =
       data.metadata;
 
@@ -1266,7 +1304,7 @@ export class PaymentsService {
         academicYear: academicYear,
         purpose: purpose,
         paymentMethod: 'ONLINE',
-        paymentChannel: 'PAYSTACK',
+        paymentChannel: paymentChannel,
         transactionId: transactionId,
         receiptNumber: receiptNumber,
         notes: 'Automated portal payment via Paystack',
@@ -1282,6 +1320,33 @@ export class PaymentsService {
     console.log(
       `✅ Payment successfully recorded in DB: ${newPayment.receiptNumber}`,
     );
+
+    // Inside payments.service.ts -> recordVerifiedPayment method
+
+    // ... (after newPayment creation)
+
+    // 4. LOG THE AUDIT TRAIL
+    try {
+      await this.auditLogs.createLog(
+        'PAYMENT_RECEIVED', // Action
+        'PAYMENT', // Entity
+        { id: realUserId }, // User ID (The one who "owns" the payment or Admin)
+        newPayment.id, // Entity ID
+        `Received ${rawAmount} GHS for ${memberIdentifier}. Ref: ${transactionId}`,
+        { after: data }, // Snapshots: The raw webhook payload (very useful for debugging!)
+        undefined, // No request object available in webhook
+        undefined, // Transaction client (if not currently in a transaction)
+        {
+          // Fallback Member Info
+          firstName: memberProfile.firstName,
+          lastName: memberProfile.lastName,
+          email: memberProfile.email,
+        },
+      );
+    } catch (auditError) {
+      // We catch this so the payment processing doesn't crash if the log fails
+      console.error('Failed to create audit log for payment:', auditError);
+    }
     return newPayment;
   }
 }
