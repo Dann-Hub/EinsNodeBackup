@@ -1,4 +1,7 @@
+'use client';
+
 import React from 'react';
+import { useRouter } from 'next/navigation';
 import { Wallet, CircleAlert, CheckCircle2 } from 'lucide-react';
 import type { Member, DuesConfig, Payment, AuditLogEntry } from '@/types';
 
@@ -7,10 +10,11 @@ interface DashboardHomeProps {
     duesConfigs?: DuesConfig[];
     myPayments?: Payment[];
     auditLogs?: AuditLogEntry[];
-    setActiveTab: (tab: string) => void;
 }
 
-const DashboardHome = ({ member, duesConfigs = [], myPayments = [], auditLogs = [], setActiveTab }: DashboardHomeProps) => {
+const DashboardHome = ({ member, duesConfigs = [], myPayments = [], auditLogs = [] }: DashboardHomeProps) => {
+    const router = useRouter();
+
     const getBalance = (itemName: string) => {
         const config = duesConfigs.find((c) => c.itemName === itemName);
         const payment = myPayments.find((p) => p.paymentType === itemName);
@@ -33,7 +37,7 @@ const DashboardHome = ({ member, duesConfigs = [], myPayments = [], auditLogs = 
                     <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
                         <div className="p-6 border-b border-slate-100 flex justify-between items-center">
                             <h3 className="font-bold text-lg text-[#0f172a]">Payable Items</h3>
-                            <button onClick={() => setActiveTab('payments')} className="text-sm font-bold text-[#eab308] hover:underline">View All</button>
+                            <button onClick={() => router.push('/dashboard/payments')} className="text-sm font-bold text-[#eab308] hover:underline">View All</button>
                         </div>
                         <div className="divide-y divide-slate-100">
                             {duesConfigs.map((item) => {

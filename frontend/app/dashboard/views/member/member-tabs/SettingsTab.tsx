@@ -1,3 +1,5 @@
+'use client';
+
 import React from 'react';
 import { Camera, Mail, Lock } from 'lucide-react';
 import type { Member } from '@/types';

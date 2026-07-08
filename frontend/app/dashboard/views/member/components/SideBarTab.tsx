@@ -1,5 +1,9 @@
+'use client';
+
 import React, { useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
     LayoutDashboard, User, CreditCard, History, Settings, LogOut, Menu, X, ChevronUp
 } from 'lucide-react';
@@ -10,27 +14,24 @@ const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL;
 
 interface SidebarProps {
     member?: Member | null; // Added member prop for the profile data
-    activeTab: string;
-    setActiveTab: (tab: string) => void;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ member, activeTab, setActiveTab }) => {
+const Sidebar: React.FC<SidebarProps> = ({ member }) => {
     // State to control mobile sidebar visibility
     const [isOpen, setIsOpen] = useState(false);
     // State to control the bottom profile popup menu
     const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
     const { user, logout } = useAuth();
+    const pathname = usePathname();
 
     // Safely format the user's name
     const name = user?.name || user?.email || 'User'
 
-    // Wrapper function to change tab and close sidebar/menus on mobile
-    const handleTabClick = (tab: string) => {
-        setActiveTab(tab);
+    // Close mobile sidebar/profile menu whenever a nav link is followed
+    const handleNavClick = () => {
         setIsOpen(false);
         setIsProfileMenuOpen(false);
     };
-
 
     const handleLogout = async () => {
         // This calls the logout function from our context, which hits the backend
@@ -60,9 +61,9 @@ const Sidebar: React.FC<SidebarProps> = ({ member, activeTab, setActiveTab }) =>
             {/* 3. THE SIDEBAR */}
             <aside
                 className={`
-                    fixed md:sticky top-0 left-0 z-50 h-screen w-64 bg-[#0f172a] text-white flex flex-col 
+                    fixed md:sticky top-0 left-0 z-50 h-screen w-64 bg-[#0f172a] text-white flex flex-col
                     transition-transform duration-300 ease-in-out shadow-2xl md:shadow-none
-                    ${isOpen ? 'translate-x-0' : '-translate-x-full'} 
+                    ${isOpen ? 'translate-x-0' : '-translate-x-full'}
                     md:translate-x-0
                 `}
             >
@@ -87,34 +88,39 @@ const Sidebar: React.FC<SidebarProps> = ({ member, activeTab, setActiveTab }) =>
 
                 <nav className="flex-1 px-4 space-y-2 mt-4 overflow-y-auto">
                     <NavItem
+                        href="/dashboard"
                         icon={<LayoutDashboard size={20}/>}
                         label="Dashboard"
-                        active={activeTab === 'dashboard'}
-                        onClick={() => handleTabClick('dashboard')}
+                        active={pathname === '/dashboard'}
+                        onClick={handleNavClick}
                     />
                     <NavItem
+                        href="/dashboard/profile"
                         icon={<User size={20}/>}
                         label="My Profile"
-                        active={activeTab === 'profile'}
-                        onClick={() => handleTabClick('profile')}
+                        active={pathname === '/dashboard/profile'}
+                        onClick={handleNavClick}
                     />
                     <NavItem
+                        href="/dashboard/payments"
                         icon={<CreditCard size={20}/>}
                         label="Make Payment"
-                        active={activeTab === 'payments'}
-                        onClick={() => handleTabClick('payments')}
+                        active={pathname === '/dashboard/payments'}
+                        onClick={handleNavClick}
                     />
                     <NavItem
+                        href="/dashboard/history"
                         icon={<History size={20}/>}
                         label="Payment History"
-                        active={activeTab === 'history'}
-                        onClick={() => handleTabClick('history')}
+                        active={pathname === '/dashboard/history'}
+                        onClick={handleNavClick}
                     />
                     <NavItem
+                        href="/dashboard/settings"
                         icon={<Settings size={20}/>}
                         label="User Settings"
-                        active={activeTab === 'settings'}
-                        onClick={() => handleTabClick('settings')}
+                        active={pathname === '/dashboard/settings'}
+                        onClick={handleNavClick}
                     />
                 </nav>
 
@@ -133,21 +139,23 @@ const Sidebar: React.FC<SidebarProps> = ({ member, activeTab, setActiveTab }) =>
                     {isProfileMenuOpen && (
                         <div className="absolute bottom-[calc(100%+0.5rem)] left-4 right-4 bg-slate-800 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden z-50 animate-in fade-in slide-in-from-bottom-2 duration-200">
                             <div className="p-2 space-y-1">
-                                <button
-                                    onClick={() => handleTabClick('profile')}
+                                <Link
+                                    href="/dashboard/profile"
+                                    onClick={handleNavClick}
                                     className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-700 rounded-xl transition-colors"
                                 >
                                     <User size={16} className="text-slate-400" />
                                     View Profile
-                                </button>
+                                </Link>
 
-                                <button
-                                    onClick={() => handleTabClick('settings')}
+                                <Link
+                                    href="/dashboard/settings"
+                                    onClick={handleNavClick}
                                     className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-700 rounded-xl transition-colors"
                                 >
                                     <Settings size={16} className="text-slate-400" />
                                     Account Settings
-                                </button>
+                                </Link>
                             </div>
 
                             <div className="p-2 border-t border-slate-700 bg-slate-800/50">
@@ -209,14 +217,16 @@ const Sidebar: React.FC<SidebarProps> = ({ member, activeTab, setActiveTab }) =>
 
 // NavItem interface
 interface NavItemProps {
+    href: string;
     icon: React.ReactNode;
     label: string;
     active: boolean;
     onClick: () => void;
 }
 
-const NavItem: React.FC<NavItemProps> = ({ icon, label, active, onClick }) => (
-    <button
+const NavItem: React.FC<NavItemProps> = ({ href, icon, label, active, onClick }) => (
+    <Link
+        href={href}
         onClick={onClick}
         className={`flex items-center gap-4 w-full px-4 py-3 rounded-xl transition-all duration-200 font-medium ${
             active
@@ -226,7 +236,7 @@ const NavItem: React.FC<NavItemProps> = ({ icon, label, active, onClick }) => (
     >
         {icon}
         <span>{label}</span>
-    </button>
+    </Link>
 );
 
 export default Sidebar;
