@@ -3,14 +3,7 @@ import { SystemSetting } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { UpdateSettingDto } from './dto/update-setting.dto';
-
-// 1. Define the payload for strict typing
-export type ActiveUserPayload = {
-  id: string;
-  email: string;
-  name?: string;
-  role?: string;
-};
+import { ActiveUserPayload } from '../common/types/active-user.type';
 
 @Injectable()
 export class SettingsService {

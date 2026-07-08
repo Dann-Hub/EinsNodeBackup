@@ -8,14 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreatePositionDto } from './dto/create-position.dto';
 import { UpdatePositionDto } from './dto/update-position.dto';
 import { AuditLogsService } from '../audit-logs/audit-logs.service'; // <-- 1. Import Audit Logs
-
-// 2. Define the payload for strict typing
-export type ActiveUserPayload = {
-  id: string;
-  email: string;
-  name?: string;
-  role?: string;
-};
+import { ActiveUserPayload } from '../common/types/active-user.type';
 
 @Injectable()
 export class PositionsService {

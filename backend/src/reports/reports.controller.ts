@@ -11,6 +11,11 @@ import type { Response } from 'express';
 import { UserRole } from '@prisma/client';
 
 import { ReportsService } from './reports.service';
+import type {
+  MemberWithGuardian,
+  PaymentWithRelations,
+  SummaryReport,
+} from './reports.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -23,19 +28,19 @@ export class ReportsController {
 
   @Get('members')
   @HttpCode(HttpStatus.OK)
-  async getMembersReport(): Promise<any> {
+  async getMembersReport(): Promise<MemberWithGuardian[]> {
     return this.reportsService.getMembersReport();
   }
 
   @Get('payments')
   @HttpCode(HttpStatus.OK)
-  async getPaymentsReport(): Promise<any> {
+  async getPaymentsReport(): Promise<PaymentWithRelations[]> {
     return this.reportsService.getPaymentsReport();
   }
 
   @Get('summary')
   @HttpCode(HttpStatus.OK)
-  async getSummary(): Promise<any> {
+  async getSummary(): Promise<SummaryReport> {
     return this.reportsService.getSummary();
   }
 

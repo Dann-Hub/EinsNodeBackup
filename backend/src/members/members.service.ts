@@ -12,6 +12,7 @@ import { Member, Prisma, MemberCategory } from '@prisma/client';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import * as xlsx from 'xlsx';
 import { Request } from 'express'; // <-- 1. Import Express Request
+import { ActiveUserPayload } from '../common/types/active-user.type';
 
 interface ExcelMemberRow {
   firstName?: string;
@@ -26,13 +27,6 @@ interface ExcelMemberRow {
   level?: string | number;
 }
 
-export type ActiveUserPayload = {
-  id: string;
-  email: string;
-  name?: string;
-  role?: string;
-};
-
 @Injectable()
 export class MembersService {
   constructor(
@@ -40,7 +34,7 @@ export class MembersService {
     private readonly auditLogs: AuditLogsService,
   ) {}
 
-  private handlePrismaError(error: any): never {
+  private handlePrismaError(error: unknown): never {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === 'P2002') {
         const target = error.meta?.target;

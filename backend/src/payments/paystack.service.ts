@@ -1,16 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import * as crypto from 'crypto';
-
-interface PaystackInitializeResponse {
-  status: boolean;
-  message: string;
-  data: {
-    authorization_url: string;
-    access_code: string;
-    reference: string;
-  };
-}
+import {
+  PaystackInitializeResponse,
+  PaystackWebhookEvent,
+} from './payments.types';
 
 @Injectable()
 export class PaystackService {
@@ -19,7 +13,7 @@ export class PaystackService {
   async initialize(
     email: string,
     amount: number,
-    metadata: Record<string, any>,
+    metadata: Record<string, unknown>,
   ) {
     const response = await fetch(
       'https://api.paystack.co/transaction/initialize',
@@ -46,7 +40,7 @@ export class PaystackService {
     return responseData.data;
   }
 
-  verifySignature(signature: string, event: any): boolean {
+  verifySignature(signature: string, event: PaystackWebhookEvent): boolean {
     const secret = process.env.PAYSTACK_SECRET_KEY as string;
     const hash = crypto
       .createHmac('sha512', secret)

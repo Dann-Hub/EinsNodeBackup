@@ -1,12 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import * as ExcelJS from 'exceljs';
-import { Member, Payment, MemberCategory } from '@prisma/client';
+import { MemberCategory } from '@prisma/client';
 import { Prisma } from '@prisma/client';
+
+export type MemberWithGuardian = Prisma.MemberGetPayload<{
+  include: { guardian: true };
+}>;
+
+export type PaymentWithRelations = Prisma.PaymentGetPayload<{
+  include: { member: true; recordedBy: true };
+}>;
+
 /**
  * Interface to ensure type safety for the summary report
  */
-interface SummaryReport {
+export interface SummaryReport {
   totalMembers: number;
   activeMembers: number;
   alumniMembers: number;
@@ -20,16 +29,14 @@ export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
   // --- EXISTING METHODS ---
-  async getMembersReport(): Promise<(Member & { guardian: any })[]> {
+  async getMembersReport(): Promise<MemberWithGuardian[]> {
     return this.prisma.member.findMany({
       include: { guardian: true },
       orderBy: { firstName: 'asc' },
     });
   }
 
-  async getPaymentsReport(): Promise<
-    (Payment & { member: any; recordedBy: any })[]
-  > {
+  async getPaymentsReport(): Promise<PaymentWithRelations[]> {
     return this.prisma.payment.findMany({
       include: { member: true, recordedBy: true },
       orderBy: { paymentDate: 'desc' },

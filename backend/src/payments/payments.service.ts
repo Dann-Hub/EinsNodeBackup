@@ -22,49 +22,13 @@ import { PaystackService } from './paystack.service';
 
 //******* END OF PAYSTACK **********//
 
-// --- TYPES & INTERFACES ---
-export type ActiveUserPayload = {
-  id: string;
-  email: string;
-  userName?: string | null;
-  role?: string;
-};
-
-interface ExcelPaymentRow {
-  rowNumber: number;
-  identifier: string;
-  amount: number;
-  type: string;
-  academicYear: string;
-  method: string;
-  paymentChannel: string;
-  reference: string | null;
-}
-
-interface ExcelValueObject {
-  text?: string | number;
-  result?: string | number;
-  richText?: Array<{ text: string }>;
-}
-
-export interface PaystackWebhookEvent {
-  event: string;
-  data: {
-    reference: string;
-    amount: number;
-    customer?: { email?: string };
-    channel?: string;
-    metadata: {
-      memberIdentifier: string;
-      paymentType: string;
-      academicYear: string;
-      purpose?: string;
-      userId: string;
-    };
-    // Include this so TS doesn't complain about other Paystack fields
-    [key: string]: unknown;
-  };
-}
+import { ActiveUserPayload } from '../common/types/active-user.type';
+import {
+  ExcelPaymentRow,
+  ExcelReportRow,
+  ExcelValueObject,
+  PaystackWebhookEvent,
+} from './payments.types';
 
 @Injectable()
 export class PaymentsService {
@@ -379,7 +343,7 @@ export class PaymentsService {
 
     // 5. Format the breakdown into a clean object
     // We separate configured dues items from other types (like donations)
-    const duesRevenue = {};
+    const duesRevenue: Record<string, number> = {};
     let donationRevenue = 0;
 
     typeBreakdown.forEach((item) => {
@@ -399,7 +363,7 @@ export class PaymentsService {
 
     // Calculate total for all "Dues" categories combined
     const totalDuesCollected = Object.values(duesRevenue).reduce(
-      (acc: number, cur: number) => acc + cur,
+      (acc, cur) => acc + cur,
       0,
     );
 
@@ -457,7 +421,7 @@ export class PaymentsService {
     ];
     worksheet.getRow(1).font = { bold: true };
 
-    let reportData: any[] = [];
+    let reportData: ExcelReportRow[] = [];
 
     // Logic 1: Paid Records (all, full, partial)
     if (['all', 'full', 'partial'].includes(exportType)) {
@@ -1215,7 +1179,6 @@ export class PaymentsService {
   }
 
   // Ensure your webhook method matches the name the controller is calling
-  // Change body: any to body: PaystackWebhookEvent
   async handleWebhook(body: PaystackWebhookEvent, signature: string) {
     if (!this.paystackService.verifySignature(signature, body)) {
       throw new UnauthorizedException('Invalid Paystack Signature');

@@ -9,19 +9,13 @@ import { CreateDuesConfigDto } from './dto/create-dues-config.dto';
 import { UpdateDuesConfigDto } from './dto/update-dues-config.dto';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AcademicYearsService } from '../academic-years/academic-years.service';
+import { ActiveUserPayload } from '../common/types/active-user.type';
 
 interface QueryWhere {
   itemName?: { contains: string; mode: 'insensitive' | 'default' };
   year?: string;
   isActive?: boolean;
 }
-
-export type ActiveUserPayload = {
-  id: string;
-  email: string;
-  userName?: string;
-  role?: string;
-};
 
 @Injectable()
 export class DuesConfigService {

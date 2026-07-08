@@ -8,10 +8,10 @@ import { Request } from 'express';
 export class AuditLogsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private safeJson(data: any): any {
+  private safeJson(data: unknown): Prisma.InputJsonValue | null {
     if (!data) return null;
     try {
-      return JSON.parse(JSON.stringify(data));
+      return JSON.parse(JSON.stringify(data)) as Prisma.InputJsonValue;
     } catch (error) {
       console.warn('Failed to safely serialize audit log snapshot:', error);
       return null;
@@ -24,7 +24,7 @@ export class AuditLogsService {
     user?: { id?: string; email?: string; userName?: string | null } | null,
     entityId?: string,
     description?: string,
-    snapshots?: { before?: any; after?: any },
+    snapshots?: { before?: unknown; after?: unknown },
     req?: Request,
     tx?: Prisma.TransactionClient,
     fallbackMember?: {
