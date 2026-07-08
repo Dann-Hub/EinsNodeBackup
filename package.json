@@ -15,7 +15,7 @@
     "build:frontend": "pnpm --filter frontend build",
     "lint": "pnpm -r lint",
     "test": "pnpm --filter backend test",
-    "db:push": "pnpm --filter backend prisma db push",
-    "db:seed": "pnpm --filter backend prisma db seed"
+    "db:push": "pnpm --filter backend exec prisma db push",
+    "db:seed": "pnpm --filter backend exec prisma db seed"
   }
 }
