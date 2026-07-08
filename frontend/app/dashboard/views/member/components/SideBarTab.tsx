@@ -24,10 +24,8 @@ const Sidebar: React.FC<SidebarProps> = ({ member, activeTab, setActiveTab, onLo
     const router = useRouter();
 
     // Safely format the user's name
-    const name = user?.userName
+    const name = user?.name || user?.email || 'User'
     const email = user?.email
-        // ? [member.firstName, member.lastName].filter(Boolean).join(' ')
-        // 'Loading...';
 
     // Wrapper function to change tab and close sidebar/menus on mobile
     const handleTabClick = (tab: string) => {

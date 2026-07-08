@@ -1,22 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import Image from 'next/image'; // <-- Added Image import
+import Image from 'next/image';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import { User, Settings, LogOut, ChevronDown } from 'lucide-react';
-
-interface User {
-    id: string;
-    email: string;
-    userName?: string; // <--- Add this line!
-}
 
 export default function Navbar() {
     const { user, logout } = useAuth();
     const router = useRouter();
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-    const name = user?.userName
+    const name = user?.name || user?.email || 'User'
     const email = user?.email
     const handleLogout = async () => {
         setIsDropdownOpen(false);
