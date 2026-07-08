@@ -1,7 +1,12 @@
 import React from 'react';
 import { Camera, Mail, Lock } from 'lucide-react';
+import type { Member } from '@/types';
 
-const UserSettings = ({ member }: any) => {
+interface UserSettingsProps {
+    member?: Member | null;
+}
+
+const UserSettings = ({ member }: UserSettingsProps) => {
     return (
         <div className="max-w-3xl bg-white rounded-xl shadow-sm border border-slate-200 animate-in slide-in-from-bottom-4 duration-500">
             <div className="p-6 border-b border-slate-100">
@@ -12,7 +17,7 @@ const UserSettings = ({ member }: any) => {
                 <div className="flex items-center gap-8 p-6 bg-slate-50 rounded-xl">
                     <div className="relative">
                         <div className="w-24 h-24 rounded-full bg-slate-200 border-4 border-white shadow-md overflow-hidden">
-                            <img src={member.photoUrl || "/api/placeholder/100/100"} alt="profile" />
+                            <img src={member?.photoUrl || "/api/placeholder/100/100"} alt="profile" />
                         </div>
                         <button className="absolute bottom-0 right-0 p-2 bg-[#0f172a] text-white rounded-full hover:bg-slate-800 transition-all">
                             <Camera size={16} />
@@ -26,7 +31,7 @@ const UserSettings = ({ member }: any) => {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <InputGroup label="Institutional Email" icon={<Mail size={18}/>} placeholder={member.email} />
+                    <InputGroup label="Institutional Email" icon={<Mail size={18}/>} placeholder={member?.email ?? undefined} />
                     <InputGroup label="Current Password" icon={<Lock size={18}/>} type="password" />
                     <InputGroup label="New Password" icon={<Lock size={18}/>} type="password" />
                     <InputGroup label="Confirm Password" icon={<Lock size={18}/>} type="password" />
@@ -42,7 +47,14 @@ const UserSettings = ({ member }: any) => {
     );
 };
 
-const InputGroup = ({ label, icon, type = "text", placeholder }: any) => (
+interface InputGroupProps {
+    label: string;
+    icon: React.ReactNode;
+    type?: string;
+    placeholder?: string;
+}
+
+const InputGroup = ({ label, icon, type = "text", placeholder }: InputGroupProps) => (
     <div className="space-y-1.5">
         <label className="text-[10px] font-bold text-slate-500 uppercase ml-1 tracking-wider">{label}</label>
         <div className="relative">

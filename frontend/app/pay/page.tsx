@@ -7,29 +7,42 @@ import {
     Wallet, ShieldCheck, CheckCircle2, Landmark,
     Smartphone, Loader2, X, ChevronRight, UserPlus, Fingerprint
 } from 'lucide-react';
+import type { Member, DuesConfig, Payment } from '@/types';
 
 const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL;
 
 type ModalStep = 'CLOSED' | 'IDENTIFIER' | 'REGISTER' | 'CONFIRM_AMOUNT';
 
+interface PaymentSuccessInfo {
+    id: string;
+}
+
 const PublicPayments = () => {
-    const [dues, setDues] = useState<any[]>([]);
+    const [dues, setDues] = useState<DuesConfig[]>([]);
     const [loading, setLoading] = useState(true);
 
     // Modal & Flow State
     const [modalStep, setModalStep] = useState<ModalStep>('CLOSED');
-    const [selectedBill, setSelectedBill] = useState<any>(null);
+    const [selectedBill, setSelectedBill] = useState<DuesConfig | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
-    const [paymentSuccess, setPaymentSuccess] = useState<any>(null);
+    const [paymentSuccess, setPaymentSuccess] = useState<PaymentSuccessInfo | null>(null);
 
     // Member State
     const [identifierInput, setIdentifierInput] = useState('');
-    const [verifiedMember, setVerifiedMember] = useState<any>(null);
+    const [verifiedMember, setVerifiedMember] = useState<Member | null>(null);
     const [calculatedBalance, setCalculatedBalance] = useState<number>(0);
     const [payAmount, setPayAmount] = useState<string>('');
 
     // Quick Registration State (Added level and programme)
-    const [regForm, setRegForm] = useState({
+    const [regForm, setRegForm] = useState<{
+        firstName: string;
+        lastName: string;
+        email: string;
+        phone: string;
+        programme: string;
+        level: string;
+        indexNumber?: string;
+    }>({
         firstName: '', lastName: '', email: '', phone: '', programme: '', level: ''
     });
 
@@ -49,7 +62,7 @@ const PublicPayments = () => {
             try {
                 const res = await fetch(`${API_BASE}/dues-config?isActive=true`);
                 if (res.ok) {
-                    const data = await res.json();
+                    const data = await res.json() as DuesConfig[];
                     setDues(data);
                 }
             } catch (err) {
@@ -62,7 +75,7 @@ const PublicPayments = () => {
     }, []);
 
     // --- 3. MODAL HANDLERS ---
-    const openPaymentFlow = (bill: any) => {
+    const openPaymentFlow = (bill: DuesConfig) => {
         setSelectedBill(bill);
         setModalStep('IDENTIFIER');
     };
@@ -81,26 +94,26 @@ const PublicPayments = () => {
     // --- 4. STEP: VERIFY IDENTIFIER ---
     const verifyIdentifier = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!identifierInput.trim()) return;
+        if (!identifierInput.trim() || !selectedBill) return;
 
         setIsProcessing(true);
         try {
             const res = await fetch(`${API_BASE}/members/${identifierInput}`);
 
             if (res.ok) {
-                const memberData = await res.json();
+                const memberData = await res.json() as Member;
                 setVerifiedMember(memberData);
 
                 const historyRes = await fetch(`${API_BASE}/payments/history/${identifierInput}`);
                 let balance = Number(selectedBill.amount);
 
                 if (historyRes.ok) {
-                    const historyData = await historyRes.json();
+                    const historyData = await historyRes.json() as { payments: Payment[] };
                     const itemNameUpper = selectedBill.itemName.toUpperCase();
 
                     const paidAmount = historyData.payments
-                        .filter((p: any) => p.paymentType.toUpperCase() === itemNameUpper && String(p.academicYear) === String(selectedBill.year))
-                        .reduce((sum: number, p: any) => sum + Number(p.amount), 0);
+                        .filter((p) => p.paymentType.toUpperCase() === itemNameUpper && String(p.academicYear) === String(selectedBill.year))
+                        .reduce((sum, p) => sum + Number(p.amount), 0);
 
                     balance = Math.max(0, balance - paidAmount);
                 }
@@ -131,6 +144,7 @@ const PublicPayments = () => {
     // --- 5. STEP: QUICK REGISTER ---
     const handleRegistration = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!selectedBill) return;
         setIsProcessing(true);
 
         try {
@@ -146,18 +160,18 @@ const PublicPayments = () => {
             });
 
             if (!res.ok) {
-                const error = await res.json();
+                const error = await res.json() as { message?: string };
                 throw new Error(error.message || "Failed to register profile");
             }
 
-            const newMember = await res.json();
+            const newMember = await res.json() as Member;
             setVerifiedMember(newMember);
             setCalculatedBalance(Number(selectedBill.amount));
             setPayAmount(String(selectedBill.amount));
             setModalStep('CONFIRM_AMOUNT');
 
-        } catch (error: any) {
-            alert(error.message);
+        } catch (error) {
+            alert(error instanceof Error ? error.message : "Failed to register profile");
         } finally {
             setIsProcessing(false);
         }
@@ -166,6 +180,8 @@ const PublicPayments = () => {
     // --- 6. STEP: PROCESS PAYMENT ---
     const handlePayment = async (e: React.FormEvent) => {
         e.preventDefault();
+
+        if (!verifiedMember || !selectedBill) return;
 
         if (Number(payAmount) <= 0 || Number(payAmount) > calculatedBalance) {
             alert(`Please enter a valid amount. Maximum allowed is GHS ${calculatedBalance}`);
@@ -197,7 +213,7 @@ const PublicPayments = () => {
 
             if (!initRes.ok) {
                 // This will extract the REAL error from NestJS
-                const errData = await initRes.json().catch(() => null);
+                const errData = await initRes.json().catch(() => null) as { message?: string | string[] } | null;
                 console.error("Backend Error Details:", errData);
 
                 // Extract class-validator array messages if they exist
@@ -208,8 +224,8 @@ const PublicPayments = () => {
                 throw new Error(errorMessage || "Failed to initialize secure payment");
             }
 
-            const { access_code, reference } = await initRes.json();
-            const paystack = new (window as any).PaystackPop();
+            const { access_code, reference } = await initRes.json() as { access_code: string; reference: string };
+            const paystack = new window.PaystackPop();
 
             paystack.resumeTransaction(access_code, {
                 onSuccess: () => {
@@ -219,10 +235,10 @@ const PublicPayments = () => {
                 },
                 onCancel: () => setIsProcessing(false)
             });
-        } catch (err: any) {
+        } catch (err) {
             console.error("Full Error:", err);
             // This will now alert the ACTUAL error from NestJS!
-            alert(`Backend Error: ${err.message}`);
+            alert(`Backend Error: ${err instanceof Error ? err.message : 'Payment initialization failed'}`);
             setIsProcessing(false);
         }
     };
@@ -277,7 +293,7 @@ const PublicPayments = () => {
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {dues.map((bill: any) => (
+                        {dues.map((bill) => (
                             <div key={bill.id} className="bg-white p-6 rounded-[2rem] border-2 border-slate-100 hover:border-[#EAB308] hover:shadow-xl transition-all relative overflow-hidden group flex flex-col">
                                 <div className="absolute top-0 right-0 p-4 transition-transform duration-500 opacity-5 group-hover:scale-110 text-[#EAB308]">
                                     <Landmark size={100} />

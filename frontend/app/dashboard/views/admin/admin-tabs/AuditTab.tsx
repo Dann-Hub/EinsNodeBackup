@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     Search, Eye, X, Clock, User, Activity,
-    Globe, Calendar, Filter, ChevronLeft,
-    ChevronRight, AlertCircle, LogOut
+    Globe, Filter, ChevronLeft,
+    ChevronRight, AlertCircle
 } from 'lucide-react';
 import { format } from 'date-fns';
 import dynamic from 'next/dynamic';
@@ -102,7 +102,10 @@ const AuditLogDashboard = () => {
         performFetch();
 
         return () => { isMounted = false; };
-        // We only listen to these specific state changes to trigger a re-fetch
+        // We only listen to these specific state changes to trigger a re-fetch;
+        // `search` is intentionally excluded since it's only applied when the user
+        // submits the filter form (see handleApplyFilters), not on every keystroke.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [page, entity, refreshTrigger]);
 
     const handleApplyFilters = (e: React.FormEvent) => {
@@ -250,14 +253,14 @@ const AuditLogDashboard = () => {
                             <div className="flex gap-2">
                                 <button
                                     disabled={page === 1}
-                                    onClick={() => setPage(p => p - 1)}
+                                    onClick={() => handlePageChange(page - 1)}
                                     className="p-2 bg-white border border-slate-200 rounded-lg disabled:opacity-30 hover:bg-slate-50 transition-colors"
                                 >
                                     <ChevronLeft className="h-4 w-4" />
                                 </button>
                                 <button
                                     disabled={page >= meta.totalPages}
-                                    onClick={() => setPage(p => p + 1)}
+                                    onClick={() => handlePageChange(page + 1)}
                                     className="p-2 bg-white border border-slate-200 rounded-lg disabled:opacity-30 hover:bg-slate-50 transition-colors"
                                 >
                                     <ChevronRight className="h-4 w-4" />

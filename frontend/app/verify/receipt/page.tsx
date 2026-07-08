@@ -18,14 +18,6 @@ import {
     faShieldHalved
 } from '@fortawesome/free-solid-svg-icons';
 
-// --- Theme Constants ---
-const COLORS = {
-    primary: "#6366f1",
-    success: "#10b981",
-    danger: "#f43f5e",
-    base: "#f8fafc"
-};
-
 interface ResultRowProps {
     index?: number;
     icon: IconProp;
@@ -94,7 +86,6 @@ export default function VerifyReceiptPage() {
 
             runAutoVerify();
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [urlReceiptNo]);
 
     // Manual button click handler

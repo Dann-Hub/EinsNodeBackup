@@ -71,7 +71,7 @@ const DuesConfigDashboard = () => {
             ]);
             setConfigs(configsData);
             setActiveSession(activeYearData.userName || 'None Active');
-        } catch (err) {
+        } catch {
             toast.error('Sync failed. Please check your connection.');
         } finally {
             setLoading(false);

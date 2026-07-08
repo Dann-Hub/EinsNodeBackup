@@ -1,11 +1,10 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from 'react';
-import Image from 'next/image';
 import {
     User, Mail, Phone, BookOpen, GraduationCap,
     Fingerprint, MapPin, ShieldCheck, IdCard,
-    Hash, Info, Download, AlertCircle, Calendar, Camera
+    Hash, Download, AlertCircle, Calendar, Camera
 } from 'lucide-react';
 
 const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL;
@@ -81,17 +80,17 @@ const MemberProfile = () => {
                     try {
                         const parsed = JSON.parse(rawText);
                         errorMsg = parsed.message || errorMsg;
-                    } catch (e) {
+                    } catch {
                         errorMsg = rawText || errorMsg;
                     }
                     throw new Error(`[Status ${response.status}] ${errorMsg}`);
                 }
 
-                const data = await response.json();
+                const data = await response.json() as MemberProfileData;
                 setMember(data);
-            } catch (err: any) {
+            } catch (err) {
                 console.error("Fetch Catch Block:", err);
-                setError(err.message || "Could not load profile details.");
+                setError(err instanceof Error ? err.message : "Could not load profile details.");
             } finally {
                 setLoading(false);
             }
@@ -132,9 +131,9 @@ const MemberProfile = () => {
 
             // Reload to display the new image
             window.location.reload();
-        } catch (err: any) {
+        } catch (err) {
             console.error("Upload error:", err);
-            alert(err.message || "Could not upload photo. Are you authorized?");
+            alert(err instanceof Error ? err.message : "Could not upload photo. Are you authorized?");
         } finally {
             setIsUploading(false);
             if (fileInputRef.current) fileInputRef.current.value = ''; // Reset input

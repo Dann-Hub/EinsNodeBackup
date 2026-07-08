@@ -348,7 +348,7 @@ export default function MembersTab() {
                                         </span>
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium space-x-1.5">
-                                        <button onClick={() => handleViewMemberDetails(member.indexNumber || member.referenceNumber || '')} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 hover:text-[#091530] transition" title="Payment History">
+                                        <button onClick={() => handleViewMemberDetails(member.indexNumber || member.referenceNumber || '')} disabled={selectedMemberLoading} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 hover:text-[#091530] transition disabled:opacity-40" title="Payment History">
                                             <EyeIcon />
                                         </button>
                                         <button onClick={() => handleStartEdit(member)} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 hover:text-blue-600 transition" title="Edit Record">

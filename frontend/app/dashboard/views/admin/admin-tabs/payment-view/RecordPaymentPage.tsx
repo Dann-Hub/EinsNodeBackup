@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import {
     User, Search, CheckCircle2, Upload, FileDown,
-    Loader2, AlertCircle, Trash2, Database, DollarSign, Tag, Download
+    Loader2, AlertCircle, DollarSign, Download
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 

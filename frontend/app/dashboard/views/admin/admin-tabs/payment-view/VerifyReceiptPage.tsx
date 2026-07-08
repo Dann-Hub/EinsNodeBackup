@@ -1,7 +1,7 @@
 "use client";
 
 import React, {useState} from 'react';
-import {motion, AnimatePresence, useAnimation} from 'framer-motion';
+import {motion, AnimatePresence} from 'framer-motion';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {IconProp} from '@fortawesome/fontawesome-svg-core';
 import {
@@ -16,14 +16,6 @@ import {
     faFingerprint,
     faShieldHalved
 } from '@fortawesome/free-solid-svg-icons';
-
-// --- Theme Constants ---
-const COLORS = {
-    primary: "#6366f1", // Indigo
-    success: "#10b981", // Emerald
-    danger: "#f43f5e",  // Rose
-    base: "#f8fafc"     // Slate 50 (Off-White Base)
-};
 
 interface ResultRowProps {
     index?: number; // Made optional with ? just in case you don't always pass it

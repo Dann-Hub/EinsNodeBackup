@@ -2,11 +2,12 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { Receipt, Download, Loader2, Search } from 'lucide-react';
+import type { Payment } from '@/types';
 
 const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL;
 
 const PaymentHistory = () => {
-    const [payments, setPayments] = useState<any[]>([]);
+    const [payments, setPayments] = useState<Payment[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState("");
 
@@ -41,7 +42,7 @@ const PaymentHistory = () => {
                     throw new Error(error.message);
                 }
 
-                const historyData = await historyResponse.json();
+                const historyData = await historyResponse.json() as Payment[];
                 setPayments(Array.isArray(historyData) ? historyData : []);
             } catch (err) {
                 console.error("❌ FETCH ERROR:", err);
@@ -96,7 +97,7 @@ const PaymentHistory = () => {
             {/* LIST */}
             <div className="space-y-4">
                 {processedPayments.length > 0 ? (
-                    processedPayments.map((payment: any) => (
+                    processedPayments.map((payment) => (
                         <div key={payment.id} className="bg-white border border-slate-200 rounded-[1.5rem] p-6 flex items-center justify-between shadow-sm hover:border-slate-300 transition-all">
                             <div className="flex items-center gap-5">
                                 <div className="p-3 bg-slate-50 rounded-2xl">

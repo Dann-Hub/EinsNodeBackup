@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 // import Sidebar from './components/Sidebar';
 // import DashboardHome from './views/DashboardHome';
 // import UserSettings from "@/app/dashboard/views/member/member-tabs/SettingsTab";
-import { Bell } from 'lucide-react';
 import Sidebar from "@/app/dashboard/views/member/components/SideBarTab";
 import ProfileTab from "@/app/dashboard/views/member/member-tabs/ProfileTab";
 import UserSettings from "@/app/dashboard/views/member/member-tabs/SettingsTab";
@@ -28,7 +27,7 @@ const MembersView = () => {
             case 'payments':
                 return <Payments/>;
             default:
-                return <DashboardHome/>;
+                return <DashboardHome setActiveTab={setActiveTab} />;
         }
     };
 
@@ -38,7 +37,6 @@ const MembersView = () => {
             <Sidebar
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
-                onLogout={() => console.log('Logout logic')}
             />
 
             {/* 2. Main Area */}

@@ -4,28 +4,25 @@ import {
     LayoutDashboard, User, CreditCard, History, Settings, LogOut, Menu, X, ChevronUp
 } from 'lucide-react';
 import {useAuth} from "@/context/AuthContext";
-import {useRouter} from "next/navigation";
+import type { Member } from "@/types";
 
 const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL;
 
 interface SidebarProps {
-    member?: any; // Added member prop for the profile data
+    member?: Member | null; // Added member prop for the profile data
     activeTab: string;
     setActiveTab: (tab: string) => void;
-    onLogout: () => void;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ member, activeTab, setActiveTab, onLogout }) => {
+const Sidebar: React.FC<SidebarProps> = ({ member, activeTab, setActiveTab }) => {
     // State to control mobile sidebar visibility
     const [isOpen, setIsOpen] = useState(false);
     // State to control the bottom profile popup menu
     const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
     const { user, logout } = useAuth();
-    const router = useRouter();
 
     // Safely format the user's name
     const name = user?.name || user?.email || 'User'
-    const email = user?.email
 
     // Wrapper function to change tab and close sidebar/menus on mobile
     const handleTabClick = (tab: string) => {
@@ -41,7 +38,6 @@ const Sidebar: React.FC<SidebarProps> = ({ member, activeTab, setActiveTab, onLo
         logout();
     };
 
-    // @ts-ignore
     return (
         <>
             {/* 1. MOBILE HAMBURGER BUTTON */}

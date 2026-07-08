@@ -31,7 +31,12 @@ export const AuditLogViewer = () => {
     useDashboardSocket('admin_dashboard_updated', loadLogs);
 
     useEffect(() => {
-        loadLogs();
+        // Buffer the fetch to prevent the setLoading()-style cascading render
+        const runFetch = async () => {
+            await Promise.resolve();
+            loadLogs();
+        };
+        runFetch();
     }, [loadLogs]);
 
     return (

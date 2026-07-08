@@ -12,7 +12,6 @@ import DuesConfigTab from "@/app/dashboard/views/admin/admin-tabs/DuesConfigTab"
 import DashboardTab from "@/app/dashboard/views/admin/admin-tabs/DashboardTab";
 import MembersTab from "@/app/dashboard/views/admin/admin-tabs/MembersTab";
 import AuditTab from "@/app/dashboard/views/admin/admin-tabs/AuditTab";
-import PaymentTab from "@/app/dashboard/views/admin/admin-tabs/PaymentTab";
 import PlaceholderTab from "@/app/dashboard/views/admin/admin-tabs/PlaceholderTab";
 import PaymentSummaryPage from "@/app/dashboard/views/admin/admin-tabs/payment-view/PaymentSummaryPage";
 import PaymentListPage from "@/app/dashboard/views/admin/admin-tabs/payment-view/PaymentListPage";
@@ -21,7 +20,7 @@ import VerifyReceiptPage from "@/app/dashboard/views/admin/admin-tabs/payment-vi
 import DebtorsListPage from "@/app/dashboard/views/admin/admin-tabs/payment-view/DebtorsList"; // Add these for the arrows
 
 export default function AdminView() {
-    const { user } = useAuth();
+    useAuth();
     const [activeTab, setActiveTab] = useState('Dashboard');
     const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({ 'System Settings': false });
 

@@ -52,6 +52,8 @@ export interface PaystackWebhookEvent {
   data: {
     reference: string;
     amount: number;
+    customer?: { email?: string };
+    channel?: string;
     metadata: {
       memberIdentifier: string;
       paymentType: string;
@@ -635,6 +637,10 @@ export class PaymentsService {
     req: Request,
   ) {
     const workbook = new Workbook();
+    // This monorepo has multiple @types/node versions installed, so exceljs's
+    // Buffer type and this file's Buffer type are structurally incompatible at
+    // the type level even though both are the same Node Buffer at runtime.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
     await workbook.xlsx.load(fileBuffer as any);
     const worksheet = workbook.getWorksheet(1);
     if (!worksheet) throw new BadRequestException('Invalid worksheet.');
@@ -1154,7 +1160,7 @@ export class PaymentsService {
 
   // ---------------------------------------------------------
   // 1. INITIALIZE: Call this from your frontend "Pay" button
-  async initializePayment(dto: CreatePaymentDto, user: any) {
+  async initializePayment(dto: CreatePaymentDto, user?: ActiveUserPayload) {
     // 1. Fetch the member securely from the database
     const member = await this.membersService.findOne(dto.memberIdentifier);
 
@@ -1220,7 +1226,7 @@ export class PaymentsService {
     }
   }
 
-  async recordVerifiedPayment(data: any) {
+  async recordVerifiedPayment(data: PaystackWebhookEvent['data']) {
     console.log('PAYSTACK WEBHOOK PAYLOAD:', JSON.stringify(data, null, 2));
     const rawAmount = data.amount / 100;
     const transactionId = data.reference;

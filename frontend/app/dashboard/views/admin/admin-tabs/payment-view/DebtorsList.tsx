@@ -3,10 +3,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import {
-    UserMinus, Search, Download, Filter,
-    AlertCircle, Loader2, User, ArrowRight, Wallet, History, RotateCcw
+    UserMinus, Download,
+    AlertCircle, Loader2, User, Wallet, History, RotateCcw
 } from 'lucide-react';
-import { motion } from 'framer-motion';
 
 // Define exactly what the backend sends to the frontend
 interface DebtorRecord {
@@ -79,7 +78,7 @@ export default function DebtorsListPage() {
                         debtType: 'ALL'
                     });
                 }
-            } catch (err) {
+            } catch {
                 toast.error("Failed to load billing configurations");
             }
         };

@@ -1,22 +1,31 @@
 import React from 'react';
 import { Wallet, CircleAlert, CheckCircle2 } from 'lucide-react';
+import type { Member, DuesConfig, Payment, AuditLogEntry } from '@/types';
 
-const DashboardHome = ({ member, duesConfigs, myPayments, auditLogs, setActiveTab }: any) => {
+interface DashboardHomeProps {
+    member?: Member | null;
+    duesConfigs?: DuesConfig[];
+    myPayments?: Payment[];
+    auditLogs?: AuditLogEntry[];
+    setActiveTab: (tab: string) => void;
+}
+
+const DashboardHome = ({ member, duesConfigs = [], myPayments = [], auditLogs = [], setActiveTab }: DashboardHomeProps) => {
     const getBalance = (itemName: string) => {
-        const config = duesConfigs.find((c: any) => c.itemName === itemName);
-        const payment = myPayments.find((p: any) => p.paymentType === itemName);
+        const config = duesConfigs.find((c) => c.itemName === itemName);
+        const payment = myPayments.find((p) => p.paymentType === itemName);
         const paid = payment ? payment.amount : 0;
-        return config.amount - paid;
+        return (config?.amount ?? 0) - paid;
     };
 
-    const totalDebt = (duesConfigs || []).reduce((acc: number, curr: any) => acc + getBalance(curr.itemName), 0);
+    const totalDebt = duesConfigs.reduce((acc, curr) => acc + getBalance(curr.itemName), 0);
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <StatCard title="Outstanding" amount={`GHS ${totalDebt.toFixed(2)}`} icon={<CircleAlert className="text-red-500" />} sub="Action required" />
-                <StatCard title="Total Paid" amount={`GHS ${(myPayments || []).reduce((a:any,b:any)=>a+b.amount, 0).toFixed(2)}`} icon={<CheckCircle2 className="text-green-500" />} sub="Current year" />
-                <StatCard title="Status" amount="ACTIVE" icon={<div className="w-3 h-3 bg-green-500 rounded-full animate-pulse"/>} sub={member?.programme} />
+                <StatCard title="Total Paid" amount={`GHS ${myPayments.reduce((a, b) => a + b.amount, 0).toFixed(2)}`} icon={<CheckCircle2 className="text-green-500" />} sub="Current year" />
+                <StatCard title="Status" amount="ACTIVE" icon={<div className="w-3 h-3 bg-green-500 rounded-full animate-pulse"/>} sub={member?.programme ?? undefined} />
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -27,7 +36,7 @@ const DashboardHome = ({ member, duesConfigs, myPayments, auditLogs, setActiveTa
                             <button onClick={() => setActiveTab('payments')} className="text-sm font-bold text-[#eab308] hover:underline">View All</button>
                         </div>
                         <div className="divide-y divide-slate-100">
-                            {duesConfigs?.map((item: any) => {
+                            {duesConfigs.map((item) => {
                                 const balance = getBalance(item.itemName);
                                 return (
                                     <div key={item.id} className="p-6 flex items-center justify-between hover:bg-slate-50 transition-colors">
@@ -57,7 +66,7 @@ const DashboardHome = ({ member, duesConfigs, myPayments, auditLogs, setActiveTa
                 <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 h-fit">
                     <h3 className="font-bold text-lg text-[#0f172a] mb-6">Activity</h3>
                     <div className="space-y-6">
-                        {auditLogs?.map((log: any, i: number) => (
+                        {auditLogs.map((log, i) => (
                             <div key={i} className="flex gap-4">
                                 <div className="relative">
                                     <div className="w-2 h-2 mt-2 bg-[#eab308] rounded-full z-10 relative"></div>
@@ -77,7 +86,14 @@ const DashboardHome = ({ member, duesConfigs, myPayments, auditLogs, setActiveTa
     );
 };
 
-const StatCard = ({ title, amount, icon, sub }: any) => (
+interface StatCardProps {
+    title: string;
+    amount: string;
+    icon: React.ReactNode;
+    sub?: string;
+}
+
+const StatCard = ({ title, amount, icon, sub }: StatCardProps) => (
     <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 relative group">
         <div className="absolute top-0 right-0 p-4 opacity-10">{icon}</div>
         <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-1">{title}</p>

@@ -52,7 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     // FIX: If the response is 401 (no valid cookie), explicitly clear the user
                     setUser(null);
                 }
-            } catch (error) {
+            } catch {
                 console.error("Session check failed");
                 setUser(null);
             } finally {

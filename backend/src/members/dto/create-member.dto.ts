@@ -40,8 +40,7 @@ export class CreateMemberDto {
   @Transform(
     ({ value }) =>
       (typeof value === 'string' ? value.trim().toLowerCase() : value) as
-        | string
-        | undefined,
+        string | undefined,
   )
   email?: string;
 

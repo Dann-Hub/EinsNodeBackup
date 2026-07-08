@@ -5,6 +5,13 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { Request } from 'express';
 
+export interface ActiveUser {
+  id: string;
+  email: string;
+  userName?: string;
+  role?: string;
+}
+
 @Injectable()
 export class UsersService {
   constructor(
@@ -35,7 +42,7 @@ export class UsersService {
   async update(
     id: string,
     dto: UpdateUserDto,
-    activeUser: any,
+    activeUser: ActiveUser,
     req: Request,
   ): Promise<User> {
     const beforeState = await this.findOne(id);
@@ -67,7 +74,11 @@ export class UsersService {
     return updatedUser;
   }
 
-  async remove(id: string, activeUser: any, req: Request): Promise<void> {
+  async remove(
+    id: string,
+    activeUser: ActiveUser,
+    req: Request,
+  ): Promise<void> {
     const user = await this.findOne(id);
 
     await this.prisma.user.delete({

@@ -1,19 +1,31 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import {
-    Calendar, DollarSign, TrendingUp, Users,
-    ArrowRight, Filter, Search, Download
+    DollarSign, TrendingUp, Users,
+    Filter
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 
+interface PaymentSummary {
+    academicYearLabel?: string;
+    totalRevenue?: number;
+    academicYearRevenue?: number;
+    totalDuesCollected?: number;
+    donationRevenue?: number;
+    totalPayments?: number;
+    duesBreakdown?: Record<string, number>;
+}
+
+type StatCardColor = 'indigo' | 'emerald' | 'purple' | 'amber';
+
 export default function PaymentSummaryPage() {
-    const [summary, setSummary] = useState<any>(null);
+    const [summary, setSummary] = useState<PaymentSummary | null>(null);
     const [dateRange, setDateRange] = useState({ start: '', end: '' });
     const [loading, setLoading] = useState(true);
 
-    const fetchSummary = async () => {
+    const fetchSummary = useCallback(async () => {
         setLoading(true);
         try {
             const params = new URLSearchParams();
@@ -23,16 +35,23 @@ export default function PaymentSummaryPage() {
             const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payments/summary?${params}`, {
                 credentials: 'include'
             });
-            const data = await res.json();
+            const data = await res.json() as PaymentSummary;
             setSummary(data);
-        } catch (err) {
+        } catch {
             toast.error("Failed to calculate financial summary");
         } finally {
             setLoading(false);
         }
-    };
+    }, [dateRange]);
 
-    useEffect(() => { fetchSummary(); }, []);
+    useEffect(() => {
+        // Buffer the fetch to prevent the setLoading() cascading render
+        const runFetch = async () => {
+            await Promise.resolve();
+            fetchSummary();
+        };
+        runFetch();
+    }, [fetchSummary]);
 
     return (
         <div className="p-8 space-y-8 bg-[#F8FAFC] min-h-screen">
@@ -61,9 +80,10 @@ export default function PaymentSummaryPage() {
                     </div>
                     <button
                         onClick={fetchSummary}
-                        className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-xs font-black uppercase tracking-widest hover:bg-indigo-700 transition-all"
+                        disabled={loading}
+                        className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-xs font-black uppercase tracking-widest hover:bg-indigo-700 transition-all disabled:opacity-50"
                     >
-                        Apply Filter
+                        {loading ? 'Loading...' : 'Apply Filter'}
                     </button>
                 </div>
             </header>
@@ -82,7 +102,7 @@ export default function PaymentSummaryPage() {
                         Dues Breakdown
                     </h3>
                     <div className="space-y-4">
-                        {summary?.duesBreakdown && Object.entries(summary.duesBreakdown).map(([name, amount]: any) => (
+                        {summary?.duesBreakdown && Object.entries(summary.duesBreakdown).map(([name, amount]) => (
                             <div key={name} className="flex items-center justify-between p-4 bg-slate-50 rounded-2xl border border-slate-100">
                                 <span className="font-bold text-slate-600">{name}</span>
                                 <span className="font-mono font-black text-indigo-600">GHS {Number(amount).toFixed(2)}</span>
@@ -109,8 +129,15 @@ export default function PaymentSummaryPage() {
     );
 }
 
-function StatCard({ title, val, icon, color }: any) {
-    const colors: any = { indigo: 'bg-indigo-600', emerald: 'bg-emerald-600', purple: 'bg-purple-600', amber: 'bg-amber-600' };
+interface StatCardProps {
+    title: string;
+    val: string;
+    icon: React.ReactNode;
+    color: StatCardColor;
+}
+
+function StatCard({ title, val, icon, color }: StatCardProps) {
+    const colors: Record<StatCardColor, string> = { indigo: 'bg-indigo-600', emerald: 'bg-emerald-600', purple: 'bg-purple-600', amber: 'bg-amber-600' };
     return (
         <motion.div whileHover={{ y: -5 }} className="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm flex items-center gap-5">
             <div className={`${colors[color]} p-4 rounded-2xl text-white shadow-lg`}>{icon}</div>
