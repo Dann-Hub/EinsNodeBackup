@@ -1,0 +1,49 @@
+# Builds and pushes both service images to Artifact Registry on every push,
+# on every branch. This only produces artifacts - it does not deploy them.
+# Build context is the repo root for both (see backend/Dockerfile and
+# frontend/Dockerfile - each needs the root lockfile/pnpm-workspace.yaml
+# plus the other package's package.json to resolve the pnpm workspace).
+substitutions:
+  _AR_HOSTNAME: europe-west1-docker.pkg.dev
+  _AR_REPOSITORY: einsnode
+  # Inlined into the frontend's client bundle at build time. Override this
+  # per-trigger once a real backend URL exists for that environment.
+  _NEXT_PUBLIC_BACKEND_API_URL: https://placeholder.example.com/api
+
+steps:
+  - id: Build backend
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -f
+      - backend/Dockerfile
+      - -t
+      - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}
+      - -t
+      - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}-${SHORT_SHA}
+      - .
+
+  - id: Build frontend
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -f
+      - frontend/Dockerfile
+      - --build-arg
+      - NEXT_PUBLIC_BACKEND_API_URL=${_NEXT_PUBLIC_BACKEND_API_URL}
+      - -t
+      - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}
+      - -t
+      - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}-${SHORT_SHA}
+      - .
+
+images:
+  - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}
+  - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}-${SHORT_SHA}
+  - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}
+  - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}-${SHORT_SHA}
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+timeout: 1200s
