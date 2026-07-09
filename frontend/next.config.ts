@@ -16,6 +16,13 @@ const nextConfig: NextConfig = {
                 port: '3001', // <--- This MUST be your backend port!
                 pathname: '/**',
             },
+            {
+                // Member photos are uploaded to Google Cloud Storage and
+                // served directly from storage.googleapis.com.
+                protocol: 'https',
+                hostname: 'storage.googleapis.com',
+                pathname: '/**',
+            },
         ],
     },
 };

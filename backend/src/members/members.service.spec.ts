@@ -4,6 +4,7 @@ import { Request } from 'express';
 import { MembersService } from './members.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { StorageService } from '../storage/storage.service';
 import { ActiveUserPayload } from '../common/types/active-user.type';
 import { CreateMemberDto } from './dto/create-member.dto';
 
@@ -21,6 +22,7 @@ describe('MembersService', () => {
     };
   };
   let auditLogs: { createLog: jest.Mock };
+  let storage: { uploadFile: jest.Mock };
 
   const activeUser = {
     id: 'admin-1',
@@ -42,9 +44,15 @@ describe('MembersService', () => {
       },
     };
     auditLogs = { createLog: jest.fn().mockResolvedValue(undefined) };
+    storage = {
+      uploadFile: jest
+        .fn()
+        .mockResolvedValue('https://storage.googleapis.com/test-bucket/member-photos/abc.jpg'),
+    };
     service = new MembersService(
       prisma as unknown as PrismaService,
       auditLogs as unknown as AuditLogsService,
+      storage as unknown as StorageService,
     );
   });
 
@@ -254,6 +262,35 @@ describe('MembersService', () => {
 
       const data = prisma.member.update.mock.calls[0][0].data;
       expect(data.memberCategory).toBe(MemberCategory.CONTINUING);
+    });
+  });
+
+  describe('uploadPhoto', () => {
+    it('uploads the file to GCS and stores the returned URL on the member', async () => {
+      prisma.member.findFirst.mockResolvedValue({
+        id: 'm1',
+        firstName: 'Ama',
+        otherNames: null,
+        lastName: 'Owusu',
+        user: null,
+      });
+      prisma.member.update.mockResolvedValue({ id: 'm1' });
+      const file = {
+        buffer: Buffer.from('img'),
+        mimetype: 'image/jpeg',
+        originalname: 'photo.jpg',
+      } as Express.Multer.File;
+
+      await service.uploadPhoto('UE123456', file, activeUser, req);
+
+      expect(storage.uploadFile).toHaveBeenCalledWith(file, 'member-photos');
+      expect(prisma.member.update).toHaveBeenCalledWith({
+        where: { id: 'm1' },
+        data: {
+          photoUrl:
+            'https://storage.googleapis.com/test-bucket/member-photos/abc.jpg',
+        },
+      });
     });
   });
 
