@@ -8,7 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
 import { MemberQueryDto } from './dto/member-query.dto';
-import { Member, Prisma, MemberCategory } from '@prisma/client';
+import { Member, Prisma, MemberCategory, UserRole } from '@prisma/client';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import * as xlsx from 'xlsx';
 import { Request } from 'express'; // <-- 1. Import Express Request
@@ -129,6 +129,43 @@ export class MembersService {
     return {
       ...memberData,
       hasUserAccount: !!user,
+    };
+  }
+
+  /**
+   * SECURITY: findOne() above returns the full Member record (DOB, phone,
+   * WhatsApp, address, etc.) and is used everywhere internally — do not
+   * change its shape. This wraps it for the public, unauthenticated
+   * `GET /members/:identifier` route instead, which two legitimate flows
+   * depend on staying reachable without a login:
+   *   - the public payment portal confirming "is this really you" by name
+   *   - self-registration prefilling the form for a student an admin
+   *     already imported but who hasn't claimed a login yet
+   * Neither of those needs more than name/programme/level once the member
+   * already has an account, so that's the only case we cut down: an
+   * ADMIN/SUPER_ADMIN caller, or a lookup on a not-yet-claimed member,
+   * still gets the full record; everyone else gets the minimal projection.
+   */
+  async findOneForRequest(identifier: string, requestingRole?: UserRole) {
+    const member = await this.findOne(identifier);
+
+    const isPrivileged =
+      requestingRole === 'SUPER_ADMIN' || requestingRole === 'ADMIN';
+
+    if (isPrivileged || !member.hasUserAccount) {
+      return member;
+    }
+
+    return {
+      id: member.id,
+      firstName: member.firstName,
+      lastName: member.lastName,
+      otherNames: member.otherNames,
+      indexNumber: member.indexNumber,
+      referenceNumber: member.referenceNumber,
+      programme: member.programme,
+      level: member.level,
+      hasUserAccount: member.hasUserAccount,
     };
   }
 

@@ -25,6 +25,9 @@ import { MemberQueryDto } from './dto/member-query.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
+import { CurrentUser } from '../auth/current-user.decorator';
+import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import type { AuthRequest } from '../users/users.controller';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
@@ -51,8 +54,12 @@ export class MembersController {
   }
 
   @Get(':identifier')
-  async findOne(@Param('identifier') identifier: string) {
-    return this.membersService.findOne(identifier);
+  @UseGuards(OptionalJwtAuthGuard)
+  async findOne(
+    @Param('identifier') identifier: string,
+    @CurrentUser() user: AuthUser | null,
+  ) {
+    return this.membersService.findOneForRequest(identifier, user?.role);
   }
 
   @Patch(':identifier')
