@@ -195,3 +195,57 @@ pnpm --filter frontend dev
 
 - **Frontend client:** [http://localhost:3000](http://localhost:3000)
 - **Backend API:** [http://localhost:3001/api](http://localhost:3001/api)
+
+---
+
+## 🐳 Deployment (Docker / Google Cloud Run)
+
+The backend and frontend each have their own `Dockerfile` and deploy as **separate Cloud Run services**. Build context for both is the **repository root** (a pnpm workspace needs the root lockfile plus every member's `package.json` to install correctly), not the `backend/`/`frontend/` subfolder.
+
+### Try it locally first
+```bash
+docker compose up --build
+```
+This builds both images and wires them to a throwaway Postgres container — frontend on `:3000`, backend on `:3001`. It's for sanity-checking the images, not the production topology (Cloud Run runs each service independently, scaled separately, against a managed database).
+
+### Build & push the images
+```bash
+PROJECT_ID=<your-gcp-project>
+REGION=<your-region>          # e.g. us-central1
+
+# Backend
+docker build -f backend/Dockerfile -t "$REGION-docker.pkg.dev/$PROJECT_ID/einsnode/backend:latest" .
+docker push "$REGION-docker.pkg.dev/$PROJECT_ID/einsnode/backend:latest"
+
+# Frontend — NEXT_PUBLIC_* vars are inlined into the client bundle at build
+# time, so the backend's public URL must be passed as a build arg here, not
+# just set as a Cloud Run env var later.
+docker build -f frontend/Dockerfile \
+  --build-arg NEXT_PUBLIC_BACKEND_API_URL="https://<your-backend-cloud-run-url>/api" \
+  -t "$REGION-docker.pkg.dev/$PROJECT_ID/einsnode/frontend:latest" .
+docker push "$REGION-docker.pkg.dev/$PROJECT_ID/einsnode/frontend:latest"
+```
+(Requires an Artifact Registry repo named `einsnode` — `gcloud artifacts repositories create einsnode --repository-format=docker --location=$REGION` — and `gcloud auth configure-docker $REGION-docker.pkg.dev`.)
+
+### Deploy
+```bash
+gcloud run deploy einsnode-backend \
+  --image "$REGION-docker.pkg.dev/$PROJECT_ID/einsnode/backend:latest" \
+  --region "$REGION" \
+  --set-env-vars DATABASE_URL="postgresql://...",JWT_SECRET="...",CORS_ORIGIN="https://<your-frontend-cloud-run-url>"
+
+gcloud run deploy einsnode-frontend \
+  --image "$REGION-docker.pkg.dev/$PROJECT_ID/einsnode/frontend:latest" \
+  --region "$REGION"
+```
+Both images already read Cloud Run's injected `PORT` env var, so no port configuration is needed at deploy time.
+
+### Database migrations
+Neither image runs migrations on boot (safe under Cloud Run's concurrent/scale-to-zero instances). Before deploying a revision with schema changes, run migrations out-of-band against the target database, e.g. from CI or locally:
+```bash
+DATABASE_URL="<production-database-url>" pnpm --filter backend exec prisma migrate deploy
+```
+
+### Known caveats
+- **Uploaded files don't persist.** `backend/uploads` is written to local container disk, which is ephemeral and not shared across Cloud Run instances — member photo uploads will vanish on redeploy/restart/scale-out. Point `MembersService`'s upload storage at Cloud Storage (or another persistent store) before relying on this in production.
+- **Image domains for Next's `<Image>`.** `frontend/next.config.ts`'s `images.remotePatterns` only allows `http://localhost:3001` — add your production backend's domain there before deploying, or member photos won't render through Next's image optimizer.

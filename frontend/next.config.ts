@@ -1,6 +1,13 @@
 import type { NextConfig } from "next";
+import path from "path";
 
 const nextConfig: NextConfig = {
+    output: 'standalone',
+    // Pin the monorepo root explicitly so file tracing doesn't get
+    // confused by stray lockfiles elsewhere on the filesystem.
+    turbopack: {
+        root: path.join(__dirname, '..'),
+    },
     images: {
         remotePatterns: [
             {

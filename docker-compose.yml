@@ -1,0 +1,54 @@
+# Local sanity check for the Cloud Run images, not a production deployment
+# topology (Cloud Run runs backend/frontend as separate, independently
+# scaled services fronting a managed database).
+#   docker compose up --build
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: eins
+      POSTGRES_PASSWORD: eins
+      POSTGRES_DB: eins
+    ports:
+      - '5432:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U eins']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: 8080
+      DATABASE_URL: postgresql://eins:eins@db:5432/eins?schema=public
+      JWT_SECRET: local-dev-secret
+      CORS_ORIGIN: http://localhost:3000
+    ports:
+      - '3001:8080'
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_BACKEND_API_URL: http://localhost:3001/api
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      PORT: 8080
+    ports:
+      - '3000:8080'
+
+volumes:
+  db-data:
