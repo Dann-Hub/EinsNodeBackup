@@ -7,8 +7,8 @@ export default function Footer() {
     const pathname = usePathname();
     const currentYear = new Date().getFullYear();
 
-    // The dashboard and login use their own full-height chrome, so the site footer is hidden there.
-    if (pathname?.startsWith('/dashboard') || pathname === '/login') {
+    // The dashboard, login, and homepage use their own full-height chrome, so the site footer is hidden there.
+    if (pathname?.startsWith('/dashboard') || pathname === '/login' || pathname === '/') {
         return null;
     }
 
