@@ -14,7 +14,13 @@ import { CreatePaymentDto } from './dto/create-payment.dto';
 describe('PaymentsService', () => {
   let service: PaymentsService;
   let prisma: {
-    payment: { findMany: jest.Mock; count: jest.Mock };
+    payment: {
+      findMany: jest.Mock;
+      count: jest.Mock;
+      aggregate: jest.Mock;
+      groupBy: jest.Mock;
+    };
+    billConfiguration: { findMany: jest.Mock };
     $transaction: jest.Mock;
   };
   let tx: {
@@ -54,7 +60,13 @@ describe('PaymentsService', () => {
       },
     };
     prisma = {
-      payment: { findMany: jest.fn(), count: jest.fn() },
+      payment: {
+        findMany: jest.fn(),
+        count: jest.fn(),
+        aggregate: jest.fn().mockResolvedValue({ _sum: { amount: null } }),
+        groupBy: jest.fn().mockResolvedValue([]),
+      },
+      billConfiguration: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest
         .fn()
         .mockImplementation((cb: (tx: unknown) => Promise<unknown>) => cb(tx)),
@@ -202,6 +214,57 @@ describe('PaymentsService', () => {
         limit: 10,
         totalPages: 6,
       });
+    });
+  });
+
+  describe('getSummary', () => {
+    beforeEach(() => {
+      prisma.payment.count.mockResolvedValue(0);
+    });
+
+    it('queries all-time (no where clause) when no date range is given', async () => {
+      await service.getSummary();
+
+      expect(prisma.payment.count).toHaveBeenCalledWith({ where: {} });
+      expect(prisma.payment.aggregate).toHaveBeenNthCalledWith(1, {
+        where: {},
+        _sum: { amount: true },
+      });
+      expect(prisma.payment.groupBy).toHaveBeenCalledWith({
+        by: ['paymentType'],
+        where: {},
+        _sum: { amount: true },
+      });
+    });
+
+    it('scopes totalPayments/totalRevenue/typeBreakdown to the given range without touching the academic-year aggregate', async () => {
+      await service.getSummary('2026-01-01', '2026-03-31');
+
+      const expectedWhere = {
+        paymentDate: {
+          gte: new Date('2026-01-01'),
+          lte: new Date('2026-03-31'),
+        },
+      };
+
+      expect(prisma.payment.count).toHaveBeenCalledWith({
+        where: expectedWhere,
+      });
+      expect(prisma.payment.aggregate).toHaveBeenNthCalledWith(1, {
+        where: expectedWhere,
+        _sum: { amount: true },
+      });
+      expect(prisma.payment.groupBy).toHaveBeenCalledWith({
+        by: ['paymentType'],
+        where: expectedWhere,
+        _sum: { amount: true },
+      });
+
+      // The "Active Session" (academic year) aggregate must remain
+      // unaffected by the Range Start/Range End filter.
+      const academicYearCall = prisma.payment.aggregate.mock.calls[1][0];
+      expect(academicYearCall.where).not.toEqual(expectedWhere);
+      expect(academicYearCall.where.paymentDate).toBeDefined();
     });
   });
 });
