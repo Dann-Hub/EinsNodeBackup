@@ -42,7 +42,6 @@ COPY --from=prod-deps /app/deploy/node_modules ./node_modules
 COPY --from=prod-deps /app/deploy/package.json ./package.json
 COPY --from=build /app/backend/dist ./dist
 COPY --from=build /app/backend/assets ./assets
-RUN mkdir -p uploads
 
 # Cloud Run injects PORT (defaults to 8080); main.ts already reads
 # process.env.PORT, so no override is needed here.

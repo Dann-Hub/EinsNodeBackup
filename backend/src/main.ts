@@ -2,7 +2,6 @@ import { ValidationPipe, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { join } from 'path';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 
@@ -40,11 +39,6 @@ async function bootstrap() {
       transform: true,
     }),
   );
-
-  // Static Assets
-  app.useStaticAssets(join(__dirname, '..', 'uploads'), {
-    prefix: '/uploads/',
-  });
 
   // Port configuration
   const port = process.env.PORT || 3001;

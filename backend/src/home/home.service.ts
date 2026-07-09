@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
+import { StorageService } from '../storage/storage.service';
 import { ActiveUserPayload } from '../common/types/active-user.type';
 
 // SystemSetting keys backing the pieces of the public homepage that aren't
@@ -21,6 +22,7 @@ export class HomeService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settingsService: SettingsService,
+    private readonly storage: StorageService,
   ) {}
 
   async getStats(): Promise<HomeStats> {
@@ -44,11 +46,12 @@ export class HomeService {
   }
 
   async setHeroImage(
-    filename: string,
+    file: Express.Multer.File,
     activeUser: ActiveUserPayload,
   ): Promise<{ url: string | null }> {
+    const url = await this.storage.uploadFile(file, 'hero-images');
     await this.settingsService.update(
-      { key: HERO_IMAGE_KEY, value: `/uploads/${filename}` },
+      { key: HERO_IMAGE_KEY, value: url },
       activeUser,
     );
 

@@ -4,6 +4,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
+import { StorageModule } from './storage/storage.module';
 import { AuditLogsModule } from './audit-logs/audit-logs.module';
 import { AuthModule } from './auth/auth.module';
 import { AcademicYearsModule } from './academic-years/academic-years.module';
@@ -20,8 +21,6 @@ import { ReportsModule } from './reports/reports.module';
 import { SettingsModule } from './settings/settings.module';
 import { UsersModule } from './users/users.module';
 import { ScheduleModule } from '@nestjs/schedule';
-import { ServeStaticModule } from '@nestjs/serve-static';
-import { join } from 'path';
 
 @Module({
   imports: [
@@ -32,6 +31,7 @@ import { join } from 'path';
 
     // 2. Core / Infrastructure
     PrismaModule,
+    StorageModule,
     AuthModule,
     AuditLogsModule,
     // Registers the rate-limiting service; only enforced on routes that
@@ -53,11 +53,6 @@ import { join } from 'path';
     SettingsModule,
     UsersModule,
     ScheduleModule.forRoot(),
-    ServeStaticModule.forRoot({
-      // Use process.cwd() instead of __dirname
-      rootPath: join(process.cwd(), 'uploads'),
-      serveRoot: '/uploads',
-    }),
   ],
   controllers: [AppController],
   providers: [AppService],

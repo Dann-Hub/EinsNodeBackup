@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { Newsreader } from 'next/font/google';
 import GesaNav from '@/components/GesaNav';
@@ -14,7 +15,6 @@ const newsreader = Newsreader({
 const maroon = 'oklch(32% 0.13 20)';
 
 const API_URL = process.env.NEXT_PUBLIC_BACKEND_API_URL || 'http://localhost:3001/api';
-const BACKEND_ORIGIN = API_URL.replace(/\/api\/?$/, '');
 const REVALIDATE_SECONDS = 60;
 
 interface AnnouncementDto {
@@ -109,7 +109,7 @@ async function getLeadership(): Promise<Leader[]> {
       id: e.id,
       name: `${e.member.firstName} ${e.member.lastName}`.trim(),
       role: e.position.title,
-      photoUrl: e.member.photoUrl ? `${BACKEND_ORIGIN}${e.member.photoUrl}` : null,
+      photoUrl: e.member.photoUrl,
     }));
   } catch {
     return [];
@@ -135,7 +135,7 @@ async function getHeroImageUrl(): Promise<string | null> {
     });
     if (!res.ok) return null;
     const data: { url: string | null } = await res.json();
-    return data.url ? `${BACKEND_ORIGIN}${data.url}` : null;
+    return data.url;
   } catch {
     return null;
   }
@@ -204,13 +204,13 @@ export default async function Home() {
           }
         >
           {heroImageUrl ? (
-            // Plain <img>, not next/image: the backend serves uploads from a
-            // local/private origin that Next's image optimizer refuses to
-            // proxy (same reason the member photo upload uses <img> too).
-            <img
+            <Image
               src={heroImageUrl}
               alt="GESA members at work"
-              className="absolute inset-0 h-full w-full object-cover"
+              fill
+              sizes="(max-width: 860px) 100vw, 50vw"
+              className="object-cover"
+              priority
             />
           ) : (
             <span className="font-mono text-[13px] tracking-[0.05em] text-[oklch(45%_0.02_85)]">[ photo: members at work ]</span>
@@ -296,11 +296,7 @@ export default async function Home() {
               <div key={person.id} className="text-center">
                 {person.photoUrl ? (
                   <div className="relative mb-[14px] aspect-square w-full overflow-hidden rounded-[10px]">
-                    <img
-                      src={person.photoUrl}
-                      alt={person.name}
-                      className="absolute inset-0 h-full w-full object-cover"
-                    />
+                    <Image src={person.photoUrl} alt={person.name} fill sizes="200px" className="object-cover" />
                   </div>
                 ) : (
                   <div

@@ -1,6 +1,7 @@
 import { PrismaClient, UserRole } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
+import { Storage } from '@google-cloud/storage';
 import * as bcrypt from 'bcrypt';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -13,24 +14,32 @@ const adapter = new PrismaPg(pool);
 // 2. Initialize Prisma with the adapter options
 const prisma = new PrismaClient({ adapter });
 
-// Copies the committed demo headshot into ./uploads (the same directory the
-// real photo-upload endpoints write to and ServeStaticModule serves from) so
-// seeded executives have a working photoUrl without needing GCS credentials
-// at seed time.
-function seedProfilePhotoUrl(): string | undefined {
+// Uploads the committed demo headshot to GCS (same bucket/URL shape
+// StorageService.uploadFile produces) so seeded executives have a working
+// photoUrl. Uses a stable object key so re-running the seed doesn't create a
+// new copy every time. Skips silently if GCS isn't configured, since the
+// rest of the seed is still useful without it.
+async function seedProfilePhotoUrl(): Promise<string | undefined> {
+  const bucketName = process.env.GCS_BUCKET_NAME;
+  if (!bucketName) {
+    console.warn(
+      '⚠️  GCS_BUCKET_NAME not set — skipping demo profile photo seed.',
+    );
+    return undefined;
+  }
+
   const source = path.join(__dirname, 'seed-assets', 'profile.jpg');
   if (!fs.existsSync(source)) return undefined;
 
-  const uploadsDir = path.join(process.cwd(), 'uploads');
-  fs.mkdirSync(uploadsDir, { recursive: true });
+  const destination = 'seed-demo/profile.jpg';
+  const storage = new Storage();
+  await storage.bucket(bucketName).upload(source, {
+    destination,
+    resumable: false,
+    metadata: { contentType: 'image/jpeg' },
+  });
 
-  const filename = 'seed-demo-profile.jpg';
-  const dest = path.join(uploadsDir, filename);
-  if (!fs.existsSync(dest)) {
-    fs.copyFileSync(source, dest);
-  }
-
-  return `/uploads/${filename}`;
+  return `https://storage.googleapis.com/${bucketName}/${destination}`;
 }
 
 async function main() {
@@ -165,7 +174,7 @@ async function main() {
     { firstName: 'Efua', lastName: 'Boateng', position: 'General Secretary' },
   ];
 
-  const photoUrl = seedProfilePhotoUrl();
+  const photoUrl = await seedProfilePhotoUrl();
 
   for (const [index, leader] of leadership.entries()) {
     const referenceNumber = `SEED-EXEC-${index + 1}`;
