@@ -1,5 +1,5 @@
-import { BadRequestException } from '@nestjs/common';
-import { PaymentStatus } from '@prisma/client';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { PaymentStatus, UserRole } from '@prisma/client';
 import { PaymentsService } from './payments.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
@@ -9,12 +9,14 @@ import { DuesConfigService } from '../dues-config/dues-config.service';
 import { AcademicYearsService } from '../academic-years/academic-years.service';
 import { PaystackService } from './paystack.service';
 import { ActiveUserPayload } from '../common/types/active-user.type';
+import { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 
 describe('PaymentsService', () => {
   let service: PaymentsService;
   let prisma: {
     payment: { findMany: jest.Mock; count: jest.Mock };
+    member: { findFirst: jest.Mock };
     $transaction: jest.Mock;
   };
   let tx: {
@@ -55,6 +57,7 @@ describe('PaymentsService', () => {
     };
     prisma = {
       payment: { findMany: jest.fn(), count: jest.fn() },
+      member: { findFirst: jest.fn() },
       $transaction: jest
         .fn()
         .mockImplementation((cb: (tx: unknown) => Promise<unknown>) => cb(tx)),
@@ -202,6 +205,57 @@ describe('PaymentsService', () => {
         limit: 10,
         totalPages: 6,
       });
+    });
+  });
+
+  describe('findMemberHistoryByIdentifier', () => {
+    const memberRecord = {
+      id: 'member-1',
+      userId: 'user-1',
+      indexNumber: 'UE123456',
+      referenceNumber: null,
+    };
+
+    beforeEach(() => {
+      prisma.member.findFirst.mockResolvedValue(memberRecord);
+      prisma.payment.findMany.mockResolvedValue([{ id: 'pay-1' }]);
+    });
+
+    it('lets an admin view any member’s payment history', async () => {
+      const admin = { id: 'admin-1', role: UserRole.ADMIN } as AuthUser;
+
+      const result = await service.findMemberHistoryByIdentifier(
+        'UE123456',
+        admin,
+      );
+
+      expect(prisma.payment.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { memberId: 'member-1' } }),
+      );
+      expect(result).toEqual([{ id: 'pay-1' }]);
+    });
+
+    it('lets a member view their own payment history', async () => {
+      const owner = { id: 'user-1', role: UserRole.MEMBER } as AuthUser;
+
+      const result = await service.findMemberHistoryByIdentifier(
+        'UE123456',
+        owner,
+      );
+
+      expect(result).toEqual([{ id: 'pay-1' }]);
+    });
+
+    it('blocks a member from viewing another member’s payment history', async () => {
+      const otherMember = {
+        id: 'user-2',
+        role: UserRole.MEMBER,
+      } as AuthUser;
+
+      await expect(
+        service.findMemberHistoryByIdentifier('UE123456', otherMember),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.payment.findMany).not.toHaveBeenCalled();
     });
   });
 });

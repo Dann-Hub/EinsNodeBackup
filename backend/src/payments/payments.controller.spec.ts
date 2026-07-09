@@ -16,6 +16,7 @@ describe('PaymentsController', () => {
     findDebtors: jest.Mock;
     initializePayment: jest.Mock;
     handleWebhook: jest.Mock;
+    findMemberHistoryByIdentifier: jest.Mock;
   };
   let gateway: { emitAdminUpdate: jest.Mock; emitUserUpdate: jest.Mock };
 
@@ -31,6 +32,7 @@ describe('PaymentsController', () => {
       findDebtors: jest.fn(),
       initializePayment: jest.fn(),
       handleWebhook: jest.fn(),
+      findMemberHistoryByIdentifier: jest.fn(),
     };
     gateway = { emitAdminUpdate: jest.fn(), emitUserUpdate: jest.fn() };
     controller = new PaymentsController(
@@ -93,6 +95,19 @@ describe('PaymentsController', () => {
         paymentType: 'DUES',
         debtType: 'PARTIAL',
       });
+    });
+  });
+
+  describe('getMemberHistoryByIdentifier', () => {
+    it('forwards the calling user so the service can enforce ownership', async () => {
+      service.findMemberHistoryByIdentifier.mockResolvedValue([]);
+
+      await controller.getMemberHistoryByIdentifier('IDX-1', user);
+
+      expect(service.findMemberHistoryByIdentifier).toHaveBeenCalledWith(
+        'IDX-1',
+        user,
+      );
     });
   });
 

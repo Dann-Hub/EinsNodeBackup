@@ -1,8 +1,13 @@
-import { NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentFilterDto } from './dto/payment-filter.dto';
-import { Prisma, PaymentStatus } from '@prisma/client';
+import { Prisma, PaymentStatus, UserRole } from '@prisma/client';
+import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { SettingsService } from '../settings/settings.service';
 import { MembersService } from '../members/members.service';
@@ -1116,7 +1121,7 @@ export class PaymentsService {
     return results;
   }
 
-  async findMemberHistoryByIdentifier(identifier: string) {
+  async findMemberHistoryByIdentifier(identifier: string, user: AuthUser) {
     // 1. Find the member using either Index Number or Reference Number
     const member = await this.prisma.member.findFirst({
       where: {
@@ -1127,6 +1132,14 @@ export class PaymentsService {
     if (!member) {
       throw new NotFoundException(
         `Member with identifier ${identifier} not found.`,
+      );
+    }
+
+    // MEMBER callers may only view their own payment history — admins can
+    // view any member's, so this check is scoped to the MEMBER role only.
+    if (user.role === UserRole.MEMBER && member.userId !== user.id) {
+      throw new ForbiddenException(
+        'You are not allowed to view this payment history.',
       );
     }
 
