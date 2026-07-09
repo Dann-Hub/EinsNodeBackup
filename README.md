@@ -154,6 +154,11 @@ PORT=3001
 
 # CORS Allowed Origin (Next.js Client URL)
 CORS_ORIGIN=http://localhost:3000
+
+# Google Cloud Storage bucket that member photo uploads are written to.
+# Locally, auth via `gcloud auth application-default login` or point
+# GOOGLE_APPLICATION_CREDENTIALS at a service account key file.
+GCS_BUCKET_NAME=<your-gcs-bucket-name>
 ```
 
 #### Frontend Config (`frontend/.env.local`)
@@ -227,12 +232,27 @@ docker push "$REGION-docker.pkg.dev/$PROJECT_ID/einsnode/frontend:latest"
 ```
 (Requires an Artifact Registry repo named `einsnode` — `gcloud artifacts repositories create einsnode --repository-format=docker --location=$REGION` — and `gcloud auth configure-docker $REGION-docker.pkg.dev`.)
 
+### Cloud Storage bucket (member photo uploads)
+Member photo uploads go straight to a Google Cloud Storage bucket instead of local container disk (Cloud Run's filesystem is ephemeral and not shared across instances). Create the bucket once per project and let the Cloud Run service's own identity read/write it — no key file needed on Cloud Run:
+```bash
+BUCKET=<your-bucket-name>
+
+gsutil mb -l "$REGION" "gs://$BUCKET"
+# Public read so uploaded photos are viewable via their storage.googleapis.com URL
+gsutil iam ch allUsers:objectViewer "gs://$BUCKET"
+
+# Let the backend's Cloud Run service account write objects
+gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+  --member="serviceAccount:<backend-service-account-email>" \
+  --role="roles/storage.objectAdmin"
+```
+
 ### Deploy
 ```bash
 gcloud run deploy einsnode-backend \
   --image "$REGION-docker.pkg.dev/$PROJECT_ID/einsnode/backend:latest" \
   --region "$REGION" \
-  --set-env-vars DATABASE_URL="postgresql://...",JWT_SECRET="...",CORS_ORIGIN="https://<your-frontend-cloud-run-url>"
+  --set-env-vars DATABASE_URL="postgresql://...",JWT_SECRET="...",CORS_ORIGIN="https://<your-frontend-cloud-run-url>",GCS_BUCKET_NAME="$BUCKET"
 
 gcloud run deploy einsnode-frontend \
   --image "$REGION-docker.pkg.dev/$PROJECT_ID/einsnode/frontend:latest" \
@@ -247,5 +267,4 @@ DATABASE_URL="<production-database-url>" pnpm --filter backend exec prisma migra
 ```
 
 ### Known caveats
-- **Uploaded files don't persist.** `backend/uploads` is written to local container disk, which is ephemeral and not shared across Cloud Run instances — member photo uploads will vanish on redeploy/restart/scale-out. Point `MembersService`'s upload storage at Cloud Storage (or another persistent store) before relying on this in production.
-- **Image domains for Next's `<Image>`.** `frontend/next.config.ts`'s `images.remotePatterns` only allows `http://localhost:3001` — add your production backend's domain there before deploying, or member photos won't render through Next's image optimizer.
+- **`GCS_BUCKET_NAME` is required.** Without it, `POST /members/:identifier/photo` fails with a 500 — there's no local-disk fallback.

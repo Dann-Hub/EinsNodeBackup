@@ -5,6 +5,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { StorageService } from '../storage/storage.service';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
 import { MemberQueryDto } from './dto/member-query.dto';
@@ -32,6 +33,7 @@ export class MembersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
+    private readonly storage: StorageService,
   ) {}
 
   private handlePrismaError(error: unknown): never {
@@ -200,14 +202,15 @@ export class MembersService {
   // 3. Added req: Request parameter
   async uploadPhoto(
     identifier: string,
-    filename: string,
+    file: Express.Multer.File,
     activeUser: ActiveUserPayload,
     req: Request,
   ): Promise<Member> {
     const member = await this.findOne(identifier);
+    const photoUrl = await this.storage.uploadFile(file, 'member-photos');
     const updatedMember = await this.prisma.member.update({
       where: { id: member.id },
-      data: { photoUrl: `/uploads/${filename}` },
+      data: { photoUrl },
     });
 
     // Passed req as the 4th argument

@@ -70,8 +70,13 @@ export class AuthController {
 
     res.cookie('access_token', token, {
       httpOnly: true,
+      // Frontend and backend are deployed as separate Cloud Run services on
+      // different *.run.app subdomains, which the Public Suffix List treats
+      // as distinct sites. A `Lax` cookie is dropped by the browser on the
+      // frontend's cross-site fetch(..., { credentials: 'include' }) calls,
+      // so production needs `None` (which itself requires `secure: true`).
       secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
       maxAge: 3600000, // 1 hour
       path: '/',
     });
@@ -106,7 +111,7 @@ export class AuthController {
     res.clearCookie('access_token', {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
       path: '/',
     });
 

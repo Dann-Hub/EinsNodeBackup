@@ -183,7 +183,11 @@ const Sidebar: React.FC<SidebarProps> = ({ member }) => {
                         <div className="relative w-10 h-10 rounded-xl overflow-hidden bg-slate-700 border border-slate-600 flex items-center justify-center shrink-0">
                             {member?.photoUrl ? (
                                 <Image
-                                    src={`${API_BASE}${member.photoUrl}`}
+                                    src={
+                                        member.photoUrl.startsWith('http')
+                                            ? member.photoUrl
+                                            : `${API_BASE}${member.photoUrl}`
+                                    }
                                     alt="Profile"
                                     fill
                                     className="object-cover"
