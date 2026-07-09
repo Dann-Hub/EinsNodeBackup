@@ -47,10 +47,8 @@ export class AnnouncementsController {
     return this.announcementsService.findAll();
   }
 
-  // ALL USERS: Can see only published announcements
+  // PUBLIC: used by the homepage and anyone else — only published announcements are exposed
   @Get('published')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER, UserRole.PATRON)
   getPublished() {
     return this.announcementsService.getPublished();
   }

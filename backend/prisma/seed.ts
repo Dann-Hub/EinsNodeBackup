@@ -42,6 +42,9 @@ async function main() {
     { key: 'WEBSITE', value: 'www.eins.org' },
     { key: 'CURRENT_ACADEMIC_YEAR', value: '2025/2026' },
     { key: 'RECEIPT_PREFIX', value: 'EINS' },
+    // Backing values for the public homepage stats strip (GET /home/stats)
+    { key: 'CHAPTER_COUNT', value: '16' },
+    { key: 'FOUNDING_YEAR', value: '1958' },
   ];
 
   for (const setting of settings) {
@@ -64,6 +67,113 @@ async function main() {
       role: UserRole.SUPER_ADMIN,
     },
   });
+
+  // 5. Seed Announcements (public homepage: GET /announcements/published)
+  const announcements = [
+    {
+      title: 'AGM registration now open for all chartered members',
+      content:
+        'Registration for the 2026 Annual General Meeting is now open. Members should register through the members portal before the deadline.',
+    },
+    {
+      title: 'New CE credit requirements effective Jan 2027',
+      content:
+        'The board has approved updated continuing education credit requirements, effective January 2027. See the members portal for details.',
+    },
+    {
+      title: 'Call for papers: 2026 National Symposium',
+      content:
+        'Submissions are now open for the 2026 National Engineering Symposium. Abstracts are due by August 1st.',
+    },
+    {
+      title: 'Scholarship applications for the 2026/27 academic year now open',
+      content:
+        'GESA is accepting scholarship applications for the 2026/27 academic year. Eligible students should apply through the portal.',
+    },
+  ];
+
+  for (const announcement of announcements) {
+    const existing = await prisma.announcement.findFirst({
+      where: { title: announcement.title },
+    });
+    if (!existing) {
+      await prisma.announcement.create({
+        data: { ...announcement, published: true },
+      });
+    }
+  }
+
+  // 6. Seed Events (public homepage: GET /events/upcoming)
+  const events = [
+    {
+      title: 'National Engineering Symposium',
+      venue: 'Accra International Conference Centre',
+      startDate: new Date('2026-08-14'),
+    },
+    {
+      title: 'Kumasi Chapter Networking Evening',
+      venue: 'KNUST Engineering Auditorium',
+      startDate: new Date('2026-09-03'),
+    },
+    {
+      title: 'Annual General Meeting',
+      venue: 'GESA Head Office, Accra',
+      startDate: new Date('2026-10-21'),
+    },
+    {
+      title: 'Industry Career Fair',
+      venue: 'UENR Sunyani Campus',
+      startDate: new Date('2026-11-05'),
+    },
+  ];
+
+  for (const event of events) {
+    const existing = await prisma.event.findFirst({
+      where: { title: event.title },
+    });
+    if (!existing) {
+      await prisma.event.create({ data: event });
+    }
+  }
+
+  // 7. Seed a small leadership slate (public homepage: GET /executives?current=true)
+  const leadership = [
+    { firstName: 'Ama', lastName: 'Mensah', position: 'President' },
+    { firstName: 'Kwame', lastName: 'Owusu', position: 'Vice President' },
+    { firstName: 'Efua', lastName: 'Boateng', position: 'General Secretary' },
+  ];
+
+  for (const [index, leader] of leadership.entries()) {
+    const referenceNumber = `SEED-EXEC-${index + 1}`;
+    const member = await prisma.member.upsert({
+      where: { referenceNumber },
+      update: {},
+      create: {
+        referenceNumber,
+        firstName: leader.firstName,
+        lastName: leader.lastName,
+      },
+    });
+
+    const position = await prisma.position.findUniqueOrThrow({
+      where: { title: leader.position },
+    });
+
+    const existingExecutive = await prisma.executive.findFirst({
+      where: { memberId: member.id },
+    });
+
+    if (!existingExecutive) {
+      await prisma.executive.create({
+        data: {
+          memberId: member.id,
+          positionId: position.id,
+          startDate: new Date('2026-01-01'),
+          isCurrent: true,
+        },
+      });
+    }
+  }
 
   console.log('✅ Seeding completed successfully!');
 }

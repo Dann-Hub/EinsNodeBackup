@@ -12,6 +12,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { DuesConfigModule } from './dues-config/dues-config.module';
 import { EventsModule } from './events/events.module';
 import { ExecutivesModule } from './executives/executives.module';
+import { HomeModule } from './home/home.module';
 import { MembersModule } from './members/members.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PositionsModule } from './positions/positions.module';
@@ -44,6 +45,7 @@ import { join } from 'path';
     DuesConfigModule,
     EventsModule,
     ExecutivesModule,
+    HomeModule,
     MembersModule,
     PaymentsModule,
     PositionsModule,

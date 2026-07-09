@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { Newsreader } from 'next/font/google';
 import GesaNav from '@/components/GesaNav';
-import AnnouncementsGrid from '@/components/AnnouncementsGrid';
-import EventsGrid from '@/components/EventsGrid';
+import AnnouncementsGrid, { type Announcement } from '@/components/AnnouncementsGrid';
+import EventsGrid, { type EventItem } from '@/components/EventsGrid';
 
 const newsreader = Newsreader({
   subsets: ['latin'],
@@ -13,31 +13,152 @@ const newsreader = Newsreader({
 
 const maroon = 'oklch(32% 0.13 20)';
 
-const announcements = [
-  { date: 'JUL 02, 2026', text: 'AGM registration now open for all chartered members' },
-  { date: 'JUN 24, 2026', text: 'New CE credit requirements effective Jan 2027' },
-  { date: 'JUN 11, 2026', text: 'Call for papers: 2026 National Symposium' },
-  { date: 'MAY 28, 2026', text: 'Scholarship applications for the 2026/27 academic year now open' },
-  { date: 'MAY 10, 2026', text: 'Mentorship program matching begins next week' },
-  { date: 'APR 22, 2026', text: 'Chapter elections results announced' },
-];
+const API_URL = process.env.NEXT_PUBLIC_BACKEND_API_URL || 'http://localhost:3001/api';
+const BACKEND_ORIGIN = API_URL.replace(/\/api\/?$/, '');
+const REVALIDATE_SECONDS = 60;
 
-const events = [
-  { date: 'AUG 14', title: 'National Engineering Symposium', location: 'Accra International Conference Centre' },
-  { date: 'SEP 03', title: 'Kumasi Chapter Networking Evening', location: 'KNUST Engineering Auditorium' },
-  { date: 'OCT 21', title: 'Annual General Meeting', location: 'GESA Head Office, Accra' },
-  { date: 'NOV 05', title: 'Industry Career Fair', location: 'UENR Sunyani Campus' },
-  { date: 'NOV 19', title: 'Takoradi Chapter Site Visit', location: 'Takoradi Port Engineering Works' },
-  { date: 'DEC 10', title: 'Year-End Awards Dinner', location: 'Kempinski Hotel, Accra' },
-];
+interface AnnouncementDto {
+  title: string;
+  createdAt: string;
+}
 
-const leadership = [
-  { name: 'Dr. A. Mensah', role: 'President' },
-  { name: 'E. Owusu', role: 'Vice President' },
-  { name: 'S. Boateng', role: 'General Secretary' },
-];
+interface EventDto {
+  title: string;
+  venue: string | null;
+  startDate: string;
+}
 
-export default function Home() {
+interface ExecutiveDto {
+  id: string;
+  member: {
+    firstName: string;
+    lastName: string;
+    photoUrl: string | null;
+  };
+  position: {
+    title: string;
+  };
+}
+
+interface HomeStats {
+  memberCount: number;
+  chapterCount: number | null;
+  foundingYear: number | null;
+}
+
+interface Leader {
+  id: string;
+  name: string;
+  role: string;
+  photoUrl: string | null;
+}
+
+// Fixed to UTC so the rendered date doesn't shift with the server's local
+// timezone config — otherwise the same announcement/event can display a
+// different day depending on where it's deployed.
+function formatAnnouncementDate(iso: string): string {
+  return new Date(iso)
+    .toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric', timeZone: 'UTC' })
+    .toUpperCase();
+}
+
+function formatEventDate(iso: string): string {
+  return new Date(iso)
+    .toLocaleDateString('en-US', { month: 'short', day: '2-digit', timeZone: 'UTC' })
+    .toUpperCase();
+}
+
+async function getAnnouncements(): Promise<Announcement[]> {
+  try {
+    const res = await fetch(`${API_URL}/announcements/published`, {
+      next: { revalidate: REVALIDATE_SECONDS },
+    });
+    if (!res.ok) return [];
+    const data: AnnouncementDto[] = await res.json();
+    return data.map((a) => ({ date: formatAnnouncementDate(a.createdAt), text: a.title }));
+  } catch {
+    return [];
+  }
+}
+
+async function getEvents(): Promise<EventItem[]> {
+  try {
+    const res = await fetch(`${API_URL}/events/upcoming`, {
+      next: { revalidate: REVALIDATE_SECONDS },
+    });
+    if (!res.ok) return [];
+    const data: EventDto[] = await res.json();
+    return data.map((e) => ({
+      date: formatEventDate(e.startDate),
+      title: e.title,
+      location: e.venue || 'Location TBA',
+    }));
+  } catch {
+    return [];
+  }
+}
+
+async function getLeadership(): Promise<Leader[]> {
+  try {
+    const res = await fetch(`${API_URL}/executives?current=true`, {
+      next: { revalidate: REVALIDATE_SECONDS },
+    });
+    if (!res.ok) return [];
+    const data: ExecutiveDto[] = await res.json();
+    return data.map((e) => ({
+      id: e.id,
+      name: `${e.member.firstName} ${e.member.lastName}`.trim(),
+      role: e.position.title,
+      photoUrl: e.member.photoUrl ? `${BACKEND_ORIGIN}${e.member.photoUrl}` : null,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+async function getStats(): Promise<HomeStats> {
+  try {
+    const res = await fetch(`${API_URL}/home/stats`, {
+      next: { revalidate: REVALIDATE_SECONDS },
+    });
+    if (!res.ok) return { memberCount: 0, chapterCount: null, foundingYear: null };
+    return await res.json();
+  } catch {
+    return { memberCount: 0, chapterCount: null, foundingYear: null };
+  }
+}
+
+async function getHeroImageUrl(): Promise<string | null> {
+  try {
+    const res = await fetch(`${API_URL}/home/hero-image`, {
+      next: { revalidate: REVALIDATE_SECONDS },
+    });
+    if (!res.ok) return null;
+    const data: { url: string | null } = await res.json();
+    return data.url ? `${BACKEND_ORIGIN}${data.url}` : null;
+  } catch {
+    return null;
+  }
+}
+
+export default async function Home() {
+  const [announcements, events, leadership, stats, heroImageUrl] = await Promise.all([
+    getAnnouncements(),
+    getEvents(),
+    getLeadership(),
+    getStats(),
+    getHeroImageUrl(),
+  ]);
+
+  const stats3 = [
+    {
+      value: stats.memberCount > 0 ? `${stats.memberCount.toLocaleString()}+` : '0',
+      label: 'Registered members',
+    },
+    { value: stats.chapterCount != null ? String(stats.chapterCount) : '—', label: 'Regional chapters' },
+    { value: stats.foundingYear != null ? String(stats.foundingYear) : '—', label: 'Founded' },
+  ];
+
   return (
     <div className={`${newsreader.variable} bg-white`}>
       {/* NAV */}
@@ -72,13 +193,28 @@ export default function Home() {
           </div>
         </div>
         <div
-          className="g-hero-img flex min-h-[480px] items-center justify-center"
-          style={{
-            background:
-              'repeating-linear-gradient(135deg,oklch(90% 0.02 85),oklch(90% 0.02 85) 14px,oklch(94% 0.02 85) 14px,oklch(94% 0.02 85) 28px)',
-          }}
+          className="g-hero-img relative flex min-h-[480px] items-center justify-center overflow-hidden"
+          style={
+            heroImageUrl
+              ? undefined
+              : {
+                  background:
+                    'repeating-linear-gradient(135deg,oklch(90% 0.02 85),oklch(90% 0.02 85) 14px,oklch(94% 0.02 85) 14px,oklch(94% 0.02 85) 28px)',
+                }
+          }
         >
-          <span className="font-mono text-[13px] tracking-[0.05em] text-[oklch(45%_0.02_85)]">[ photo: members at work ]</span>
+          {heroImageUrl ? (
+            // Plain <img>, not next/image: the backend serves uploads from a
+            // local/private origin that Next's image optimizer refuses to
+            // proxy (same reason the member photo upload uses <img> too).
+            <img
+              src={heroImageUrl}
+              alt="GESA members at work"
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          ) : (
+            <span className="font-mono text-[13px] tracking-[0.05em] text-[oklch(45%_0.02_85)]">[ photo: members at work ]</span>
+          )}
         </div>
       </div>
 
@@ -92,11 +228,7 @@ export default function Home() {
           institutions and communities that rely on their work.
         </p>
         <div className="g-stats grid max-w-[800px] grid-cols-3 gap-6">
-          {[
-            { value: '1,240+', label: 'Registered members' },
-            { value: '16', label: 'Regional chapters' },
-            { value: '1958', label: 'Founded' },
-          ].map((stat) => (
+          {stats3.map((stat) => (
             <div key={stat.label} className="rounded-[10px] border border-[oklch(90%_0.01_80)] p-6">
               <div className="font-[family-name:var(--font-newsreader)] text-[28px] font-semibold" style={{ color: maroon }}>
                 {stat.value}
@@ -112,7 +244,11 @@ export default function Home() {
         <h2 className="mb-[30px] font-[family-name:var(--font-newsreader)] text-[28px] font-medium text-[oklch(18%_0.01_80)]">
           Announcements
         </h2>
-        <AnnouncementsGrid items={announcements} />
+        {announcements.length > 0 ? (
+          <AnnouncementsGrid items={announcements} />
+        ) : (
+          <p className="text-[14.5px] text-[oklch(48%_0.01_80)]">No announcements yet — check back soon.</p>
+        )}
       </div>
 
       {/* EVENTS */}
@@ -120,7 +256,11 @@ export default function Home() {
         <h2 className="mb-[30px] font-[family-name:var(--font-newsreader)] text-[28px] font-medium text-[oklch(18%_0.01_80)]">
           Upcoming events
         </h2>
-        <EventsGrid items={events} />
+        {events.length > 0 ? (
+          <EventsGrid items={events} />
+        ) : (
+          <p className="text-[14.5px] text-[oklch(48%_0.01_80)]">No upcoming events scheduled.</p>
+        )}
       </div>
 
       {/* MEMBERS PORTAL */}
@@ -150,21 +290,35 @@ export default function Home() {
         <h2 className="mb-[30px] font-[family-name:var(--font-newsreader)] text-[28px] font-medium text-[oklch(18%_0.01_80)]">
           Leadership
         </h2>
-        <div className="g-leaders grid max-w-[800px] grid-cols-3 gap-6">
-          {leadership.map((person) => (
-            <div key={person.name} className="text-center">
-              <div
-                className="mb-[14px] aspect-square w-full rounded-[10px]"
-                style={{
-                  background:
-                    'repeating-linear-gradient(45deg,oklch(90% 0.01 80),oklch(90% 0.01 80) 6px,oklch(95% 0.01 80) 6px,oklch(95% 0.01 80) 12px)',
-                }}
-              />
-              <div className="text-sm font-semibold text-[oklch(20%_0.01_80)]">{person.name}</div>
-              <div className="mt-[3px] text-[12.5px] text-[oklch(50%_0.01_80)]">{person.role}</div>
-            </div>
-          ))}
-        </div>
+        {leadership.length > 0 ? (
+          <div className="g-leaders grid max-w-[800px] grid-cols-3 gap-6">
+            {leadership.map((person) => (
+              <div key={person.id} className="text-center">
+                {person.photoUrl ? (
+                  <div className="relative mb-[14px] aspect-square w-full overflow-hidden rounded-[10px]">
+                    <img
+                      src={person.photoUrl}
+                      alt={person.name}
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                  </div>
+                ) : (
+                  <div
+                    className="mb-[14px] aspect-square w-full rounded-[10px]"
+                    style={{
+                      background:
+                        'repeating-linear-gradient(45deg,oklch(90% 0.01 80),oklch(90% 0.01 80) 6px,oklch(95% 0.01 80) 6px,oklch(95% 0.01 80) 12px)',
+                    }}
+                  />
+                )}
+                <div className="text-sm font-semibold text-[oklch(20%_0.01_80)]">{person.name}</div>
+                <div className="mt-[3px] text-[12.5px] text-[oklch(50%_0.01_80)]">{person.role}</div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-[14.5px] text-[oklch(48%_0.01_80)]">Leadership information coming soon.</p>
+        )}
       </div>
 
       {/* NEWSLETTER */}
