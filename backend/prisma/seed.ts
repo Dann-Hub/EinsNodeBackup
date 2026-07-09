@@ -2,6 +2,8 @@ import { PrismaClient, UserRole } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import * as bcrypt from 'bcrypt';
+import * as fs from 'fs';
+import * as path from 'path';
 import 'dotenv/config';
 
 // 1. Re-initialize the adapter (Required for your project configuration)
@@ -10,6 +12,26 @@ const adapter = new PrismaPg(pool);
 
 // 2. Initialize Prisma with the adapter options
 const prisma = new PrismaClient({ adapter });
+
+// Copies the committed demo headshot into ./uploads (the same directory the
+// real photo-upload endpoints write to and ServeStaticModule serves from) so
+// seeded executives have a working photoUrl without needing GCS credentials
+// at seed time.
+function seedProfilePhotoUrl(): string | undefined {
+  const source = path.join(__dirname, 'seed-assets', 'profile.jpg');
+  if (!fs.existsSync(source)) return undefined;
+
+  const uploadsDir = path.join(process.cwd(), 'uploads');
+  fs.mkdirSync(uploadsDir, { recursive: true });
+
+  const filename = 'seed-demo-profile.jpg';
+  const dest = path.join(uploadsDir, filename);
+  if (!fs.existsSync(dest)) {
+    fs.copyFileSync(source, dest);
+  }
+
+  return `/uploads/${filename}`;
+}
 
 async function main() {
   console.log('🌱 Starting database seed...');
@@ -143,15 +165,18 @@ async function main() {
     { firstName: 'Efua', lastName: 'Boateng', position: 'General Secretary' },
   ];
 
+  const photoUrl = seedProfilePhotoUrl();
+
   for (const [index, leader] of leadership.entries()) {
     const referenceNumber = `SEED-EXEC-${index + 1}`;
     const member = await prisma.member.upsert({
       where: { referenceNumber },
-      update: {},
+      update: { photoUrl },
       create: {
         referenceNumber,
         firstName: leader.firstName,
         lastName: leader.lastName,
+        photoUrl,
       },
     });
 
