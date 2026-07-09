@@ -41,6 +41,7 @@ export default function PaymentListPage() {
     const [loading, setLoading] = useState(true);
     const [dynamicPaymentTypes, setDynamicPaymentTypes] = useState<string[]>([]);
     const [dynamicAcademicYear, setDynamicAcademicYear] = useState<string[]>([]);
+    const [meta, setMeta] = useState({ total: 0, page: 1, limit: 50, totalPages: 1 });
     const [filters, setFilters] = useState({
         search: '',
         academicYear: '',
@@ -80,10 +81,12 @@ export default function PaymentListPage() {
 
             // Check if the structure is correct
             setPayments(result.data || []);
+            setMeta(result.meta || { total: 0, page: 1, limit: filters.limit, totalPages: 1 });
 
         } catch (err) {
             console.error("Payment List Load Error:", err);
             setPayments([]);
+            setMeta({ total: 0, page: 1, limit: filters.limit, totalPages: 1 });
             toast.error("Could not sync Payment List");
         } finally {
             setLoading(false);
@@ -190,7 +193,7 @@ export default function PaymentListPage() {
                 <div className="flex justify-between items-center pt-4 border-t border-slate-100">
                     <div className="flex items-center gap-4">
                         <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                            Refining {payments?.length ?? 0} transactions
+                            Refining {payments?.length ?? 0} of {meta.total} total transactions
                         </p>
                         <button
                             onClick={() => setFilters({
@@ -300,6 +303,34 @@ export default function PaymentListPage() {
                     )}
                     </tbody>
                 </table>
+
+                {/* Pagination */}
+                <div className="flex justify-between items-center px-8 py-5 border-t border-slate-100">
+                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                        {meta.total > 0
+                            ? `Showing ${(meta.page - 1) * meta.limit + 1}–${Math.min(meta.page * meta.limit, meta.total)} of ${meta.total} transactions`
+                            : 'Showing 0 of 0 transactions'}
+                    </p>
+                    <div className="flex items-center gap-3">
+                        <button
+                            onClick={() => setFilters({ ...filters, page: filters.page - 1 })}
+                            disabled={filters.page <= 1}
+                            className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-600 hover:border-indigo-200 hover:text-indigo-600 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:border-slate-200 disabled:hover:text-slate-600"
+                        >
+                            Prev
+                        </button>
+                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                            Page {meta.page} of {meta.totalPages}
+                        </p>
+                        <button
+                            onClick={() => setFilters({ ...filters, page: filters.page + 1 })}
+                            disabled={filters.page >= meta.totalPages}
+                            className="px-4 py-2 bg-indigo-600 border border-indigo-600 rounded-xl text-[10px] font-black uppercase tracking-widest text-white hover:bg-indigo-700 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-indigo-600"
+                        >
+                            Next
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     );
