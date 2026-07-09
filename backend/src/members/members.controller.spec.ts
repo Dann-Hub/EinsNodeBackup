@@ -138,18 +138,15 @@ describe('MembersController', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('passes the stored filename to the service', async () => {
+    it('passes the raw file to the service for upload to GCS', async () => {
       service.uploadPhoto.mockResolvedValue({ id: 'm1' });
+      const file = { filename: '123-photo.jpg' } as Express.Multer.File;
 
-      await controller.uploadPhoto(
-        'UE123456',
-        { filename: '123-photo.jpg' } as Express.Multer.File,
-        req,
-      );
+      await controller.uploadPhoto('UE123456', file, req);
 
       expect(service.uploadPhoto).toHaveBeenCalledWith(
         'UE123456',
-        '123-photo.jpg',
+        file,
         req.user,
         req,
       );
