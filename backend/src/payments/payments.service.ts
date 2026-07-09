@@ -1,8 +1,13 @@
-import { NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentFilterDto } from './dto/payment-filter.dto';
-import { Prisma, PaymentStatus } from '@prisma/client';
+import { Prisma, PaymentStatus, UserRole } from '@prisma/client';
+import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { SettingsService } from '../settings/settings.service';
 import { MembersService } from '../members/members.service';
@@ -57,6 +62,35 @@ export class PaymentsService {
    */
   private randomReceiptSuffix(): string {
     return crypto.randomBytes(3).toString('hex').toUpperCase();
+  }
+
+  /**
+   * The numeric part of a receipt number used to come from
+   * `tx.payment.count()` read at insert time — not atomic, so two
+   * concurrent inserts could read the same count and mint the same
+   * number, tripping the unique constraint on Payment.receiptNumber.
+   * `payment_receipt_seq` (see the matching migration) is a real Postgres
+   * sequence: nextval() is collision-free even across overlapping,
+   * concurrent transactions.
+   */
+  private async nextReceiptSequenceNumber(
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<number> {
+    const [{ nextval }] = await client.$queryRaw<{ nextval: bigint }[]>(
+      Prisma.sql`SELECT nextval('payment_receipt_seq') AS nextval`,
+    );
+    return Number(nextval);
+  }
+
+  private async generateReceiptNumber(
+    client: Prisma.TransactionClient = this.prisma,
+    prefix = '',
+  ): Promise<string> {
+    const seq = await this.nextReceiptSequenceNumber(client);
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const year = now.getFullYear();
+    return `${prefix}${month}-${String(seq).padStart(6, '0')}-${year}-${this.randomReceiptSuffix()}`;
   }
 
   /**
@@ -227,11 +261,7 @@ export class PaymentsService {
       }
 
       // 3. Generate Receipt Number
-      const now = new Date();
-      const month = (now.getMonth() + 1).toString().padStart(2, '0');
-      const year = now.getFullYear();
-      const paymentCount = await tx.payment.count();
-      const receiptNumber = `${month}-${String(paymentCount + 1).padStart(6, '0')}-${year}-${this.randomReceiptSuffix()}`;
+      const receiptNumber = await this.generateReceiptNumber(tx);
 
       // 4. Create the Payment record
       return tx.payment.create({
@@ -653,9 +683,14 @@ export class PaymentsService {
       }
     });
 
-    await this.prisma.$transaction(async (tx) => {
-      for (const data of rows) {
-        try {
+    // Each row gets its own transaction rather than sharing one across the
+    // whole batch. Postgres aborts an entire transaction after any statement
+    // inside it fails, so sharing one meant a single bad row (e.g. a receipt
+    // collision) poisoned every row after it — each failing with an unrelated
+    // "current transaction is aborted" error, not its own actual problem.
+    for (const data of rows) {
+      try {
+        await this.prisma.$transaction(async (tx) => {
           const member = await tx.member.findFirst({
             where: {
               OR: [
@@ -670,7 +705,7 @@ export class PaymentsService {
             results.errors.push(
               `Row ${data.rowNumber}: Member ${data.identifier} not found.`,
             );
-            continue;
+            return;
           }
 
           const expected = await this.getExpectedAmount(
@@ -684,7 +719,7 @@ export class PaymentsService {
             results.errors.push(
               `Row ${data.rowNumber}: No configuration for "${data.type}" in ${data.academicYear}.`,
             );
-            continue;
+            return;
           }
 
           let status: PaymentStatus = PaymentStatus.PARTIAL;
@@ -702,8 +737,7 @@ export class PaymentsService {
             status = PaymentStatus.FULL;
           }
 
-          const count = await tx.payment.count();
-          const receipt = `${(new Date().getMonth() + 1).toString().padStart(2, '0')}-${String(count + 1).padStart(6, '0')}-${new Date().getFullYear()}-${this.randomReceiptSuffix()}`;
+          const receipt = await this.generateReceiptNumber(tx);
 
           await tx.payment.create({
             data: {
@@ -722,14 +756,14 @@ export class PaymentsService {
             },
           });
           results.successful++;
-        } catch (err) {
-          results.failed++;
-          results.errors.push(
-            `Row ${data.rowNumber}: ${err instanceof Error ? err.message : 'Unknown error'}`,
-          );
-        }
+        });
+      } catch (err) {
+        results.failed++;
+        results.errors.push(
+          `Row ${data.rowNumber}: ${err instanceof Error ? err.message : 'Unknown error'}`,
+        );
       }
-    });
+    }
 
     void this.auditLogs
       .createLog(
@@ -1116,7 +1150,7 @@ export class PaymentsService {
     return results;
   }
 
-  async findMemberHistoryByIdentifier(identifier: string) {
+  async findMemberHistoryByIdentifier(identifier: string, user: AuthUser) {
     // 1. Find the member using either Index Number or Reference Number
     const member = await this.prisma.member.findFirst({
       where: {
@@ -1127,6 +1161,14 @@ export class PaymentsService {
     if (!member) {
       throw new NotFoundException(
         `Member with identifier ${identifier} not found.`,
+      );
+    }
+
+    // MEMBER callers may only view their own payment history — admins can
+    // view any member's, so this check is scoped to the MEMBER role only.
+    if (user.role === UserRole.MEMBER && member.userId !== user.id) {
+      throw new ForbiddenException(
+        'You are not allowed to view this payment history.',
       );
     }
 
@@ -1278,11 +1320,10 @@ export class PaymentsService {
     }
 
     // 3. Generate Receipt Number
-    const date = new Date();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const year = date.getFullYear();
-    const paymentCount = await this.prisma.payment.count();
-    const receiptNumber = `ONL-${month}-${String(paymentCount + 1).padStart(6, '0')}-${year}-${this.randomReceiptSuffix()}`;
+    const receiptNumber = await this.generateReceiptNumber(
+      this.prisma,
+      'ONL-',
+    );
 
     // 4. Create Payment
     const newPayment = await this.prisma.payment.create({

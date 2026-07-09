@@ -1,5 +1,7 @@
-import { BadRequestException } from '@nestjs/common';
-import { PaymentStatus } from '@prisma/client';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { PaymentStatus, UserRole } from '@prisma/client';
+import { Workbook } from 'exceljs';
+import type { Request } from 'express';
 import { PaymentsService } from './payments.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
@@ -9,24 +11,28 @@ import { DuesConfigService } from '../dues-config/dues-config.service';
 import { AcademicYearsService } from '../academic-years/academic-years.service';
 import { PaystackService } from './paystack.service';
 import { ActiveUserPayload } from '../common/types/active-user.type';
+import { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 
 describe('PaymentsService', () => {
   let service: PaymentsService;
   let prisma: {
     payment: { findMany: jest.Mock; count: jest.Mock };
+    member: { findFirst: jest.Mock };
     $transaction: jest.Mock;
   };
   let tx: {
     billConfiguration: { findFirst: jest.Mock };
+    member: { findFirst: jest.Mock };
     payment: {
       aggregate: jest.Mock;
-      count: jest.Mock;
       create: jest.Mock;
     };
+    $queryRaw: jest.Mock;
   };
   let membersService: { findOne: jest.Mock };
   let auditLogs: { createLog: jest.Mock };
+  let duesConfigService: { getActive: jest.Mock };
 
   const activeUser = {
     id: 'admin-1',
@@ -44,17 +50,19 @@ describe('PaymentsService', () => {
   beforeEach(() => {
     tx = {
       billConfiguration: { findFirst: jest.fn() },
+      member: { findFirst: jest.fn() },
       payment: {
         aggregate: jest.fn(),
-        count: jest.fn().mockResolvedValue(41),
         create: jest.fn().mockImplementation(({ data }) => ({
           id: 'pay-1',
           ...data,
         })),
       },
+      $queryRaw: jest.fn().mockResolvedValue([{ nextval: BigInt(42) }]),
     };
     prisma = {
       payment: { findMany: jest.fn(), count: jest.fn() },
+      member: { findFirst: jest.fn() },
       $transaction: jest
         .fn()
         .mockImplementation((cb: (tx: unknown) => Promise<unknown>) => cb(tx)),
@@ -67,13 +75,16 @@ describe('PaymentsService', () => {
       }),
     };
     auditLogs = { createLog: jest.fn().mockResolvedValue(undefined) };
+    duesConfigService = {
+      getActive: jest.fn().mockResolvedValue({ year: '2025/2026' }),
+    };
 
     service = new PaymentsService(
       prisma as unknown as PrismaService,
       auditLogs as unknown as AuditLogsService,
       {} as SettingsService,
       membersService as unknown as MembersService,
-      {} as DuesConfigService,
+      duesConfigService as unknown as DuesConfigService,
       {} as AcademicYearsService,
       {} as PaystackService,
     );
@@ -124,13 +135,16 @@ describe('PaymentsService', () => {
       expect(payment.paymentStatus).toBe(PaymentStatus.FULL);
     });
 
-    it('generates a sequential MM-NNNNNN-YYYY receipt number', async () => {
+    it('generates a receipt number from the atomic sequence, not a row count', async () => {
       tx.billConfiguration.findFirst.mockResolvedValue({ amount: '100' });
       tx.payment.aggregate.mockResolvedValue({ _sum: { amount: null } });
 
       const payment = await service.create(dto(10), activeUser);
 
-      expect(payment.receiptNumber).toMatch(/^\d{2}-000042-\d{4}$/);
+      expect(payment.receiptNumber).toMatch(
+        /^\d{2}-000042-\d{4}-[0-9A-F]{6}$/,
+      );
+      expect(tx.$queryRaw).toHaveBeenCalled();
     });
 
     it('stamps the recording user and member on the payment', async () => {
@@ -202,6 +216,112 @@ describe('PaymentsService', () => {
         limit: 10,
         totalPages: 6,
       });
+    });
+  });
+
+  describe('findMemberHistoryByIdentifier', () => {
+    const memberRecord = {
+      id: 'member-1',
+      userId: 'user-1',
+      indexNumber: 'UE123456',
+      referenceNumber: null,
+    };
+
+    beforeEach(() => {
+      prisma.member.findFirst.mockResolvedValue(memberRecord);
+      prisma.payment.findMany.mockResolvedValue([{ id: 'pay-1' }]);
+    });
+
+    it('lets an admin view any member’s payment history', async () => {
+      const admin = { id: 'admin-1', role: UserRole.ADMIN } as AuthUser;
+
+      const result = await service.findMemberHistoryByIdentifier(
+        'UE123456',
+        admin,
+      );
+
+      expect(prisma.payment.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { memberId: 'member-1' } }),
+      );
+      expect(result).toEqual([{ id: 'pay-1' }]);
+    });
+
+    it('lets a member view their own payment history', async () => {
+      const owner = { id: 'user-1', role: UserRole.MEMBER } as AuthUser;
+
+      const result = await service.findMemberHistoryByIdentifier(
+        'UE123456',
+        owner,
+      );
+
+      expect(result).toEqual([{ id: 'pay-1' }]);
+    });
+
+    it('blocks a member from viewing another member’s payment history', async () => {
+      const otherMember = {
+        id: 'user-2',
+        role: UserRole.MEMBER,
+      } as AuthUser;
+
+      await expect(
+        service.findMemberHistoryByIdentifier('UE123456', otherMember),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.payment.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('processBulkUpload', () => {
+    const buildWorkbookBuffer = async (rows: unknown[][]) => {
+      const workbook = new Workbook();
+      const worksheet = workbook.addWorksheet('Payments');
+      worksheet.addRow([
+        'Identifier',
+        'Amount',
+        'Type',
+        'Method',
+        'Reference',
+        '',
+        'AcademicYear',
+      ]);
+      rows.forEach((row) => worksheet.addRow(row));
+      return Buffer.from(await workbook.xlsx.writeBuffer());
+    };
+
+    beforeEach(() => {
+      tx.member.findFirst.mockResolvedValue({ id: 'member-1' });
+      tx.billConfiguration.findFirst.mockResolvedValue({ amount: '100' });
+      tx.payment.aggregate.mockResolvedValue({ _sum: { amount: '0' } });
+    });
+
+    it('wraps each row in its own transaction so one bad row cannot poison the rest', async () => {
+      const buffer = await buildWorkbookBuffer([
+        ['UE-1', 50, 'DUES', 'CASH', '', '', '2025/2026'],
+        ['UE-2', 50, 'DUES', 'CASH', '', '', '2025/2026'],
+        ['UE-3', 50, 'DUES', 'CASH', '', '', '2025/2026'],
+      ]);
+
+      tx.payment.create
+        .mockImplementationOnce(({ data }) => ({ id: 'pay-1', ...data }))
+        .mockImplementationOnce(() => {
+          // Simulates a unique-constraint violation on row 2 (e.g. a
+          // receipt collision). Under a shared transaction this would
+          // abort the whole batch; each row's own transaction confines
+          // the failure to that row.
+          throw new Error('Unique constraint failed on receiptNumber');
+        })
+        .mockImplementationOnce(({ data }) => ({ id: 'pay-3', ...data }));
+
+      const result = await service.processBulkUpload(
+        buffer,
+        activeUser,
+        {} as Request,
+      );
+
+      expect(prisma.$transaction).toHaveBeenCalledTimes(3);
+      expect(result.successful).toBe(2);
+      expect(result.failed).toBe(1);
+      expect(result.errors[0]).toContain('Row 3');
+      expect(result.errors[0]).toContain('Unique constraint failed');
     });
   });
 });
