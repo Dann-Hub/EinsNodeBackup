@@ -29,8 +29,6 @@ import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import type { AuthRequest } from '../users/users.controller';
-import { diskStorage } from 'multer';
-import { extname } from 'path';
 
 @Controller('members')
 export class MembersController {
@@ -139,20 +137,7 @@ export class MembersController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   // Make sure you actually added UserRole.MEMBER here!
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
-  @UseInterceptors(
-    FileInterceptor('photo', {
-      storage: diskStorage({
-        destination: './uploads', // <-- Make sure you create an "uploads" folder in your backend root!
-        filename: (req, file, cb) => {
-          // Generates a random name like 1684309834-482934.jpg
-          const uniqueSuffix =
-            Date.now() + '-' + Math.round(Math.random() * 1e9);
-          const ext = extname(file.originalname);
-          cb(null, `${uniqueSuffix}${ext}`);
-        },
-      }),
-    }),
-  )
+  @UseInterceptors(FileInterceptor('photo'))
   async uploadPhoto(
     @Param('identifier') identifier: string,
     @UploadedFile() file: Express.Multer.File,
@@ -162,11 +147,6 @@ export class MembersController {
       throw new BadRequestException('No file uploaded');
     }
 
-    return this.membersService.uploadPhoto(
-      identifier,
-      file.filename, // This will now actually exist!
-      req.user,
-      req,
-    );
+    return this.membersService.uploadPhoto(identifier, file, req.user, req);
   }
 }

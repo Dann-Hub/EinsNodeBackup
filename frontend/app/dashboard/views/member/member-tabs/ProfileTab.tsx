@@ -173,7 +173,11 @@ const MemberProfile = () => {
                             {/* Replace your current base image logic with this */}
                             {hasValidPhoto ? (
                                 <img
-                                    src={`${API_BASE}${member.photoUrl}`}
+                                    src={
+                                        member.photoUrl!.startsWith('http')
+                                            ? member.photoUrl!
+                                            : `${API_BASE}${member.photoUrl}`
+                                    }
                                     alt="Profile"
                                     className="w-full h-full object-cover absolute top-0 left-0"
                                 />
