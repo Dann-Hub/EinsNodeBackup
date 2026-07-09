@@ -11,24 +11,56 @@ substitutions:
   _NEXT_PUBLIC_BACKEND_API_URL: https://placeholder.example.com/api
 
 steps:
+  # Pull the last image built for this branch so its layers can seed the
+  # build cache below. Fails silently on the first build of a new branch,
+  # when no prior image exists yet.
+  - id: Pull backend cache
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - docker pull ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME} || exit 0
+    waitFor: ['-']
+
+  - id: Pull frontend cache
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - docker pull ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME} || exit 0
+    waitFor: ['-']
+
   - id: Build backend
     name: gcr.io/cloud-builders/docker
+    env:
+      - DOCKER_BUILDKIT=1
     args:
       - build
       - -f
       - backend/Dockerfile
+      - --cache-from
+      - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}
+      - --build-arg
+      - BUILDKIT_INLINE_CACHE=1
       - -t
       - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}
       - -t
       - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}-${SHORT_SHA}
       - .
+    waitFor: ['Pull backend cache']
 
   - id: Build frontend
     name: gcr.io/cloud-builders/docker
+    env:
+      - DOCKER_BUILDKIT=1
     args:
       - build
       - -f
       - frontend/Dockerfile
+      - --cache-from
+      - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}
+      - --build-arg
+      - BUILDKIT_INLINE_CACHE=1
       - --build-arg
       - NEXT_PUBLIC_BACKEND_API_URL=${_NEXT_PUBLIC_BACKEND_API_URL}
       - -t
@@ -36,6 +68,7 @@ steps:
       - -t
       - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}-${SHORT_SHA}
       - .
+    waitFor: ['Pull frontend cache']
 
 images:
   - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}

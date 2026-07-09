@@ -219,7 +219,7 @@ model SystemSetting {
 
 model AcademicYear {
   id        String   @id @default(uuid())
-  userName  String   @unique
+  name      String   @unique
   isActive  Boolean  @default(false)
   createdAt DateTime @default(now())
 }

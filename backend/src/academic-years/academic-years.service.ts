@@ -19,7 +19,7 @@ export class AcademicYearsService {
   async create(dto: CreateAcademicYearDto) {
     const existing = await this.prisma.academicYear.findUnique({
       where: {
-        userName: dto.name,
+        name: dto.name,
       },
     });
 
@@ -29,7 +29,7 @@ export class AcademicYearsService {
 
     return this.prisma.academicYear.create({
       data: {
-        userName: dto.name,
+        name: dto.name,
       },
     });
   }
@@ -74,13 +74,13 @@ export class AcademicYearsService {
 
     // 1. Check if the year was already manually created by an admin beforehand
     let targetYear = await this.prisma.academicYear.findUnique({
-      where: { userName: targetName },
+      where: { name: targetName },
     });
 
     // 2. If it doesn't exist, create it on the fly
     if (!targetYear) {
       targetYear = await this.prisma.academicYear.create({
-        data: { userName: targetName },
+        data: { name: targetName },
       });
     }
 

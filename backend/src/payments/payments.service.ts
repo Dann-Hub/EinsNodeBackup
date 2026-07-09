@@ -787,7 +787,7 @@ export class PaymentsService {
     let currentAcademicYear = 'N/A';
     try {
       const activeYearConfig = await this.academicYearsService.getActive();
-      if (activeYearConfig) currentAcademicYear = activeYearConfig.userName;
+      if (activeYearConfig) currentAcademicYear = activeYearConfig.name;
     } catch {
       currentAcademicYear =
         payment.academicYear || new Date().getFullYear().toString();
