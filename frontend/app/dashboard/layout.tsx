@@ -34,21 +34,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const router = useRouter();
     const pathname = usePathname();
 
-    const parsedUser = typeof user === 'string' ? JSON.parse(user) : user;
-    const actualUser = parsedUser?.role ? parsedUser : parsedUser?.user;
-    const role = actualUser?.role?.toUpperCase();
+    const role = user?.role?.toUpperCase();
     const isAdmin = role === 'ADMIN' || role === 'SUPER_ADMIN';
 
     // 1. If loading is done, but NO user exists, push back to login
     useEffect(() => {
-        if (!isLoading && (!actualUser || !actualUser.id)) {
+        if (!isLoading && (!user || !user.id)) {
             router.push('/login');
         }
-    }, [isLoading, actualUser, router]);
+    }, [isLoading, user, router]);
 
     // 2. Keep members out of admin-only routes and vice versa
     useEffect(() => {
-        if (isLoading || !actualUser?.id) return;
+        if (isLoading || !user?.id) return;
 
         const isAdminOnlyRoute = ADMIN_ONLY_PREFIXES.some((prefix) => pathname.startsWith(prefix));
         const isMemberOnlyRoute = MEMBER_ONLY_PATHS.includes(pathname);
@@ -58,7 +56,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         } else if (isAdmin && isMemberOnlyRoute) {
             router.push('/dashboard');
         }
-    }, [isLoading, actualUser, isAdmin, pathname, router]);
+    }, [isLoading, user, isAdmin, pathname, router]);
 
     // 3. Wait for the AuthContext to finish its initial check
     if (isLoading) {
@@ -70,7 +68,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
 
     // 4. While the useEffect redirect is happening, just show a blank screen
-    if (!actualUser || !actualUser.id) {
+    if (!user || !user.id) {
         return (
             <div className="flex min-h-screen items-center justify-center bg-gray-50">
                 <div className="text-slate-500 font-medium animate-pulse">Redirecting to login...</div>
