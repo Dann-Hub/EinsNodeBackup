@@ -55,6 +55,20 @@ steps:
       - .
     waitFor: ['Pull backend cache']
 
+  # The top-level `images:` field only pushes after every step in the build
+  # finishes, so a deploy step that runs mid-build (in parallel with the
+  # frontend build) would reference an image that isn't in the registry
+  # yet. Push explicitly here so Deploy backend has something to pull.
+  - id: Push backend
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        docker push ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}
+        docker push ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}-${SHORT_SHA}
+    waitFor: ['Build backend']
+
   - id: Build frontend
     name: gcr.io/cloud-builders/docker
     env:
@@ -75,6 +89,16 @@ steps:
       - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}-${SHORT_SHA}
       - .
     waitFor: ['Pull frontend cache']
+
+  - id: Push frontend
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        docker push ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}
+        docker push ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}-${SHORT_SHA}
+    waitFor: ['Build frontend']
 
   # Deploy steps only actually do anything on main - every other branch just
   # builds artifacts. Guarded in-step (rather than a separate trigger) so
@@ -98,7 +122,7 @@ steps:
           --set-secrets=DATABASE_URL=einsnode-database-url-prod:latest,JWT_SECRET=einsnode-jwt-secret-prod:latest \
           --set-env-vars=CORS_ORIGIN=${_FRONTEND_URL} \
           --quiet
-    waitFor: ['Build backend']
+    waitFor: ['Push backend']
 
   - id: Deploy frontend
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
@@ -117,13 +141,7 @@ steps:
           --allow-unauthenticated \
           --port=8080 \
           --quiet
-    waitFor: ['Build frontend']
-
-images:
-  - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}
-  - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}-${SHORT_SHA}
-  - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}
-  - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}-${SHORT_SHA}
+    waitFor: ['Push frontend']
 
 options:
   logging: CLOUD_LOGGING_ONLY
