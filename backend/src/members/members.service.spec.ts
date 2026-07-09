@@ -47,7 +47,9 @@ describe('MembersService', () => {
     storage = {
       uploadFile: jest
         .fn()
-        .mockResolvedValue('https://storage.googleapis.com/test-bucket/member-photos/abc.jpg'),
+        .mockResolvedValue(
+          'https://storage.googleapis.com/test-bucket/member-photos/abc.jpg',
+        ),
     };
     service = new MembersService(
       prisma as unknown as PrismaService,

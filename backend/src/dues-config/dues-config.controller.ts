@@ -78,6 +78,7 @@ export class DuesConfigController {
   }
 
   @Patch(':year/:itemName') // Identifies a specific config via composite keys
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   async update(
     @Param('year') year: string,
@@ -98,6 +99,7 @@ export class DuesConfigController {
   }
 
   @Delete(':year/:itemName')
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
