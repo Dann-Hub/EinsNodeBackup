@@ -12,8 +12,8 @@ import {
   Request,
 } from '@nestjs/common';
 import { Request as ExpressRequest } from 'express';
-import { User, UserRole } from '@prisma/client';
-import { UsersService } from './users.service';
+import { UserRole } from '@prisma/client';
+import { UsersService, SafeUser } from './users.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -43,13 +43,13 @@ export class UsersController {
   async findAll(
     @Query('page') page = 1,
     @Query('limit') limit = 20,
-  ): Promise<User[]> {
+  ): Promise<SafeUser[]> {
     return this.usersService.findAll(Number(page), Number(limit));
   }
 
   @Get(':id')
   @HttpCode(HttpStatus.OK)
-  async findOne(@Param('id') id: string): Promise<User> {
+  async findOne(@Param('id') id: string): Promise<SafeUser> {
     return this.usersService.findOne(id);
   }
 
@@ -59,7 +59,7 @@ export class UsersController {
     @Param('id') id: string,
     @Body() dto: UpdateUserDto,
     @Request() req: AuthRequest,
-  ): Promise<User> {
+  ): Promise<SafeUser> {
     console.log('CURRENT USER IS:', req.user);
 
     // FIX: Pass 'req' as the 4th argument to match the service's signature

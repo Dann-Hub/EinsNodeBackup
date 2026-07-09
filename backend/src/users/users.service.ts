@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { User } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -12,6 +12,23 @@ export interface ActiveUser {
   role?: string;
 }
 
+// SECURITY: never select `password` (a bcrypt hash) into an API response —
+// findAll/findOne used to return the full User row, hash included.
+const SAFE_USER_SELECT = {
+  id: true,
+  email: true,
+  userName: true,
+  role: true,
+  memberId: true,
+  photoUrl: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.UserSelect;
+
+export type SafeUser = Prisma.UserGetPayload<{
+  select: typeof SAFE_USER_SELECT;
+}>;
+
 @Injectable()
 export class UsersService {
   constructor(
@@ -19,17 +36,19 @@ export class UsersService {
     private readonly auditLogs: AuditLogsService,
   ) {}
 
-  async findAll(page: number, limit: number): Promise<User[]> {
+  async findAll(page: number, limit: number): Promise<SafeUser[]> {
     return this.prisma.user.findMany({
+      select: SAFE_USER_SELECT,
       skip: (page - 1) * limit,
       take: limit,
       orderBy: { createdAt: 'desc' },
     });
   }
 
-  async findOne(id: string): Promise<User> {
+  async findOne(id: string): Promise<SafeUser> {
     const user = await this.prisma.user.findUnique({
       where: { id },
+      select: SAFE_USER_SELECT,
     });
 
     if (!user) {
@@ -44,12 +63,13 @@ export class UsersService {
     dto: UpdateUserDto,
     activeUser: ActiveUser,
     req: Request,
-  ): Promise<User> {
+  ): Promise<SafeUser> {
     const beforeState = await this.findOne(id);
 
-    const updatedUser: User = await this.prisma.user.update({
+    const updatedUser: SafeUser = await this.prisma.user.update({
       where: { id },
       data: dto,
+      select: SAFE_USER_SELECT,
     });
 
     // FIX: Realigned arguments to match the updated createLog signature (req is now 7th)

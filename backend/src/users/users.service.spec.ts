@@ -36,16 +36,20 @@ describe('UsersService', () => {
   });
 
   describe('findAll', () => {
-    it('paginates with skip/take derived from page and limit', async () => {
+    it('paginates with skip/take and never selects the password hash', async () => {
       prisma.user.findMany.mockResolvedValue([]);
 
       await service.findAll(3, 10);
 
-      expect(prisma.user.findMany).toHaveBeenCalledWith({
+      const args = prisma.user.findMany.mock.calls[0][0];
+      expect(args).toMatchObject({
         skip: 20,
         take: 10,
         orderBy: { createdAt: 'desc' },
       });
+      expect(args.select).toBeDefined();
+      expect(args.select.password).toBeUndefined();
+      expect(args.select.email).toBe(true);
     });
   });
 
