@@ -610,6 +610,43 @@ export class PaymentsService {
     res.end();
   }
 
+  async generateBulkUploadTemplate(res: Response) {
+    const workbook = new Workbook();
+    const worksheet = workbook.addWorksheet('Bulk Upload Template');
+
+    worksheet.columns = [
+      { header: 'Index/Ref Number', key: 'identifier', width: 20 },
+      { header: 'Amount', key: 'amount', width: 15 },
+      { header: 'Payment Type', key: 'type', width: 20 },
+      { header: 'Payment Method', key: 'method', width: 18 },
+      { header: 'Transaction Reference', key: 'reference', width: 22 },
+      { header: '', key: 'unused', width: 12 },
+      { header: 'Academic Year', key: 'academicYear', width: 15 },
+    ];
+    worksheet.getRow(1).font = { bold: true };
+
+    worksheet.addRow({
+      identifier: 'UA1234567',
+      amount: 500,
+      type: 'DUES',
+      method: 'CASH',
+      reference: '',
+      unused: '',
+      academicYear: '2024/2025',
+    });
+
+    const fileName = 'payment-bulk-upload-template.xlsx';
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+
+    await workbook.xlsx.write(res);
+    res.end();
+  }
+
   async processBulkUpload(
     fileBuffer: Buffer,
     activeUser: ActiveUserPayload,
