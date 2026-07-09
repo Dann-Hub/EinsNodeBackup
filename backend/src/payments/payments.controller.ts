@@ -108,6 +108,13 @@ export class PaymentsController {
     return this.paymentsService.exportPaymentsToExcel(res, filters, exportType);
   }
 
+  @Get('bulk-template')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  async downloadBulkUploadTemplate(@Res() res: Response) {
+    return this.paymentsService.generateBulkUploadTemplate(res);
+  }
+
   @Post('bulk-upload')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
