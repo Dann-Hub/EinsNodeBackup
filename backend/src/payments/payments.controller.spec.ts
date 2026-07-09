@@ -84,6 +84,28 @@ describe('PaymentsController', () => {
     });
   });
 
+  describe('getSummary', () => {
+    it('forwards the startDate/endDate query params to the service', async () => {
+      service.getSummary.mockResolvedValue({ totalPayments: 0 });
+
+      await controller.getSummary('2026-01-01', '2026-03-31');
+
+      expect(service.getSummary).toHaveBeenCalledWith(
+        '2026-01-01',
+        '2026-03-31',
+      );
+    });
+
+    it('still works when no date range is provided', async () => {
+      service.getSummary.mockResolvedValue({ totalPayments: 5 });
+
+      const result = await controller.getSummary();
+
+      expect(service.getSummary).toHaveBeenCalledWith(undefined, undefined);
+      expect(result).toEqual({ totalPayments: 5 });
+    });
+  });
+
   describe('getDebtors', () => {
     it('bundles the query params into a filter object', async () => {
       service.findDebtors.mockResolvedValue([]);

@@ -2,6 +2,14 @@ packages:
   - backend
   - frontend
 
+# Force every transitive resolution of multer to a patched version.
+# @nestjs/schedule, @nestjs/swagger, and @nestjs/throttler each pull in
+# their own @nestjs/platform-express peer resolution, which otherwise
+# bundles a vulnerable multer even after the direct dependency is bumped
+# (see GHSA-72gw-mp4g-v24j / DoS via deeply nested field names).
+overrides:
+  multer: ^2.2.0
+
 allowBuilds:
   '@prisma/engines': true
   '@scarf/scarf': false

@@ -341,7 +341,7 @@ export class PaymentsService {
     };
   }
 
-  async getSummary() {
+  async getSummary(startDate?: string, endDate?: string) {
     const now = new Date();
     const currentYear = now.getFullYear();
 
@@ -353,6 +353,17 @@ export class PaymentsService {
     const academicYearStart = new Date(startYear, 5, 1); // June 1st
     const academicYearEnd = new Date(startYear + 1, 4, 31, 23, 59, 59, 999); // May 31st
 
+    // 1b. Build an optional date-range filter for the "Revenue Insights" date
+    // filter (Range Start / Range End). Deliberately independent of the
+    // academic-year window above, which must never be affected by this.
+    let dateRangeWhere: Prisma.PaymentWhereInput = {};
+    if (startDate || endDate) {
+      const dateFilter: Prisma.DateTimeFilter = {};
+      if (startDate) dateFilter.gte = new Date(startDate);
+      if (endDate) dateFilter.lte = new Date(endDate);
+      dateRangeWhere = { paymentDate: dateFilter };
+    }
+
     // 2. Fetch all configured items from Dues Config to know what to aggregate
     const configs = await this.prisma.billConfiguration.findMany({
       select: { itemName: true },
@@ -363,8 +374,9 @@ export class PaymentsService {
     // 3. Perform General Aggregates
     const [totalPayments, totalRev, currentAcademicYearRev] = await Promise.all(
       [
-        this.prisma.payment.count(),
+        this.prisma.payment.count({ where: dateRangeWhere }),
         this.prisma.payment.aggregate({
+          where: dateRangeWhere,
           _sum: { amount: true },
         }),
         this.prisma.payment.aggregate({
@@ -383,6 +395,7 @@ export class PaymentsService {
     // This aggregates totals for every type of payment currently in the system
     const typeBreakdown = await this.prisma.payment.groupBy({
       by: ['paymentType'],
+      where: dateRangeWhere,
       _sum: { amount: true },
     });
 
@@ -635,6 +648,43 @@ export class PaymentsService {
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
     res.setHeader('Content-Disposition', `attachment; filename=${fileName}`);
+
+    await workbook.xlsx.write(res);
+    res.end();
+  }
+
+  async generateBulkUploadTemplate(res: Response) {
+    const workbook = new Workbook();
+    const worksheet = workbook.addWorksheet('Bulk Upload Template');
+
+    worksheet.columns = [
+      { header: 'Index/Ref Number', key: 'identifier', width: 20 },
+      { header: 'Amount', key: 'amount', width: 15 },
+      { header: 'Payment Type', key: 'type', width: 20 },
+      { header: 'Payment Method', key: 'method', width: 18 },
+      { header: 'Transaction Reference', key: 'reference', width: 22 },
+      { header: '', key: 'unused', width: 12 },
+      { header: 'Academic Year', key: 'academicYear', width: 15 },
+    ];
+    worksheet.getRow(1).font = { bold: true };
+
+    worksheet.addRow({
+      identifier: 'UA1234567',
+      amount: 500,
+      type: 'DUES',
+      method: 'CASH',
+      reference: '',
+      unused: '',
+      academicYear: '2024/2025',
+    });
+
+    const fileName = 'payment-bulk-upload-template.xlsx';
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
 
     await workbook.xlsx.write(res);
     res.end();

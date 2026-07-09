@@ -66,8 +66,11 @@ export class PaymentsController {
   @Get('summary')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  getSummary() {
-    return this.paymentsService.getSummary();
+  getSummary(
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.paymentsService.getSummary(startDate, endDate);
   }
 
   @Get(':identifier/receipt')
@@ -103,6 +106,13 @@ export class PaymentsController {
     @Res() res: Response,
   ) {
     return this.paymentsService.exportPaymentsToExcel(res, filters, exportType);
+  }
+
+  @Get('bulk-template')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  async downloadBulkUploadTemplate(@Res() res: Response) {
+    return this.paymentsService.generateBulkUploadTemplate(res);
   }
 
   @Post('bulk-upload')

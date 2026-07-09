@@ -258,7 +258,10 @@ export default function RecordPaymentPage() {
                                     <h3 className="text-xl font-black text-slate-800">Batch Processing</h3>
                                     <p className="text-sm text-slate-500">Standardize your data using our official Excel template to prevent validation errors.</p>
                                 </div>
-                                <button className="flex items-center gap-2 text-xs font-black uppercase text-indigo-600 tracking-widest hover:underline">
+                                <button
+                                    onClick={() => window.open(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payments/bulk-template`, '_blank')}
+                                    className="flex items-center gap-2 text-xs font-black uppercase text-indigo-600 tracking-widest hover:underline"
+                                >
                                     <Download size={16}/> Download Excel Template
                                 </button>
                             </div>
