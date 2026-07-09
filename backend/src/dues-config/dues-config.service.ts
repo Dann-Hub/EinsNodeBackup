@@ -36,8 +36,7 @@ export class DuesConfigService {
       throw new NotFoundException('No active academic year found.');
     }
 
-    // Assuming .userName is the label used in your system (e.g., "2023/2024")
-    if (configYear !== activeAcademicYear.userName) {
+    if (configYear !== activeAcademicYear.name) {
       throw new ForbiddenException(
         `Modification denied. Dues configuration for ${configYear} is locked because it is not the current active academic year.`,
       );
@@ -91,7 +90,7 @@ export class DuesConfigService {
       throw new NotFoundException('No active academic year found.');
     }
 
-    const yearLabel = activeAcademicYear.userName;
+    const yearLabel = activeAcademicYear.name;
 
     // Check if already exists
     const existing = await this.prisma.billConfiguration.findFirst({
@@ -220,7 +219,7 @@ export class DuesConfigService {
     isActive?: boolean;
   }) {
     const activeYearRecord = await this.academicYearsService.getActive();
-    const currentActiveYearLabel = activeYearRecord?.userName;
+    const currentActiveYearLabel = activeYearRecord?.name;
 
     // Trigger sync in the background (don't 'await' if you want it to be faster,
     // or 'await' to ensure the DB is updated before the return)

@@ -44,7 +44,7 @@ describe('DuesConfigService', () => {
       },
     };
     academicYears = {
-      getActive: jest.fn().mockResolvedValue({ userName: ACTIVE_YEAR }),
+      getActive: jest.fn().mockResolvedValue({ name: ACTIVE_YEAR }),
     };
     auditLogs = { createLog: jest.fn().mockResolvedValue(undefined) };
     service = new DuesConfigService(

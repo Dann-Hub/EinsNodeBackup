@@ -69,13 +69,13 @@ describe('AcademicYearsService', () => {
       prisma.academicYear.findUnique.mockResolvedValue(null);
       prisma.academicYear.create.mockResolvedValue({
         id: 'y1',
-        userName: '2025/2026',
+        name: '2025/2026',
       });
 
       const result = await service.create({ name: '2025/2026' });
 
       expect(prisma.academicYear.create).toHaveBeenCalledWith({
-        data: { userName: '2025/2026' },
+        data: { name: '2025/2026' },
       });
       expect(result.id).toBe('y1');
     });
@@ -130,7 +130,7 @@ describe('AcademicYearsService', () => {
       prisma.academicYear.findUnique.mockResolvedValue(null);
       prisma.academicYear.create.mockResolvedValue({
         id: 'y-new',
-        userName: targetName,
+        name: targetName,
       });
       tx.academicYear.findUnique.mockResolvedValue({
         id: 'y-new',
@@ -141,7 +141,7 @@ describe('AcademicYearsService', () => {
       await service.handleAutomatedAcademicYearRollover();
 
       expect(prisma.academicYear.create).toHaveBeenCalledWith({
-        data: { userName: targetName },
+        data: { name: targetName },
       });
       expect(gateway.emitAdminUpdate).toHaveBeenCalled();
       expect(gateway.emitGlobalUpdate).toHaveBeenCalled();

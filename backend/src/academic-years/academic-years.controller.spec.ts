@@ -27,7 +27,7 @@ describe('AcademicYearsController', () => {
   });
 
   it('create returns the new year and broadcasts to all clients', async () => {
-    const year = { id: 'y1', userName: '2026/2027' };
+    const year = { id: 'y1', name: '2026/2027' };
     service.create.mockResolvedValue(year);
 
     const result = await controller.create({ name: '2026/2027' });
