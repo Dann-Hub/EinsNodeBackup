@@ -151,6 +151,32 @@ export class MembersController {
           cb(null, `${uniqueSuffix}${ext}`);
         },
       }),
+      fileFilter: (req, file, cb) => {
+        const allowedMimeTypes = [
+          'image/jpeg',
+          'image/png',
+          'image/gif',
+          'image/webp',
+        ];
+        const allowedExtensions = /\.(jpe?g|png|gif|webp)$/i;
+
+        if (
+          !allowedMimeTypes.includes(file.mimetype) ||
+          !allowedExtensions.test(file.originalname)
+        ) {
+          return cb(
+            new BadRequestException(
+              'Invalid file format. Only JPEG, PNG, GIF, or WEBP images are allowed.',
+            ),
+            false,
+          );
+        }
+
+        cb(null, true);
+      },
+      limits: {
+        fileSize: 5 * 1024 * 1024, // 5MB
+      },
     }),
   )
   async uploadPhoto(
