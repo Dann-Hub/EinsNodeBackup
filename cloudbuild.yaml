@@ -1,14 +1,20 @@
 # Builds and pushes both service images to Artifact Registry on every push,
-# on every branch. This only produces artifacts - it does not deploy them.
-# Build context is the repo root for both (see backend/Dockerfile and
-# frontend/Dockerfile - each needs the root lockfile/pnpm-workspace.yaml
-# plus the other package's package.json to resolve the pnpm workspace).
+# on every branch. On main, it also deploys both to Cloud Run (continuous
+# deployment); other branches only produce artifacts. Build context is the
+# repo root for both (see backend/Dockerfile and frontend/Dockerfile - each
+# needs the root lockfile/pnpm-workspace.yaml plus the other package's
+# package.json to resolve the pnpm workspace).
 substitutions:
   _AR_HOSTNAME: europe-west1-docker.pkg.dev
   _AR_REPOSITORY: einsnode
-  # Inlined into the frontend's client bundle at build time. Override this
-  # per-trigger once a real backend URL exists for that environment.
-  _NEXT_PUBLIC_BACKEND_API_URL: https://placeholder.example.com/api
+  _DEPLOY_REGION: europe-west1
+  _BACKEND_SERVICE: einsnode-backend
+  _FRONTEND_SERVICE: einsnode-frontend
+  _FRONTEND_URL: https://einsnode-frontend-586789243327.europe-west1.run.app
+  # Inlined into the frontend's client bundle at build time. The backend URL
+  # is stable for this project, so it's safe to bake in for every branch's
+  # build, not just main's deploy.
+  _NEXT_PUBLIC_BACKEND_API_URL: https://einsnode-backend-586789243327.europe-west1.run.app/api
 
 steps:
   # Pull the last image built for this branch so its layers can seed the
@@ -69,6 +75,49 @@ steps:
       - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}-${SHORT_SHA}
       - .
     waitFor: ['Pull frontend cache']
+
+  # Deploy steps only actually do anything on main - every other branch just
+  # builds artifacts. Guarded in-step (rather than a separate trigger) so
+  # there's a single pipeline definition and main never gets built twice.
+  - id: Deploy backend
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        if [ "${BRANCH_NAME}" != "main" ]; then
+          echo "Not main, skipping deploy."
+          exit 0
+        fi
+        gcloud run deploy ${_BACKEND_SERVICE} \
+          --image=${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}-${SHORT_SHA} \
+          --region=${_DEPLOY_REGION} \
+          --platform=managed \
+          --allow-unauthenticated \
+          --port=8080 \
+          --set-secrets=DATABASE_URL=einsnode-database-url-prod:latest,JWT_SECRET=einsnode-jwt-secret-prod:latest \
+          --set-env-vars=CORS_ORIGIN=${_FRONTEND_URL} \
+          --quiet
+    waitFor: ['Build backend']
+
+  - id: Deploy frontend
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        if [ "${BRANCH_NAME}" != "main" ]; then
+          echo "Not main, skipping deploy."
+          exit 0
+        fi
+        gcloud run deploy ${_FRONTEND_SERVICE} \
+          --image=${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}-${SHORT_SHA} \
+          --region=${_DEPLOY_REGION} \
+          --platform=managed \
+          --allow-unauthenticated \
+          --port=8080 \
+          --quiet
+    waitFor: ['Build frontend']
 
 images:
   - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}
