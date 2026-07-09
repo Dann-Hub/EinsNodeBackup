@@ -66,6 +66,52 @@ export class AuthService {
       }
     }
 
+    // SECURITY: Registration upserts the Member row by identifier alone, which
+    // would otherwise let anyone who knows/guesses a valid index or reference
+    // number claim an existing student's record and overwrite their contact
+    // details. Before touching an existing Member, make sure the caller either
+    // (a) hasn't already been claimed by someone else, or (b) actually knows
+    // a contact detail the school already has on file for that identifier.
+    const existingMember = await this.prisma.member.findUnique({
+      where: isReference
+        ? { referenceNumber: identifier }
+        : { indexNumber: identifier },
+    });
+
+    if (existingMember) {
+      // NOTE: the FK for this relation lives on User.memberId (see schema.prisma) —
+      // Member.userId is a separate, never-written column, so it can't be used here.
+      const claimedBy = await this.prisma.user.findFirst({
+        where: { memberId: existingMember.id },
+        select: { id: true },
+      });
+
+      if (claimedBy) {
+        throw new ConflictException(
+          'This identifier is already registered. Please log in, or use "Forgot Password" if you no longer have access.',
+        );
+      }
+
+      const normalizePhone = (value?: string | null) =>
+        value ? value.replace(/\D/g, '') : '';
+
+      const knownEmail = existingMember.email?.trim().toLowerCase();
+      const knownPhone = normalizePhone(existingMember.phone);
+      const suppliedEmail = dto.email.trim().toLowerCase();
+      const suppliedPhone = normalizePhone(dto.phone);
+
+      const hasKnownContact = !!knownEmail || !!knownPhone;
+      const matchesKnownContact =
+        (!!knownEmail && knownEmail === suppliedEmail) ||
+        (!!knownPhone && knownPhone === suppliedPhone);
+
+      if (hasKnownContact && !matchesKnownContact) {
+        throw new ConflictException(
+          'The email or phone number provided does not match our records for this identifier. Please contact an administrator for assistance.',
+        );
+      }
+    }
+
     // 2. Prepare member data...
     const memberData: Prisma.MemberCreateInput = {
       ...dto.memberDetails,
