@@ -158,6 +158,88 @@ describe('MembersService', () => {
     });
   });
 
+  describe('findOneForRequest', () => {
+    const fullMember = (hasAccount: boolean) => ({
+      id: 'm1',
+      firstName: 'Ama',
+      lastName: 'Owusu',
+      otherNames: null,
+      indexNumber: 'UE123456',
+      referenceNumber: null,
+      programme: 'BSc CS',
+      level: '300',
+      // Sensitive fields the public projection must strip:
+      phone: '0244000000',
+      email: 'ama@example.com',
+      dateOfBirth: new Date('2004-01-01'),
+      user: hasAccount ? { id: 'u1' } : null,
+    });
+
+    it('returns only the minimal projection to anonymous callers when the member has an account', async () => {
+      prisma.member.findFirst.mockResolvedValue(fullMember(true));
+
+      const result = await service.findOneForRequest('UE123456', undefined);
+
+      expect(result).toEqual({
+        id: 'm1',
+        firstName: 'Ama',
+        lastName: 'Owusu',
+        otherNames: null,
+        indexNumber: 'UE123456',
+        referenceNumber: null,
+        programme: 'BSc CS',
+        level: '300',
+        hasUserAccount: true,
+      });
+      expect(result).not.toHaveProperty('phone');
+      expect(result).not.toHaveProperty('email');
+      expect(result).not.toHaveProperty('dateOfBirth');
+    });
+
+    it('strips sensitive fields for non-privileged authenticated roles too', async () => {
+      prisma.member.findFirst.mockResolvedValue(fullMember(true));
+
+      const result = await service.findOneForRequest('UE123456', 'MEMBER');
+
+      expect(result).not.toHaveProperty('phone');
+      expect(result).not.toHaveProperty('dateOfBirth');
+    });
+
+    it.each(['ADMIN', 'SUPER_ADMIN'] as const)(
+      'returns the full record to %s callers',
+      async (role) => {
+        prisma.member.findFirst.mockResolvedValue(fullMember(true));
+
+        const result = await service.findOneForRequest('UE123456', role);
+
+        expect(result).toMatchObject({
+          phone: '0244000000',
+          email: 'ama@example.com',
+          hasUserAccount: true,
+        });
+      },
+    );
+
+    it('returns the full record for a not-yet-claimed member so registration can prefill', async () => {
+      prisma.member.findFirst.mockResolvedValue(fullMember(false));
+
+      const result = await service.findOneForRequest('UE123456', undefined);
+
+      expect(result).toMatchObject({
+        phone: '0244000000',
+        hasUserAccount: false,
+      });
+    });
+
+    it('propagates NotFound for unknown identifiers', async () => {
+      prisma.member.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.findOneForRequest('UE000000', undefined),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
   describe('update', () => {
     it('recalculates the member category when level changes', async () => {
       prisma.member.findFirst.mockResolvedValue({

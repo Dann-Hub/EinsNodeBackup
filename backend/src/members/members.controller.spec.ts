@@ -10,6 +10,7 @@ describe('MembersController', () => {
     create: jest.Mock;
     findAll: jest.Mock;
     findOne: jest.Mock;
+    findOneForRequest: jest.Mock;
     update: jest.Mock;
     remove: jest.Mock;
     getPaymentHistory: jest.Mock;
@@ -27,6 +28,7 @@ describe('MembersController', () => {
       create: jest.fn(),
       findAll: jest.fn(),
       findOne: jest.fn(),
+      findOneForRequest: jest.fn(),
       update: jest.fn(),
       remove: jest.fn(),
       getPaymentHistory: jest.fn(),
@@ -42,6 +44,34 @@ describe('MembersController', () => {
     await controller.create(dto, req);
 
     expect(service.create).toHaveBeenCalledWith(dto, req.user, req);
+  });
+
+  describe('findOne (public route)', () => {
+    it('passes the caller role through when a token was supplied', async () => {
+      service.findOneForRequest.mockResolvedValue({ id: 'm1' });
+
+      await controller.findOne('UE123456', {
+        id: 'u1',
+        email: 'admin@example.com',
+        role: 'ADMIN',
+      } as never);
+
+      expect(service.findOneForRequest).toHaveBeenCalledWith(
+        'UE123456',
+        'ADMIN',
+      );
+    });
+
+    it('passes undefined for anonymous callers', async () => {
+      service.findOneForRequest.mockResolvedValue({ id: 'm1' });
+
+      await controller.findOne('UE123456', null);
+
+      expect(service.findOneForRequest).toHaveBeenCalledWith(
+        'UE123456',
+        undefined,
+      );
+    });
   });
 
   it('getMyProfile resolves the member linked to the authenticated user', async () => {
