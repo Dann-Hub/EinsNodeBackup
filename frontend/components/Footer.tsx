@@ -1,7 +1,16 @@
+'use client';
+
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 
 export default function Footer() {
+    const pathname = usePathname();
     const currentYear = new Date().getFullYear();
+
+    // The dashboard and login use their own full-height chrome, so the site footer is hidden there.
+    if (pathname?.startsWith('/dashboard') || pathname === '/login') {
+        return null;
+    }
 
     return (
         <footer className="mt-auto bg-slate-900 border-t border-slate-800 text-slate-300">
