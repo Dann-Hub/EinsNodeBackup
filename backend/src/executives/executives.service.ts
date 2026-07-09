@@ -75,9 +75,11 @@ export class ExecutivesService {
     });
   }
 
-  findAll() {
+  findAll(current?: boolean) {
     return this.prisma.executive.findMany({
-      include: { member: true },
+      where: current ? { isCurrent: true } : undefined,
+      include: { member: true, position: true },
+      orderBy: { startDate: 'asc' },
     });
   }
 

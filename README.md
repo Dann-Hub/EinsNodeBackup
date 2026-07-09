@@ -77,8 +77,7 @@ The repository is organized into distinct sub-workspaces managed by `pnpm-worksp
 EinsNode/
 ├── backend/            # NestJS API application
 │   ├── src/            # Application modules (Auth, Members, Payments, etc.)
-│   ├── prisma/         # Prisma Schema, Migrations, and Seeding logic
-│   └── uploads/        # Directory for uploaded files (e.g. member photos)
+│   └── prisma/         # Prisma Schema, Migrations, and Seeding logic
 ├── frontend/           # Next.js 16 Web application
 │   ├── app/            # App Router pages and layout files
 │   ├── components/     # Reusable UI React components
@@ -155,7 +154,7 @@ PORT=3001
 # CORS Allowed Origin (Next.js Client URL)
 CORS_ORIGIN=http://localhost:3000
 
-# Google Cloud Storage bucket that member photo uploads are written to.
+# Google Cloud Storage bucket that member/hero photo uploads are written to.
 # Locally, auth via `gcloud auth application-default login` or point
 # GOOGLE_APPLICATION_CREDENTIALS at a service account key file.
 GCS_BUCKET_NAME=<your-gcs-bucket-name>
@@ -232,8 +231,8 @@ docker push "$REGION-docker.pkg.dev/$PROJECT_ID/einsnode/frontend:latest"
 ```
 (Requires an Artifact Registry repo named `einsnode` — `gcloud artifacts repositories create einsnode --repository-format=docker --location=$REGION` — and `gcloud auth configure-docker $REGION-docker.pkg.dev`.)
 
-### Cloud Storage bucket (member photo uploads)
-Member photo uploads go straight to a Google Cloud Storage bucket instead of local container disk (Cloud Run's filesystem is ephemeral and not shared across instances). Create the bucket once per project and let the Cloud Run service's own identity read/write it — no key file needed on Cloud Run:
+### Cloud Storage bucket (member/hero photo uploads)
+Photo uploads go straight to a Google Cloud Storage bucket instead of local container disk (Cloud Run's filesystem is ephemeral and not shared across instances). Create the bucket once per project and let the Cloud Run service's own identity read/write it — no key file needed on Cloud Run:
 ```bash
 BUCKET=<your-bucket-name>
 
@@ -267,4 +266,4 @@ DATABASE_URL="<production-database-url>" pnpm --filter backend exec prisma migra
 ```
 
 ### Known caveats
-- **`GCS_BUCKET_NAME` is required.** Without it, `POST /members/:identifier/photo` fails with a 500 — there's no local-disk fallback.
+- **`GCS_BUCKET_NAME` is required.** Without it, photo-upload endpoints (`POST /members/:identifier/photo`, `POST /home/hero-image`) fail with a 500 — there's no local-disk fallback.

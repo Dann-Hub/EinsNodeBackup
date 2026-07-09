@@ -29,6 +29,7 @@ import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import type { AuthRequest } from '../users/users.controller';
+import { imageUploadOptions } from '../storage/image-upload.options';
 
 @Controller('members')
 export class MembersController {
@@ -137,40 +138,7 @@ export class MembersController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   // Make sure you actually added UserRole.MEMBER here!
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
-  // No explicit `storage` here — Multer defaults to memoryStorage(), which
-  // populates file.buffer. StorageService.uploadFile() reads that buffer to
-  // stream straight to GCS; diskStorage would leave buffer undefined and
-  // break the upload.
-  @UseInterceptors(
-    FileInterceptor('photo', {
-      fileFilter: (req, file, cb) => {
-        const allowedMimeTypes = [
-          'image/jpeg',
-          'image/png',
-          'image/gif',
-          'image/webp',
-        ];
-        const allowedExtensions = /\.(jpe?g|png|gif|webp)$/i;
-
-        if (
-          !allowedMimeTypes.includes(file.mimetype) ||
-          !allowedExtensions.test(file.originalname)
-        ) {
-          return cb(
-            new BadRequestException(
-              'Invalid file format. Only JPEG, PNG, GIF, or WEBP images are allowed.',
-            ),
-            false,
-          );
-        }
-
-        cb(null, true);
-      },
-      limits: {
-        fileSize: 5 * 1024 * 1024, // 5MB
-      },
-    }),
-  )
+  @UseInterceptors(FileInterceptor('photo', imageUploadOptions))
   async uploadPhoto(
     @Param('identifier') identifier: string,
     @UploadedFile() file: Express.Multer.File,

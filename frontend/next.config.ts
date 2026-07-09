@@ -17,8 +17,8 @@ const nextConfig: NextConfig = {
                 pathname: '/**',
             },
             {
-                // Member photos are uploaded to Google Cloud Storage and
-                // served directly from storage.googleapis.com.
+                // Member/leadership/hero photos are uploaded to Google Cloud
+                // Storage and served directly from storage.googleapis.com.
                 protocol: 'https',
                 hostname: 'storage.googleapis.com',
                 pathname: '/**',

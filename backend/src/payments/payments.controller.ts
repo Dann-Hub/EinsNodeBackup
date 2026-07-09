@@ -157,8 +157,14 @@ export class PaymentsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   // Adjust roles as needed (e.g., ADMIN only, or ADMIN + MEMBER)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
-  async getMemberHistoryByIdentifier(@Param('identifier') identifier: string) {
-    return this.paymentsService.findMemberHistoryByIdentifier(identifier);
+  async getMemberHistoryByIdentifier(
+    @Param('identifier') identifier: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.paymentsService.findMemberHistoryByIdentifier(
+      identifier,
+      user,
+    );
   }
 
   //********** PAYSTACK ************//

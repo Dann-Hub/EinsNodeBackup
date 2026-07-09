@@ -5,6 +5,7 @@ import {
   Body,
   Patch,
   Param,
+  Query,
   Delete,
   UseGuards,
   HttpCode,
@@ -40,10 +41,11 @@ export class ExecutivesController {
     return executive;
   }
 
+  // `?current=true` narrows to active officeholders — used by the public homepage
   @Get()
   @HttpCode(HttpStatus.OK)
-  findAll() {
-    return this.executivesService.findAll();
+  findAll(@Query('current') current?: string) {
+    return this.executivesService.findAll(current === 'true');
   }
 
   // --- REFACTORED: Now accepts :identifier ---
