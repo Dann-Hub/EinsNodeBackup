@@ -11,10 +11,13 @@ import {
   UploadedFile,
   Req,
   BadRequestException,
+  UnauthorizedException,
   Headers,
 } from '@nestjs/common';
+import type { RawBodyRequest } from '@nestjs/common';
 
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Response, Request as ExpressRequest } from 'express';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -77,7 +80,11 @@ export class PaymentsController {
     return this.paymentsService.generateReceipt(identifier, res);
   }
 
+  // Public by design (this is what the receipt QR code hits) — throttled
+  // since receipt numbers are otherwise a walkable ID space.
   @Get('verify/:receiptNumber')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   async verifyReceipt(@Param('receiptNumber') receiptNumber: string) {
     return this.paymentsService.verifyReceipt(receiptNumber);
   }
@@ -159,9 +166,19 @@ export class PaymentsController {
   async webhook(
     @Headers('x-paystack-signature') signature: string,
     @Body() body: PaystackWebhookEvent, // Use the interface here too!
+    @Req() req: RawBodyRequest<ExpressRequest>,
   ) {
     console.log('\n--- WEBHOOK RECEIVED ---');
     console.log('Event Type:', body?.event);
-    return await this.paymentsService.handleWebhook(body, signature);
+
+    if (!req.rawBody) {
+      throw new UnauthorizedException('Missing request body');
+    }
+
+    return await this.paymentsService.handleWebhook(
+      body,
+      signature,
+      req.rawBody,
+    );
   }
 }

@@ -10,7 +10,7 @@ import { UpdateMemberDto } from './dto/update-member.dto';
 import { MemberQueryDto } from './dto/member-query.dto';
 import { Member, Prisma, MemberCategory, UserRole } from '@prisma/client';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
-import * as xlsx from 'xlsx';
+import { Workbook } from 'exceljs';
 import { Request } from 'express'; // <-- 1. Import Express Request
 import { ActiveUserPayload } from '../common/types/active-user.type';
 
@@ -66,6 +66,34 @@ export class MembersService {
     }
 
     return MemberCategory.FRESHER;
+  }
+
+  /**
+   * Safe string extraction from an exceljs cell value (mirrors the helper
+   * in payments.service.ts) — handles plain values, formula results, and
+   * rich text runs.
+   */
+  private getCellString(value: unknown): string {
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'string') return value.trim();
+    if (typeof value === 'number' || typeof value === 'boolean')
+      return String(value);
+    if (value instanceof Date) return value.toISOString();
+    if (typeof value === 'object') {
+      const obj = value as {
+        text?: string;
+        result?: string | number;
+        richText?: { text: string }[];
+      };
+      if (obj.result !== undefined) return String(obj.result).trim();
+      if (obj.text !== undefined) return String(obj.text).trim();
+      if (Array.isArray(obj.richText))
+        return obj.richText
+          .map((rt) => rt.text)
+          .join('')
+          .trim();
+    }
+    return '';
   }
 
   // 2. Added req: Request parameter
@@ -380,12 +408,53 @@ export class MembersService {
     let membersData: ExcelMemberRow[];
 
     try {
-      const workbook = xlsx.read(file.buffer, { type: 'buffer' });
-      const sheetName = workbook.SheetNames[0];
-      const worksheet = workbook.Sheets[sheetName];
+      const workbook = new Workbook();
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument -- see the identical cast/comment in payments.service.ts::processBulkUpload
+      await workbook.xlsx.load(file.buffer as any);
+      const worksheet = workbook.worksheets[0];
+      if (!worksheet) throw new Error('No worksheet found');
 
-      membersData = xlsx.utils.sheet_to_json<ExcelMemberRow>(worksheet, {
-        raw: false,
+      // Map header row -> column index so the uploaded file's column order
+      // doesn't matter, matching the previous xlsx.utils.sheet_to_json
+      // header-keyed behavior instead of hardcoding column positions.
+      const expectedFields: (keyof ExcelMemberRow)[] = [
+        'firstName',
+        'lastName',
+        'otherNames',
+        'email',
+        'phone',
+        'indexNumber',
+        'referenceNumber',
+        'department',
+        'programme',
+        'level',
+      ];
+      const columnByField = new Map<keyof ExcelMemberRow, number>();
+      worksheet.getRow(1).eachCell((cell, colNumber) => {
+        const header = this.getCellString(cell.value) as keyof ExcelMemberRow;
+        if (expectedFields.includes(header)) {
+          columnByField.set(header, colNumber);
+        }
+      });
+
+      membersData = [];
+      worksheet.eachRow((row, rowNumber) => {
+        if (rowNumber === 1) return; // header row
+
+        const entry: ExcelMemberRow = {};
+        let hasAnyValue = false;
+
+        for (const field of expectedFields) {
+          const colNumber = columnByField.get(field);
+          if (!colNumber) continue;
+          const value = this.getCellString(row.getCell(colNumber).value);
+          if (value) {
+            entry[field] = value;
+            hasAnyValue = true;
+          }
+        }
+
+        if (hasAnyValue) membersData.push(entry);
       });
     } catch {
       throw new BadRequestException(

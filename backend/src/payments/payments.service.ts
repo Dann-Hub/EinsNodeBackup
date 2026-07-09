@@ -11,6 +11,7 @@ import { Response, Request } from 'express';
 import { Workbook } from 'exceljs';
 import * as path from 'path';
 import * as fs from 'fs';
+import * as crypto from 'crypto';
 import * as QRCode from 'qrcode';
 import PDFDocument from 'pdfkit';
 import { AcademicYearsService } from 'src/academic-years/academic-years.service';
@@ -43,6 +44,20 @@ export class PaymentsService {
   ) {}
 
   // --- PRIVATE HELPERS ---
+
+  /**
+   * SECURITY: appended to every generated receipt number. On its own the
+   * `MM-NNNNNN-YYYY` counter is a small, walkable ID space — anyone can
+   * sweep it against the public verify endpoint and read back every
+   * member's name, amount, and payment date. This adds ~24 bits of
+   * unguessable entropy per receipt so that sweep is no longer feasible,
+   * without changing the number's format or breaking anything already
+   * printed (older receipts issued before this change keep working;
+   * they just don't get the extra suffix).
+   */
+  private randomReceiptSuffix(): string {
+    return crypto.randomBytes(3).toString('hex').toUpperCase();
+  }
 
   /**
    * Safe string extraction from Excel cells
@@ -216,7 +231,7 @@ export class PaymentsService {
       const month = (now.getMonth() + 1).toString().padStart(2, '0');
       const year = now.getFullYear();
       const paymentCount = await tx.payment.count();
-      const receiptNumber = `${month}-${String(paymentCount + 1).padStart(6, '0')}-${year}`;
+      const receiptNumber = `${month}-${String(paymentCount + 1).padStart(6, '0')}-${year}-${this.randomReceiptSuffix()}`;
 
       // 4. Create the Payment record
       return tx.payment.create({
@@ -688,7 +703,7 @@ export class PaymentsService {
           }
 
           const count = await tx.payment.count();
-          const receipt = `${(new Date().getMonth() + 1).toString().padStart(2, '0')}-${String(count + 1).padStart(6, '0')}-${new Date().getFullYear()}`;
+          const receipt = `${(new Date().getMonth() + 1).toString().padStart(2, '0')}-${String(count + 1).padStart(6, '0')}-${new Date().getFullYear()}-${this.randomReceiptSuffix()}`;
 
           await tx.payment.create({
             data: {
@@ -1179,8 +1194,12 @@ export class PaymentsService {
   }
 
   // Ensure your webhook method matches the name the controller is calling
-  async handleWebhook(body: PaystackWebhookEvent, signature: string) {
-    if (!this.paystackService.verifySignature(signature, body)) {
+  async handleWebhook(
+    body: PaystackWebhookEvent,
+    signature: string,
+    rawBody: Buffer,
+  ) {
+    if (!this.paystackService.verifySignature(signature, rawBody)) {
       throw new UnauthorizedException('Invalid Paystack Signature');
     }
 
@@ -1263,7 +1282,7 @@ export class PaymentsService {
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const year = date.getFullYear();
     const paymentCount = await this.prisma.payment.count();
-    const receiptNumber = `ONL-${month}-${String(paymentCount + 1).padStart(6, '0')}-${year}`;
+    const receiptNumber = `ONL-${month}-${String(paymentCount + 1).padStart(6, '0')}-${year}-${this.randomReceiptSuffix()}`;
 
     // 4. Create Payment
     const newPayment = await this.prisma.payment.create({

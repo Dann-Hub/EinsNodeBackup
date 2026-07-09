@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
@@ -32,6 +33,10 @@ import { join } from 'path';
     PrismaModule,
     AuthModule,
     AuditLogsModule,
+    // Registers the rate-limiting service; only enforced on routes that
+    // opt in with @UseGuards(ThrottlerGuard) + @Throttle(...) — nothing
+    // global here, so existing routes are unaffected.
+    ThrottlerModule.forRoot([{ ttl: 60000, limit: 20 }]),
     // 3. Feature Modules (Alphabetical Order)
     AcademicYearsModule,
     AnnouncementsModule,

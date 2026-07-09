@@ -1,10 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import * as crypto from 'crypto';
-import {
-  PaystackInitializeResponse,
-  PaystackWebhookEvent,
-} from './payments.types';
+import { PaystackInitializeResponse } from './payments.types';
 
 @Injectable()
 export class PaystackService {
@@ -40,13 +37,30 @@ export class PaystackService {
     return responseData.data;
   }
 
-  verifySignature(signature: string, event: PaystackWebhookEvent): boolean {
+  /**
+   * Verifies against the raw request bytes, not a re-parsed/re-serialized
+   * copy of them — Paystack signs the exact bytes it sent over the wire,
+   * and JSON.stringify(parsedBody) is not guaranteed to reproduce them
+   * (key order, number formatting, and escaping can all drift). See
+   * main.ts's `rawBody: true` option, which is what makes `rawBody` here
+   * available in the first place.
+   */
+  verifySignature(signature: string | undefined, rawBody: Buffer): boolean {
+    if (!signature) return false;
+
     const secret = process.env.PAYSTACK_SECRET_KEY as string;
-    const hash = crypto
+    const expected = crypto
       .createHmac('sha512', secret)
-      .update(JSON.stringify(event))
+      .update(rawBody)
       .digest('hex');
 
-    return hash === signature;
+    const expectedBuffer = Buffer.from(expected, 'hex');
+    const signatureBuffer = Buffer.from(signature, 'hex');
+
+    // timingSafeEqual throws on mismatched lengths rather than returning
+    // false, and an attacker-controlled signature header can be any length.
+    if (expectedBuffer.length !== signatureBuffer.length) return false;
+
+    return crypto.timingSafeEqual(expectedBuffer, signatureBuffer);
   }
 }

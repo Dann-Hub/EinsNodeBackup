@@ -7,7 +7,13 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // rawBody: true stashes the exact request bytes on req.rawBody alongside
+  // the normal parsed body — needed so the Paystack webhook can verify its
+  // HMAC signature over the bytes Paystack actually signed, not a
+  // re-serialized copy of the parsed object (see payments.controller.ts).
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+  });
   const logger = new Logger('bootstrap');
 
   // Security
