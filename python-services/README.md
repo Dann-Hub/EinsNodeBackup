@@ -42,3 +42,5 @@ The Python utilities can interact with EinsNode in two primary ways:
 
 1. **Direct Database Read:** Using database adapters like `psycopg2` or `SQLAlchemy` to read member phone numbers and pending notifications from the PostgreSQL database directly.
 2. **REST API Queries:** Making HTTP requests to the NestJS backend endpoints (e.g. `/api/members` or custom notification endpoints) using Python's `requests` library.
+
+delete it later
