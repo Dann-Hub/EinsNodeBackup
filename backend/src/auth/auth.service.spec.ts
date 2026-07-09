@@ -1,18 +1,398 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import {
+  BadRequestException,
+  ConflictException,
+  InternalServerErrorException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import * as bcrypt from 'bcrypt';
+import { Prisma } from '@prisma/client';
 import { AuthService } from './auth.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { RegisterDto } from './dto/register.dto';
 
 describe('AuthService', () => {
   let service: AuthService;
+  let prisma: {
+    user: {
+      findUnique: jest.Mock;
+      findFirst: jest.Mock;
+      update: jest.Mock;
+    };
+    member: {
+      findUnique: jest.Mock;
+    };
+    $transaction: jest.Mock;
+  };
+  let jwtService: { signAsync: jest.Mock };
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [AuthService],
-    }).compile();
+  let passwordHash: string;
+  const PASSWORD = 'correct-horse-battery';
 
-    service = module.get<AuthService>(AuthService);
+  beforeAll(async () => {
+    // Low cost factor keeps the test fast; compare() works regardless of cost.
+    passwordHash = await bcrypt.hash(PASSWORD, 4);
   });
 
-  it('should be defined', () => {
-    expect(service).toBeDefined();
+  beforeEach(() => {
+    prisma = {
+      user: {
+        findUnique: jest.fn(),
+        findFirst: jest.fn(),
+        update: jest.fn(),
+      },
+      member: {
+        // Default: the identifier has no pre-existing Member record.
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
+      $transaction: jest.fn(),
+    };
+    jwtService = { signAsync: jest.fn().mockResolvedValue('signed-jwt') };
+    service = new AuthService(
+      prisma as unknown as PrismaService,
+      jwtService as unknown as JwtService,
+    );
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  const registerDto = (overrides: Partial<RegisterDto> = {}): RegisterDto =>
+    ({
+      identifier: 'ue123456',
+      email: 'kofi@example.com',
+      phone: '0244000000',
+      password: PASSWORD,
+      memberDetails: {
+        firstName: 'Kofi',
+        lastName: 'Mensah',
+      },
+      ...overrides,
+    }) as RegisterDto;
+
+  describe('register', () => {
+    const mockTransactionSuccess = () => {
+      const tx = {
+        member: {
+          upsert: jest.fn().mockResolvedValue({ id: 'member-1' }),
+        },
+        user: {
+          upsert: jest.fn().mockResolvedValue({
+            id: 'user-1',
+            email: 'kofi@example.com',
+            password: 'hashed',
+            userName: 'Kofi Mensah',
+            memberId: 'member-1',
+          }),
+        },
+      };
+      prisma.$transaction.mockImplementation(
+        (cb: (tx: unknown) => Promise<unknown>) => cb(tx),
+      );
+      return tx;
+    };
+
+    it('creates member and user, returning the user without the password', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      const tx = mockTransactionSuccess();
+
+      const result = await service.register(registerDto());
+
+      expect(result).not.toHaveProperty('password');
+      expect(result).toMatchObject({ id: 'user-1', userName: 'Kofi Mensah' });
+
+      // Identifier is normalized to uppercase; non-UA prefix means index number.
+      const memberUpsert = tx.member.upsert.mock.calls[0][0];
+      expect(memberUpsert.where).toEqual({ indexNumber: 'UE123456' });
+      expect(memberUpsert.create.indexNumber).toBe('UE123456');
+
+      // Full name is derived from member details.
+      const userUpsert = tx.user.upsert.mock.calls[0][0];
+      expect(userUpsert.create.userName).toBe('Kofi Mensah');
+      // Password must be stored hashed, never in plaintext.
+      expect(userUpsert.create.password).not.toBe(PASSWORD);
+      await expect(
+        bcrypt.compare(PASSWORD, userUpsert.create.password),
+      ).resolves.toBe(true);
+    });
+
+    it('treats identifiers starting with UA as reference numbers', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      const tx = mockTransactionSuccess();
+
+      await service.register(registerDto({ identifier: 'ua987654' }));
+
+      const memberUpsert = tx.member.upsert.mock.calls[0][0];
+      expect(memberUpsert.where).toEqual({ referenceNumber: 'UA987654' });
+    });
+
+    it('rejects an email already linked to a different identifier', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'user-9',
+        member: { indexNumber: 'UE999999', referenceNumber: null },
+      });
+
+      await expect(service.register(registerDto())).rejects.toThrow(
+        ConflictException,
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects an invalid gender value', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      const dto = registerDto();
+      dto.memberDetails.gender = 'OTHER';
+
+      await expect(service.register(dto)).rejects.toThrow(BadRequestException);
+    });
+
+    it('maps Prisma unique-constraint violations to ConflictException', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.$transaction.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+
+      await expect(service.register(registerDto())).rejects.toThrow(
+        ConflictException,
+      );
+    });
+
+    it('blocks registering an identifier already claimed by another account', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.member.findUnique.mockResolvedValue({
+        id: 'member-1',
+        email: 'kofi@example.com',
+        phone: '0244000000',
+      });
+      // The member row is already linked to a user account.
+      prisma.user.findFirst.mockResolvedValue({ id: 'other-user' });
+
+      await expect(service.register(registerDto())).rejects.toThrow(
+        ConflictException,
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('blocks claiming an existing member record with mismatched contact details', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.member.findUnique.mockResolvedValue({
+        id: 'member-1',
+        email: 'real-owner@example.com',
+        phone: '0200111222',
+      });
+      prisma.user.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.register(
+          registerDto({ email: 'attacker@example.com', phone: '0555000111' }),
+        ),
+      ).rejects.toThrow(ConflictException);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('allows claiming an unclaimed member record when a contact detail matches', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.member.findUnique.mockResolvedValue({
+        id: 'member-1',
+        email: 'kofi@example.com',
+        phone: null,
+      });
+      prisma.user.findFirst.mockResolvedValue(null);
+      mockTransactionSuccess();
+
+      const result = await service.register(registerDto());
+
+      expect(result).toMatchObject({ id: 'user-1' });
+    });
+
+    it('allows registering when the existing member record has no contact details on file', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.member.findUnique.mockResolvedValue({
+        id: 'member-1',
+        email: null,
+        phone: null,
+      });
+      prisma.user.findFirst.mockResolvedValue(null);
+      mockTransactionSuccess();
+
+      await expect(service.register(registerDto())).resolves.toMatchObject({
+        id: 'user-1',
+      });
+    });
+
+    it('wraps unexpected errors in InternalServerErrorException', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.$transaction.mockRejectedValue(new Error('db exploded'));
+
+      await expect(service.register(registerDto())).rejects.toThrow(
+        InternalServerErrorException,
+      );
+    });
+  });
+
+  describe('login', () => {
+    const storedUser = () => ({
+      id: 'user-1',
+      email: 'kofi@example.com',
+      password: passwordHash,
+      role: 'MEMBER',
+      userName: 'Kofi Mensah',
+      memberId: 'member-1',
+    });
+
+    it('returns a token and safe user object on valid credentials', async () => {
+      prisma.user.findUnique.mockResolvedValue(storedUser());
+
+      const result = await service.login({
+        email: 'kofi@example.com',
+        password: PASSWORD,
+      });
+
+      expect(result.token).toBe('signed-jwt');
+      expect(result.user).toEqual({
+        id: 'user-1',
+        email: 'kofi@example.com',
+        role: 'MEMBER',
+        userName: 'Kofi Mensah',
+        memberId: 'member-1',
+      });
+      expect(jwtService.signAsync).toHaveBeenCalledWith({
+        sub: 'user-1',
+        email: 'kofi@example.com',
+        role: 'MEMBER',
+        userName: 'Kofi Mensah',
+      });
+    });
+
+    it('rejects an unknown email', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.login({ email: 'ghost@example.com', password: PASSWORD }),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('rejects a wrong password', async () => {
+      prisma.user.findUnique.mockResolvedValue(storedUser());
+
+      await expect(
+        service.login({ email: 'kofi@example.com', password: 'wrong' }),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+  });
+
+  describe('forgotPassword', () => {
+    it('returns a generic message for unknown emails without touching the DB', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      const result = await service.forgotPassword({
+        email: 'ghost@example.com',
+      });
+
+      expect(result.message).toMatch(/If an account exists/);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('stores a reset token with an expiry for known emails', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'user-1',
+        email: 'kofi@example.com',
+      });
+      prisma.user.update.mockResolvedValue({});
+
+      const result = await service.forgotPassword({
+        email: 'kofi@example.com',
+      });
+
+      // Same generic message — no user enumeration.
+      expect(result.message).toMatch(/If an account exists/);
+      const updateArgs = prisma.user.update.mock.calls[0][0];
+      expect(updateArgs.where).toEqual({ id: 'user-1' });
+      expect(updateArgs.data.resetToken).toEqual(expect.any(String));
+      expect(updateArgs.data.resetTokenExpiry.getTime()).toBeGreaterThan(
+        Date.now(),
+      );
+    });
+  });
+
+  describe('resetPassword', () => {
+    it('rejects an invalid or expired token', async () => {
+      prisma.user.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.resetPassword({ token: 'bad-token', newPassword: 'newpass1' }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('hashes the new password and clears the token', async () => {
+      prisma.user.findFirst.mockResolvedValue({ id: 'user-1' });
+      prisma.user.update.mockResolvedValue({});
+
+      await service.resetPassword({
+        token: 'good-token',
+        newPassword: 'newpass1',
+      });
+
+      const updateArgs = prisma.user.update.mock.calls[0][0];
+      expect(updateArgs.data.resetToken).toBeNull();
+      expect(updateArgs.data.resetTokenExpiry).toBeNull();
+      expect(updateArgs.data.password).not.toBe('newpass1');
+      await expect(
+        bcrypt.compare('newpass1', updateArgs.data.password),
+      ).resolves.toBe(true);
+    });
+  });
+
+  describe('updatePassword', () => {
+    it('throws NotFound for a missing user', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.updatePassword('user-x', {
+          currentPassword: PASSWORD,
+          newPassword: 'newpass1',
+        }),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('rejects an incorrect current password', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'user-1',
+        password: passwordHash,
+      });
+
+      await expect(
+        service.updatePassword('user-1', {
+          currentPassword: 'wrong',
+          newPassword: 'newpass1',
+        }),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('updates the password when the current password matches', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'user-1',
+        password: passwordHash,
+      });
+      prisma.user.update.mockResolvedValue({});
+
+      const result = await service.updatePassword('user-1', {
+        currentPassword: PASSWORD,
+        newPassword: 'newpass1',
+      });
+
+      expect(result.message).toMatch(/updated successfully/i);
+      const updateArgs = prisma.user.update.mock.calls[0][0];
+      await expect(
+        bcrypt.compare('newpass1', updateArgs.data.password),
+      ).resolves.toBe(true);
+    });
   });
 });

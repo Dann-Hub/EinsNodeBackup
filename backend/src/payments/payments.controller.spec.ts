@@ -1,18 +1,112 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { BadRequestException } from '@nestjs/common';
+import { Request as ExpressRequest } from 'express';
 import { PaymentsController } from './payments.controller';
+import { PaymentsService } from './payments.service';
+import { DashboardGateway } from '../dashboard/dashboard.gateway';
+import { AuthUser } from '../auth/interfaces/auth-user.interface';
+import { CreatePaymentDto } from './dto/create-payment.dto';
 
 describe('PaymentsController', () => {
   let controller: PaymentsController;
+  let service: {
+    create: jest.Mock;
+    findAll: jest.Mock;
+    getSummary: jest.Mock;
+    processBulkUpload: jest.Mock;
+    findDebtors: jest.Mock;
+    initializePayment: jest.Mock;
+    handleWebhook: jest.Mock;
+  };
+  let gateway: { emitAdminUpdate: jest.Mock; emitUserUpdate: jest.Mock };
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      controllers: [PaymentsController],
-    }).compile();
+  const user = { id: 'u1', email: 'admin@example.com' } as AuthUser;
+  const req = {} as ExpressRequest;
 
-    controller = module.get<PaymentsController>(PaymentsController);
+  beforeEach(() => {
+    service = {
+      create: jest.fn(),
+      findAll: jest.fn(),
+      getSummary: jest.fn(),
+      processBulkUpload: jest.fn(),
+      findDebtors: jest.fn(),
+      initializePayment: jest.fn(),
+      handleWebhook: jest.fn(),
+    };
+    gateway = { emitAdminUpdate: jest.fn(), emitUserUpdate: jest.fn() };
+    controller = new PaymentsController(
+      service as unknown as PaymentsService,
+      gateway as unknown as DashboardGateway,
+    );
   });
 
-  it('should be defined', () => {
-    expect(controller).toBeDefined();
+  describe('create', () => {
+    it('records the payment and triggers real-time updates for admins and the payer', async () => {
+      const payment = { id: 'p1' };
+      service.create.mockResolvedValue(payment);
+      const dto = { amount: 50 } as CreatePaymentDto;
+
+      const result = await controller.create(dto, user, req);
+
+      expect(service.create).toHaveBeenCalledWith(dto, user, req);
+      expect(gateway.emitAdminUpdate).toHaveBeenCalled();
+      expect(gateway.emitUserUpdate).toHaveBeenCalledWith('u1');
+      expect(result).toBe(payment);
+    });
+  });
+
+  describe('uploadPayments', () => {
+    it('rejects a missing file before touching the service', async () => {
+      await expect(
+        controller.uploadPayments(
+          undefined as unknown as Express.Multer.File,
+          user,
+          req,
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(service.processBulkUpload).not.toHaveBeenCalled();
+    });
+
+    it('forwards the file buffer and emits a dashboard update', async () => {
+      service.processBulkUpload.mockResolvedValue({ successful: 3 });
+      const buffer = Buffer.from('excel');
+
+      const result = await controller.uploadPayments(
+        { buffer } as Express.Multer.File,
+        user,
+        req,
+      );
+
+      expect(service.processBulkUpload).toHaveBeenCalledWith(buffer, user, req);
+      expect(gateway.emitAdminUpdate).toHaveBeenCalled();
+      expect(result).toEqual({ successful: 3 });
+    });
+  });
+
+  describe('getDebtors', () => {
+    it('bundles the query params into a filter object', async () => {
+      service.findDebtors.mockResolvedValue([]);
+
+      await controller.getDebtors('2025/2026', 'DUES', 'PARTIAL');
+
+      expect(service.findDebtors).toHaveBeenCalledWith({
+        academicYear: '2025/2026',
+        paymentType: 'DUES',
+        debtType: 'PARTIAL',
+      });
+    });
+  });
+
+  describe('webhook', () => {
+    it('passes the raw body and Paystack signature through', async () => {
+      jest.spyOn(console, 'log').mockImplementation(() => undefined);
+      service.handleWebhook.mockResolvedValue({ received: true });
+      const body = { event: 'charge.success' } as never;
+
+      const result = await controller.webhook('sig-123', body);
+
+      expect(service.handleWebhook).toHaveBeenCalledWith(body, 'sig-123');
+      expect(result).toEqual({ received: true });
+      jest.restoreAllMocks();
+    });
   });
 });
