@@ -18,14 +18,19 @@ substitutions:
 
 steps:
   # Pull the last image built for this branch so its layers can seed the
-  # build cache below. Fails silently on the first build of a new branch,
-  # when no prior image exists yet.
+  # build cache below. On the first build of a new branch, no branch-tagged
+  # image exists yet - fall back to main's image instead of a fully cold
+  # build, since most branches fork from main with few Dockerfile-relevant
+  # changes (lockfile/package.json/Dockerfile itself).
   - id: Pull backend cache
     name: gcr.io/cloud-builders/docker
     entrypoint: bash
     args:
       - -c
-      - docker pull ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME} || exit 0
+      - |
+        docker pull ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME} \
+          || docker pull ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:main \
+          || exit 0
     waitFor: ['-']
 
   - id: Pull frontend cache
@@ -33,7 +38,10 @@ steps:
     entrypoint: bash
     args:
       - -c
-      - docker pull ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME} || exit 0
+      - |
+        docker pull ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME} \
+          || docker pull ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:main \
+          || exit 0
     waitFor: ['-']
 
   - id: Build backend
@@ -46,6 +54,8 @@ steps:
       - backend/Dockerfile
       - --cache-from
       - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}
+      - --cache-from
+      - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:main
       - --build-arg
       - BUILDKIT_INLINE_CACHE=1
       - -t
@@ -79,6 +89,8 @@ steps:
       - frontend/Dockerfile
       - --cache-from
       - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}
+      - --cache-from
+      - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:main
       - --build-arg
       - BUILDKIT_INLINE_CACHE=1
       - --build-arg
