@@ -267,11 +267,11 @@ export default function MembersTab() {
             {/* Header & Actions */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2">
                 <div>
-                    <h1 className="text-3xl font-black text-[#091530] tracking-tight">Members Directory</h1>
-                    <p className="text-slate-500 text-sm">System record configurations, individual updates, and ledger analysis.</p>
+                    <h1 className="font-display text-3xl font-bold text-ink tracking-tight">Members Directory</h1>
+                    <p className="text-ink-muted text-sm mt-1">System record configurations, individual updates, and ledger analysis.</p>
                 </div>
                 <div className="flex gap-2 shrink-0">
-                    <button onClick={() => setIsBulkUploadOpen(true)} className="px-4 py-2.5 bg-white border border-slate-200 text-[#091530] hover:bg-slate-50 rounded-xl text-sm font-bold flex items-center gap-2 transition">
+                    <button onClick={() => setIsBulkUploadOpen(true)} className="px-4 py-2.5 bg-card border border-line text-ink hover:bg-panel-alt rounded-md text-sm font-semibold flex items-center gap-2 transition">
                         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                         </svg>
@@ -281,7 +281,7 @@ export default function MembersTab() {
                         setEditingIdentifier(null);
                         setMemberFormValues({ firstName: '', lastName: '', otherNames: '', email: '', phone: '', indexNumber: '', referenceNumber: '', department: '', programme: '', level: '100' });
                         setIsMemberFormOpen(true);
-                    }} className="px-4 py-2.5 bg-[#facc15] hover:bg-[#eab308] text-[#020817] rounded-xl text-sm font-bold flex items-center gap-2 transition shadow-md shadow-[#facc15]/15">
+                    }} className="px-4 py-2.5 bg-amber-accent hover:opacity-90 text-navy-950 rounded-md text-sm font-bold flex items-center gap-2 transition">
                         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
                         </svg>
@@ -291,71 +291,71 @@ export default function MembersTab() {
             </div>
 
             {/* Search Filters */}
-            <div className="bg-white border border-slate-200/80 p-4 rounded-2xl shadow-sm flex gap-3 animate-in fade-in duration-500" style={{ animationDelay: '75ms' }}>
+            <div className="bg-card border border-line p-4 rounded-md flex gap-3 animate-in fade-in duration-500" style={{ animationDelay: '75ms' }}>
                 <div className="relative flex-1">
-                    <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                    <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-ink-faint">
                         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                         </svg>
                     </span>
-                    <input type="text" value={memberSearch} onChange={(e) => setMemberSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && fetchMembers(1)} placeholder="Search by userName, student index, reference number, or email..." className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none text-sm text-[#091530] focus:border-[#facc15] focus:ring-1 focus:ring-[#facc15]/10" />
+                    <input type="text" value={memberSearch} onChange={(e) => setMemberSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && fetchMembers(1)} placeholder="Search by userName, student index, reference number, or email..." className="w-full pl-10 pr-4 py-2.5 bg-panel border border-line rounded-md outline-none text-sm text-ink focus:border-navy-900" />
                 </div>
-                <button onClick={() => fetchMembers(1)} className="px-5 py-2.5 bg-[#091530] hover:bg-[#132347] text-white text-sm font-bold rounded-xl transition">
+                <button onClick={() => fetchMembers(1)} className="px-5 py-2.5 bg-navy-950 hover:bg-navy-900 text-ink-inverse text-sm font-bold rounded-md transition">
                     Filter Query
                 </button>
             </div>
 
             {/* Main Table */}
-            <div className="bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden animate-in fade-in duration-500" style={{ animationDelay: '150ms' }}>
+            <div className="bg-card border border-line rounded-md overflow-hidden animate-in fade-in duration-500" style={{ animationDelay: '150ms' }}>
                 {membersLoading ? (
-                    <div className="text-center py-20 text-slate-500 font-semibold flex flex-col items-center gap-3">
-                        <div className="w-6 h-6 border-2 border-t-[#facc15] border-transparent rounded-full animate-spin" />
+                    <div className="text-center py-20 text-ink-muted font-semibold flex flex-col items-center gap-3">
+                        <div className="w-6 h-6 border-2 border-t-amber-accent border-transparent rounded-full animate-spin" />
                         <span>Loading directory profiles...</span>
                     </div>
                 ) : members.length > 0 ? (
                     <div className="overflow-x-auto">
-                        <table className="min-w-full divide-y divide-slate-100">
-                            <thead className="bg-slate-50">
+                        <table className="min-w-full">
+                            <thead className="bg-panel-alt">
                             <tr>
-                                <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-widest">Name</th>
-                                <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-widest">Identifiers</th>
-                                <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-widest">Academics</th>
-                                <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-widest">Category</th>
-                                <th scope="col" className="px-6 py-4 text-right text-xs font-bold text-slate-500 uppercase tracking-widest">Actions</th>
+                                <th scope="col" className="px-6 py-3.5 text-left text-[11px] font-bold text-ink-faint uppercase tracking-wider">Name</th>
+                                <th scope="col" className="px-6 py-3.5 text-left text-[11px] font-bold text-ink-faint uppercase tracking-wider">Identifiers</th>
+                                <th scope="col" className="px-6 py-3.5 text-left text-[11px] font-bold text-ink-faint uppercase tracking-wider">Academics</th>
+                                <th scope="col" className="px-6 py-3.5 text-left text-[11px] font-bold text-ink-faint uppercase tracking-wider">Category</th>
+                                <th scope="col" className="px-6 py-3.5 text-right text-[11px] font-bold text-ink-faint uppercase tracking-wider">Actions</th>
                             </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100 bg-white">
+                            <tbody>
                             {members.map((member) => (
-                                <tr key={member.id} className="hover:bg-slate-50/50 transition">
+                                <tr key={member.id} className="border-t border-line-soft hover:bg-panel-alt/60 transition">
                                     <td className="px-6 py-4 whitespace-nowrap">
-                                        <div className="text-sm font-bold text-[#091530]">{member.firstName} {member.lastName}</div>
-                                        <div className="text-xs text-slate-400">{member.email || 'No email registered'}</div>
+                                        <div className="text-sm font-semibold text-ink">{member.firstName} {member.lastName}</div>
+                                        <div className="text-xs text-ink-faint mt-0.5">{member.email || 'No email registered'}</div>
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap">
-                                        <div className="text-xs font-bold text-[#091530]">Index: {member.indexNumber || 'N/A'}</div>
-                                        <div className="text-xs text-slate-400">Ref: {member.referenceNumber || 'N/A'}</div>
+                                        <div className="text-[13px] text-ink">Index: {member.indexNumber || 'N/A'}</div>
+                                        <div className="text-xs text-ink-faint mt-0.5">Ref: {member.referenceNumber || 'N/A'}</div>
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap">
-                                        <div className="text-xs font-semibold text-[#091530]">{member.programme || 'N/A'}</div>
-                                        <div className="text-[10px] text-slate-400">Lvl {member.level} • {member.department || 'N/A'}</div>
+                                        <div className="text-[13px] font-semibold text-ink">{member.programme || 'N/A'}</div>
+                                        <div className="text-xs text-ink-faint mt-0.5">Lvl {member.level} &middot; {member.department || 'N/A'}</div>
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap">
-                                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                            member.memberCategory === 'CONTINUING' ? 'bg-blue-50 text-blue-700 border border-blue-100' :
-                                                member.memberCategory === 'FRESHER' ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' :
-                                                    'bg-purple-50 text-purple-700 border border-purple-100'
+                                        <span className={`inline-flex items-center px-2.5 py-1 rounded text-[11px] font-bold uppercase ${
+                                            member.memberCategory === 'CONTINUING' ? 'bg-badge-blue-bg text-badge-blue-text' :
+                                                member.memberCategory === 'FRESHER' ? 'bg-badge-green-bg text-badge-green-text' :
+                                                    'bg-badge-amber-bg text-badge-amber-text'
                                         }`}>
                                             {member.memberCategory}
                                         </span>
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium space-x-1.5">
-                                        <button onClick={() => handleViewMemberDetails(member.indexNumber || member.referenceNumber || '')} disabled={selectedMemberLoading} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 hover:text-[#091530] transition disabled:opacity-40" title="Payment History">
+                                        <button onClick={() => handleViewMemberDetails(member.indexNumber || member.referenceNumber || '')} disabled={selectedMemberLoading} className="p-1.5 hover:bg-panel-alt rounded-md text-ink-faint hover:text-ink transition disabled:opacity-40" title="Payment History">
                                             <EyeIcon />
                                         </button>
-                                        <button onClick={() => handleStartEdit(member)} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 hover:text-blue-600 transition" title="Edit Record">
+                                        <button onClick={() => handleStartEdit(member)} className="p-1.5 hover:bg-panel-alt rounded-md text-ink-faint hover:text-badge-blue-text transition" title="Edit Record">
                                             <PencilIcon />
                                         </button>
-                                        <button onClick={() => triggerDeleteConfirmation(member.indexNumber || member.referenceNumber || '', `${member.firstName} ${member.lastName}`)} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 hover:text-red-600 transition" title="Delete Record">
+                                        <button onClick={() => triggerDeleteConfirmation(member.indexNumber || member.referenceNumber || '', `${member.firstName} ${member.lastName}`)} className="p-1.5 hover:bg-panel-alt rounded-md text-ink-faint hover:text-danger transition" title="Delete Record">
                                             <TrashIcon />
                                         </button>
                                     </td>
@@ -363,18 +363,18 @@ export default function MembersTab() {
                             ))}
                             </tbody>
                         </table>
-                        <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between">
-                            <span className="text-xs text-slate-500 font-semibold">
+                        <div className="px-6 py-4 border-t border-line-soft flex items-center justify-between">
+                            <span className="text-xs text-ink-muted font-semibold">
                                 Showing page {memberMeta.page} of {memberMeta.totalPages || 1} ({memberMeta.total} records total)
                             </span>
                             <div className="flex gap-1.5">
-                                <button disabled={memberMeta.page <= 1} onClick={() => fetchMembers(memberMeta.page - 1)} className="px-3.5 py-1.5 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-lg text-xs font-bold transition disabled:opacity-50 disabled:hover:bg-transparent">Previous</button>
-                                <button disabled={memberMeta.page >= memberMeta.totalPages} onClick={() => fetchMembers(memberMeta.page + 1)} className="px-3.5 py-1.5 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-lg text-xs font-bold transition disabled:opacity-50 disabled:hover:bg-transparent">Next</button>
+                                <button disabled={memberMeta.page <= 1} onClick={() => fetchMembers(memberMeta.page - 1)} className="px-3.5 py-1.5 border border-line text-ink-muted hover:bg-panel-alt rounded-md text-xs font-bold transition disabled:opacity-50 disabled:hover:bg-transparent">Previous</button>
+                                <button disabled={memberMeta.page >= memberMeta.totalPages} onClick={() => fetchMembers(memberMeta.page + 1)} className="px-3.5 py-1.5 border border-line text-ink-muted hover:bg-panel-alt rounded-md text-xs font-bold transition disabled:opacity-50 disabled:hover:bg-transparent">Next</button>
                             </div>
                         </div>
                     </div>
                 ) : (
-                    <div className="p-12 text-center text-slate-400 font-semibold">No members matched the search criteria.</div>
+                    <div className="p-12 text-center text-ink-muted font-semibold">No members matched the search criteria.</div>
                 )}
             </div>
 

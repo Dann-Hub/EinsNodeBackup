@@ -260,31 +260,26 @@ export default function PaymentAccountsPage() {
     };
 
     const inputClass =
-        'w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 outline-none transition-all';
+        'w-full bg-panel border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all';
     const labelClass =
-        'text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1';
+        'text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-0.5';
 
     return (
-        <div className="p-0 space-y-6 bg-slate-50 min-h-screen">
+        <div className="space-y-5">
             {/* Accounts list */}
-            <div className="bg-white rounded-4xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="flex items-center justify-between px-8 py-6 border-b border-slate-100">
-                    <div className="flex items-center gap-3">
-                        <div className="h-10 w-10 bg-indigo-50 rounded-xl flex items-center justify-center text-indigo-600">
-                            <Banknote size={18} />
-                        </div>
-                        <div>
-                            <h2 className="text-sm font-black text-slate-800 uppercase tracking-widest">
-                                Payment Accounts
-                            </h2>
-                            <p className="text-xs text-slate-400">
-                                Settlement destinations for split payments.
-                            </p>
-                        </div>
+            <div className="bg-card rounded-md border border-line overflow-hidden">
+                <div className="flex items-center justify-between px-6 py-6 border-b border-line-soft">
+                    <div>
+                        <h2 className="font-display text-2xl font-bold text-ink">
+                            Payment Accounts
+                        </h2>
+                        <p className="text-sm text-ink-muted mt-1.5">
+                            Settlement destinations for split payments.
+                        </p>
                     </div>
                     <button
                         onClick={openModal}
-                        className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-indigo-700 shadow-lg shadow-indigo-100 transition-all active:scale-95"
+                        className="flex items-center gap-2 px-5 py-2.5 bg-navy-950 text-ink-inverse rounded-md text-[13px] font-bold hover:bg-navy-900 transition-all active:scale-95"
                     >
                         <PlusCircle size={14} />
                         Add Account
@@ -292,67 +287,67 @@ export default function PaymentAccountsPage() {
                 </div>
                 <table className="w-full text-left">
                     <thead>
-                    <tr className="bg-slate-50/50 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">
-                        <th className="px-8 py-5">Business</th>
-                        <th className="px-6 py-5">Settlement Account</th>
-                        <th className="px-6 py-5">Status</th>
-                        <th className="px-8 py-5 text-right">Action</th>
+                    <tr className="bg-panel-alt text-[11px] font-bold text-ink-faint uppercase tracking-wider">
+                        <th className="px-6 py-3.5">Business</th>
+                        <th className="px-6 py-3.5">Settlement Account</th>
+                        <th className="px-6 py-3.5">Status</th>
+                        <th className="px-6 py-3.5 text-right">Action</th>
                     </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody>
                     {loading ? (
                         <tr>
                             <td colSpan={4} className="text-center py-24">
-                                <Loader2 className="animate-spin mx-auto mb-4 text-indigo-600" size={32} />
-                                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Synchronizing Accounts...</p>
+                                <Loader2 className="animate-spin mx-auto mb-4 text-ink-faint" size={28} />
+                                <p className="text-[13px] font-semibold text-ink-muted">Synchronizing accounts…</p>
                             </td>
                         </tr>
                     ) : accounts.length > 0 ? (
                         accounts.map((account) => (
-                            <tr key={account.id} className="hover:bg-indigo-50/20 transition-colors group">
-                                <td className="px-8 py-5">
+                            <tr key={account.id} className="border-t border-line-soft hover:bg-panel-alt/60 transition-colors group">
+                                <td className="px-6 py-4">
                                     <div className="flex items-center gap-3">
-                                        <div className="h-9 w-9 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 group-hover:bg-white group-hover:text-indigo-600 transition-all shadow-sm">
+                                        <div className="h-9 w-9 bg-panel-alt rounded-md flex items-center justify-center text-ink-faint shrink-0">
                                             <Banknote size={16} />
                                         </div>
                                         <div>
-                                            <p className="text-sm font-bold text-slate-700">{account.businessName}</p>
+                                            <p className="text-sm font-semibold text-ink">{account.businessName}</p>
                                             {account.description && (
-                                                <p className="text-[10px] font-medium text-slate-400">{account.description}</p>
+                                                <p className="text-xs text-ink-faint mt-0.5">{account.description}</p>
                                             )}
                                         </div>
                                     </div>
                                 </td>
-                                <td className="px-6 py-5">
-                                    <p className="text-xs font-bold text-slate-600">{account.bankName}</p>
-                                    <p className="text-[10px] font-black text-slate-400 uppercase font-mono">
-                                        {maskAccountNumber(account.accountNumber)} · {account.accountName}
+                                <td className="px-6 py-4">
+                                    <p className="text-[13px] text-ink">{account.bankName}</p>
+                                    <p className="text-xs text-ink-faint mt-0.5">
+                                        {maskAccountNumber(account.accountNumber)} &middot; {account.accountName}
                                     </p>
                                 </td>
-                                <td className="px-6 py-5">
-                                    <div className="flex flex-col gap-1.5 items-start">
-                                        <span className={`px-3 py-1 rounded-full text-[9px] font-black tracking-widest uppercase shadow-sm border ${
+                                <td className="px-6 py-4">
+                                    <div className="flex gap-1.5 flex-wrap">
+                                        <span className={`px-2.5 py-1 rounded text-[11px] font-bold uppercase ${
                                             account.isActive
-                                                ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
-                                                : 'bg-slate-50 text-slate-500 border-slate-200'
+                                                ? 'bg-badge-green-bg text-badge-green-text'
+                                                : 'bg-panel-alt text-ink-faint'
                                         }`}>
                                             {account.isActive ? 'Active' : 'Inactive'}
                                         </span>
-                                        <span className={`flex items-center gap-1 px-3 py-1 rounded-full text-[9px] font-black tracking-widest uppercase shadow-sm border ${
+                                        <span className={`flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-bold uppercase ${
                                             account.isVerified
-                                                ? 'bg-indigo-50 text-indigo-600 border-indigo-100'
-                                                : 'bg-amber-50 text-amber-600 border-amber-100'
+                                                ? 'bg-badge-blue-bg text-badge-blue-text'
+                                                : 'bg-badge-amber-bg text-badge-amber-text'
                                         }`}>
                                             {account.isVerified ? <ShieldCheck size={10} /> : <ShieldAlert size={10} />}
                                             {account.isVerified ? 'Verified' : 'Pending'}
                                         </span>
                                     </div>
                                 </td>
-                                <td className="px-8 py-5 text-right">
+                                <td className="px-6 py-4 text-right">
                                     <button
                                         onClick={() => handleToggleActive(account)}
                                         disabled={togglingId === account.id}
-                                        className="p-3 bg-white border border-slate-200 rounded-xl text-slate-400 hover:text-indigo-600 hover:border-indigo-200 hover:shadow-lg transition-all disabled:opacity-40"
+                                        className="p-2.5 border border-line rounded-md text-ink-faint hover:text-ink hover:border-navy-900 transition-all disabled:opacity-40"
                                         title={account.isActive ? 'Deactivate' : 'Activate'}
                                     >
                                         {togglingId === account.id ? (
@@ -366,11 +361,11 @@ export default function PaymentAccountsPage() {
                         ))
                     ) : (
                         <tr>
-                            <td colSpan={4} className="text-center py-20 text-slate-400">
-                                <div className="bg-slate-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                                    <Banknote size={24} className="text-slate-200" />
+                            <td colSpan={4} className="text-center py-20 text-ink-muted">
+                                <div className="bg-panel-alt w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                                    <Banknote size={24} className="text-ink-faint" />
                                 </div>
-                                <p className="font-bold text-sm text-slate-600">No payment accounts yet.</p>
+                                <p className="font-bold text-sm text-ink">No payment accounts yet.</p>
                                 <p className="text-xs">Use &ldquo;Add Account&rdquo; to register a settlement destination.</p>
                             </td>
                         </tr>
@@ -384,44 +379,44 @@ export default function PaymentAccountsPage() {
                 {modalOpen && (
                     <motion.div
                         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-100 flex items-center justify-center p-6 bg-slate-900/40 backdrop-blur-md"
+                        className="fixed inset-0 z-100 flex items-center justify-center p-6 bg-navy-950/40 backdrop-blur-md"
                         onClick={closeModal}
                     >
                         <motion.div
                             initial={{ scale: 0.95, opacity: 0, y: 20 }}
                             animate={{ scale: 1, opacity: 1, y: 0 }}
                             exit={{ scale: 0.95, opacity: 0, y: 20 }}
-                            className="bg-white border border-white p-8 rounded-[2.5rem] w-full max-w-lg shadow-2xl relative"
+                            className="bg-card border border-line p-8 rounded-md w-full max-w-lg shadow-2xl relative"
                             onClick={(e) => e.stopPropagation()}
                         >
                             <button
                                 onClick={closeModal}
-                                className="absolute top-8 right-8 text-slate-300 hover:text-slate-900 transition-colors"
+                                className="absolute top-8 right-8 text-ink-faint hover:text-ink transition-colors"
                             >
                                 <X size={18} />
                             </button>
 
                             <div className="mb-6">
-                                <h2 className="text-sm font-black text-slate-800 uppercase tracking-widest">
+                                <h2 className="font-display text-lg font-bold text-ink">
                                     Add Payment Account
                                 </h2>
-                                <p className="text-xs text-slate-400">
+                                <p className="text-sm text-ink-muted mt-1">
                                     Register a settlement destination for split payments.
                                 </p>
                             </div>
 
                             <form onSubmit={handleSubmit} className="space-y-5">
                                 {/* Channel switch */}
-                                <div className="grid grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-1.5">
+                                <div className="grid grid-cols-2 gap-2 bg-panel-alt border border-line rounded-md p-1.5">
                                     {CHANNELS.map((c) => (
                                         <button
                                             key={c.value}
                                             type="button"
                                             onClick={() => switchChannel(c.value)}
-                                            className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                                            className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded text-[13px] font-bold transition-all ${
                                                 channel === c.value
-                                                    ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-100'
-                                                    : 'text-slate-400 hover:text-slate-600'
+                                                    ? 'bg-navy-950 text-ink-inverse'
+                                                    : 'text-ink-faint hover:text-ink'
                                             }`}
                                         >
                                             {c.icon}
@@ -488,31 +483,31 @@ export default function PaymentAccountsPage() {
                                 </div>
 
                                 {resolving ? (
-                                    <span className="flex items-center gap-2 text-xs font-bold text-slate-500">
+                                    <span className="flex items-center gap-2 text-xs font-bold text-ink-muted">
                                         <Loader2 size={14} className="animate-spin" />
                                         Confirming account name…
                                     </span>
                                 ) : resolvedName ? (
-                                    <span className="flex items-center gap-2 text-xs font-bold text-emerald-600">
+                                    <span className="flex items-center gap-2 text-xs font-bold text-badge-green-text">
                                         <CheckCircle2 size={16} />
                                         Settles to &ldquo;{resolvedName}&rdquo;
                                     </span>
                                 ) : resolveError ? (
-                                    <span className="flex items-center gap-2 text-xs font-bold text-rose-500">
+                                    <span className="flex items-center gap-2 text-xs font-bold text-danger">
                                         <ShieldAlert size={16} />
                                         {resolveError}
                                     </span>
                                 ) : (
-                                    <span className="block text-xs font-medium text-slate-400">
+                                    <span className="block text-xs font-medium text-ink-faint">
                                         The account name is confirmed automatically once the number is entered.
                                     </span>
                                 )}
 
-                                <div className="flex items-center pt-2 border-t border-slate-100">
+                                <div className="flex items-center pt-2 border-t border-line-soft">
                                     <button
                                         type="submit"
                                         disabled={!resolvedName || submitting}
-                                        className="ml-auto flex items-center gap-2 px-6 py-2.5 bg-indigo-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-indigo-700 shadow-lg shadow-indigo-100 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                                        className="ml-auto flex items-center gap-2 px-5 py-2.5 bg-navy-950 text-ink-inverse rounded-md text-[13px] font-bold hover:bg-navy-900 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
                                     >
                                         {submitting ? <Loader2 size={14} className="animate-spin" /> : <PlusCircle size={14} />}
                                         Create Account

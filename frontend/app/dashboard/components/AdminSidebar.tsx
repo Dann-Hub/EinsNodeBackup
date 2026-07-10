@@ -78,7 +78,7 @@ export default function AdminSidebar() {
             {/* MOBILE HAMBURGER BUTTON */}
             <button
                 onClick={() => setIsOpen(true)}
-                className="md:hidden fixed top-4 left-4 z-40 p-2 bg-[#091530] text-[#facc15] rounded-lg shadow-lg border border-slate-700 active:scale-95 transition-transform"
+                className="md:hidden fixed top-4 left-4 z-40 p-2 bg-navy-950 text-amber-accent rounded-lg shadow-lg border border-navy-800 active:scale-95 transition-transform"
                 aria-label="Open Menu"
             >
                 <Menu size={24} />
@@ -94,37 +94,39 @@ export default function AdminSidebar() {
 
             <aside
                 className={`
-                    fixed md:sticky top-0 left-0 z-50 h-screen w-64 bg-white border-r border-slate-200/80 flex flex-col
-                    shrink-0 select-none shadow-2xl md:shadow-sm transition-transform duration-300 ease-in-out
+                    fixed md:sticky top-0 left-0 z-50 h-screen w-64 bg-navy-950 flex flex-col
+                    shrink-0 select-none shadow-2xl transition-transform duration-300 ease-in-out
                     ${isOpen ? 'translate-x-0' : '-translate-x-full'}
                     md:translate-x-0
                 `}
             >
-                <div className="p-6 border-b border-slate-200/60 flex items-center justify-end md:hidden">
+                <div className="flex items-center gap-3 px-6 py-6">
+                    <div className="w-8 h-8 rounded-lg bg-amber-accent shrink-0" />
+                    <span className="font-display font-bold text-lg text-ink-inverse tracking-tight">GESA UENR</span>
                     {/* Mobile Close Button inside Sidebar */}
                     <button
                         onClick={() => setIsOpen(false)}
-                        className="text-slate-400 hover:text-[#091530] transition-colors"
+                        className="md:hidden ml-auto text-ink-inverse-muted hover:text-ink-inverse transition-colors"
                         aria-label="Close Menu"
                     >
                         <X size={24} />
                     </button>
                 </div>
 
-                <nav className="flex-1 py-6 px-4 space-y-1.5 overflow-y-auto">
+                <nav className="flex-1 pb-6 space-y-px overflow-y-auto">
                     {menuItems.map((item) => {
                         const hasSubItems = !!item.subItems;
                         const isExpanded = expandedMenus[item.id];
                         const active = isItemActive(item);
 
-                        const buttonClasses = `w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold tracking-wide transition-all duration-200 ${
+                        const buttonClasses = `w-full flex items-center justify-between gap-3 px-6 py-3 border-l-[3px] text-sm tracking-wide transition-all duration-200 ${
                             active
-                                ? 'bg-[#facc15] text-[#020817] shadow-md shadow-[#facc15]/15'
-                                : 'text-slate-600 hover:bg-slate-100/70 hover:text-[#091530]'
+                                ? 'border-amber-accent bg-navy-900 text-ink-inverse font-semibold'
+                                : 'border-transparent text-ink-inverse-muted font-medium hover:bg-navy-900/60 hover:text-ink-inverse'
                         }`;
 
                         return (
-                            <div key={item.id} className="space-y-1">
+                            <div key={item.id}>
                                 {hasSubItems ? (
                                     <button onClick={() => toggleMenu(item.id)} className={buttonClasses}>
                                         <div className="flex items-center gap-3.5">
@@ -144,7 +146,7 @@ export default function AdminSidebar() {
 
                                 {/* Sub Items Logic */}
                                 {hasSubItems && isExpanded && (
-                                    <div className="pl-9 space-y-1 animate-in slide-in-from-top-2 duration-200">
+                                    <div className="pl-[46px] pr-6 py-1 flex flex-col animate-in slide-in-from-top-2 duration-200">
                                         {item.subItems?.map((sub) => (
                                             <Link
                                                 key={sub.id}
@@ -152,10 +154,10 @@ export default function AdminSidebar() {
                                                 onClick={() => setIsOpen(false)}
                                                 target={sub.external ? '_blank' : undefined}
                                                 rel={sub.external ? 'noopener noreferrer' : undefined}
-                                                className={`block w-full text-left px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                                                className={`block w-full text-left py-2 text-xs transition-all ${
                                                     pathname === sub.href
-                                                        ? 'text-[#020817] bg-slate-100'
-                                                        : 'text-slate-500 hover:text-[#091530] hover:bg-slate-50'
+                                                        ? 'text-ink-inverse font-bold'
+                                                        : 'text-ink-inverse-faint font-medium hover:text-ink-inverse'
                                                 }`}
                                             >
                                                 {sub.label}

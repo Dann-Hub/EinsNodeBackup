@@ -2,11 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
-import {
-    DollarSign, TrendingUp, Users,
-    Filter
-} from 'lucide-react';
-import { motion } from 'framer-motion';
+import { ShieldCheck } from 'lucide-react';
 
 interface PaymentSummary {
     academicYearLabel?: string;
@@ -17,8 +13,6 @@ interface PaymentSummary {
     totalPayments?: number;
     duesBreakdown?: Record<string, number>;
 }
-
-type StatCardColor = 'indigo' | 'emerald' | 'purple' | 'amber';
 
 export default function PaymentSummaryPage() {
     const [summary, setSummary] = useState<PaymentSummary | null>(null);
@@ -53,98 +47,85 @@ export default function PaymentSummaryPage() {
         runFetch();
     }, [fetchSummary]);
 
+    const duesEntries = summary?.duesBreakdown ? Object.entries(summary.duesBreakdown) : [];
+    const maxDuesAmount = Math.max(1, ...duesEntries.map(([, amount]) => Number(amount)));
+
     return (
-        <div className="p-8 space-y-8 bg-[#F8FAFC] min-h-screen">
-            <header className="flex justify-between items-end">
+        <div className="space-y-7">
+            <header className="flex flex-col md:flex-row md:justify-between md:items-start gap-4">
                 <div>
-                    <h1 className="text-3xl font-black text-slate-900 tracking-tight">Revenue Insights</h1>
-                    <p className="text-slate-500 font-medium">Aggregate data for session {summary?.academicYearLabel}</p>
+                    <h1 className="font-display text-[30px] font-bold text-ink tracking-tight">Revenue Insights</h1>
+                    <p className="text-ink-muted text-sm mt-1">Aggregate data for session {summary?.academicYearLabel}</p>
                 </div>
 
-                <div className="flex gap-4 items-end bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-                    <div className="space-y-1">
-                        <label className="text-[10px] font-black uppercase text-slate-400 ml-1">Range Start</label>
-                        <input
-                            type="date"
-                            className="block w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold"
-                            onChange={(e) => setDateRange({...dateRange, start: e.target.value})}
-                        />
-                    </div>
-                    <div className="space-y-1">
-                        <label className="text-[10px] font-black uppercase text-slate-400 ml-1">Range End</label>
-                        <input
-                            type="date"
-                            className="block w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold"
-                            onChange={(e) => setDateRange({...dateRange, end: e.target.value})}
-                        />
-                    </div>
+                <div className="flex gap-2.5 items-center">
+                    <input
+                        type="date"
+                        className="border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink-muted bg-card outline-none focus:border-navy-900"
+                        onChange={(e) => setDateRange({...dateRange, start: e.target.value})}
+                    />
+                    <input
+                        type="date"
+                        className="border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink-muted bg-card outline-none focus:border-navy-900"
+                        onChange={(e) => setDateRange({...dateRange, end: e.target.value})}
+                    />
                     <button
                         onClick={fetchSummary}
                         disabled={loading}
-                        className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-xs font-black uppercase tracking-widest hover:bg-indigo-700 transition-all disabled:opacity-50"
+                        className="bg-navy-950 text-ink-inverse rounded-md px-4.5 py-2.5 text-[13px] font-bold hover:bg-navy-900 transition-colors disabled:opacity-50"
                     >
-                        {loading ? 'Loading...' : 'Apply Filter'}
+                        {loading ? 'Loading…' : 'Apply'}
                     </button>
                 </div>
             </header>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <StatCard title="Total Revenue" val={`GHS ${Number(summary?.totalRevenue ?? 0).toLocaleString()}`} icon={<DollarSign/>} color="indigo" />
-                <StatCard title="Active Session" val={`GHS ${Number(summary?.academicYearRevenue ?? 0).toLocaleString()}`} icon={<TrendingUp/>} color="emerald" />
-                <StatCard title="Dues Collected" val={`GHS ${Number(summary?.totalDuesCollected ?? 0).toLocaleString()}`} icon={<Users/>} color="purple" />
-                <StatCard title="Donations" val={`GHS ${Number(summary?.donationRevenue ?? 0).toLocaleString()}`} icon={<DollarSign/>} color="amber" />
+            <div className="grid grid-cols-1 gap-px bg-line border border-line rounded-md overflow-hidden sm:grid-cols-2 lg:grid-cols-4">
+                <StatCard title="Total Revenue" val={Number(summary?.totalRevenue ?? 0)} />
+                <StatCard title="Active Session" val={Number(summary?.academicYearRevenue ?? 0)} />
+                <StatCard title="Dues Collected" val={Number(summary?.totalDuesCollected ?? 0)} />
+                <StatCard title="Donations" val={Number(summary?.donationRevenue ?? 0)} />
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                <div className="lg:col-span-2 bg-white rounded-[2rem] border border-slate-200 p-8 shadow-sm">
-                    <h3 className="text-lg font-black text-slate-800 mb-6 flex items-center gap-2">
-                        <Filter size={18} className="text-indigo-600"/>
-                        Dues Breakdown
-                    </h3>
-                    <div className="space-y-4">
-                        {summary?.duesBreakdown && Object.entries(summary.duesBreakdown).map(([name, amount]) => (
-                            <div key={name} className="flex items-center justify-between p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                                <span className="font-bold text-slate-600">{name}</span>
-                                <span className="font-mono font-black text-indigo-600">GHS {Number(amount).toFixed(2)}</span>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <div className="lg:col-span-2 bg-card border border-line rounded-md p-6">
+                    <p className="text-[11.5px] font-bold text-ink-faint uppercase tracking-wider mb-5">Dues Breakdown</p>
+                    <div className="flex flex-col gap-4">
+                        {duesEntries.length > 0 ? duesEntries.map(([name, amount]) => (
+                            <div key={name} className="flex items-center gap-4">
+                                <div className="text-sm text-ink w-24 shrink-0 truncate">{name}</div>
+                                <div className="flex-1 h-5 bg-panel-alt rounded overflow-hidden">
+                                    <div className="h-full bg-navy-950 rounded" style={{ width: `${(Number(amount) / maxDuesAmount) * 100}%` }} />
+                                </div>
+                                <div className="font-display font-bold text-[15px] text-ink w-24 text-right shrink-0">
+                                    GH&#8373;{Number(amount).toFixed(2)}
+                                </div>
                             </div>
-                        ))}
+                        )) : (
+                            <p className="text-sm text-ink-muted">No dues recorded for this range.</p>
+                        )}
                     </div>
                 </div>
 
-                <div className="bg-indigo-900 rounded-[2rem] p-8 text-white shadow-xl shadow-indigo-100 relative overflow-hidden">
-                    <div className="relative z-10">
-                        <h3 className="text-xl font-black mb-2">Audit Readiness</h3>
-                        <p className="text-indigo-200 text-sm mb-6">All payments are cryptographically signed and verified via QR.</p>
-                        <div className="space-y-4">
-                            <div className="bg-white/10 backdrop-blur-md p-4 rounded-xl border border-white/10">
-                                <p className="text-[10px] font-black uppercase opacity-60">Total Transactions</p>
-                                <p className="text-2xl font-black">{summary?.totalPayments ?? 0}</p>
-                            </div>
-                        </div>
-                    </div>
-                    <DollarSign className="absolute -bottom-10 -right-10 text-white/5 w-40 h-40" />
+                <div className="bg-navy-950 rounded-md p-6">
+                    <p className="text-[11.5px] font-bold text-ink-inverse-faint uppercase tracking-wider">Total Transactions</p>
+                    <p className="font-display mt-2 text-4xl font-bold text-amber-accent">
+                        {String(summary?.totalPayments ?? 0).padStart(2, '0')}
+                    </p>
+                    <p className="mt-2.5 text-xs text-ink-inverse-faint leading-relaxed flex items-start gap-1.5">
+                        <ShieldCheck size={14} className="shrink-0 mt-0.5" />
+                        Cryptographically signed &amp; QR-verified.
+                    </p>
                 </div>
             </div>
         </div>
     );
 }
 
-interface StatCardProps {
-    title: string;
-    val: string;
-    icon: React.ReactNode;
-    color: StatCardColor;
-}
-
-function StatCard({ title, val, icon, color }: StatCardProps) {
-    const colors: Record<StatCardColor, string> = { indigo: 'bg-indigo-600', emerald: 'bg-emerald-600', purple: 'bg-purple-600', amber: 'bg-amber-600' };
+function StatCard({ title, val }: { title: string; val: number }) {
     return (
-        <motion.div whileHover={{ y: -5 }} className="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm flex items-center gap-5">
-            <div className={`${colors[color]} p-4 rounded-2xl text-white shadow-lg`}>{icon}</div>
-            <div>
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{title}</p>
-                <p className="text-2xl font-black text-slate-800">{val}</p>
-            </div>
-        </motion.div>
+        <div className="bg-card p-5">
+            <p className="text-[11.5px] font-bold text-ink-faint uppercase tracking-wider">{title}</p>
+            <p className="font-display mt-1.5 text-[28px] font-bold text-ink">GH&#8373;{val.toLocaleString()}</p>
+        </div>
     );
 }
