@@ -11,7 +11,12 @@ import {
   HttpStatus,
   ParseUUIDPipe,
   Request, // <-- 1. Imported Request
+  UseInterceptors,
+  UploadedFile,
+  BadRequestException,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { imageUploadOptions } from '../storage/image-upload.options';
 import { EventsService } from './events.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
@@ -94,6 +99,33 @@ export class EventsController {
     @Request() req: AuthRequest, // <-- Extracted req
   ) {
     const updated = await this.eventsService.update(id, dto, req.user);
+
+    // ⚡ REAL-TIME TRIGGERS
+    this.dashboardGateway.emitAdminUpdate();
+    this.dashboardGateway.emitGlobalUpdate();
+
+    return updated;
+  }
+
+  @Post(':id/thumbnail')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseInterceptors(FileInterceptor('thumbnail', imageUploadOptions))
+  @HttpCode(HttpStatus.OK)
+  async uploadThumbnail(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Request() req: AuthRequest,
+  ) {
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+
+    const updated = await this.eventsService.uploadThumbnail(
+      id,
+      file,
+      req.user,
+    );
 
     // ⚡ REAL-TIME TRIGGERS
     this.dashboardGateway.emitAdminUpdate();

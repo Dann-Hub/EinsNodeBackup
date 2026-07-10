@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import { EventsService } from './events.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { StorageService } from '../storage/storage.service';
 import { ActiveUserPayload } from '../common/types/active-user.type';
 import { CreateEventDto } from './dto/create-event.dto';
 
@@ -21,6 +22,7 @@ describe('EventsService', () => {
     };
   };
   let auditLogs: { createLog: jest.Mock };
+  let storage: { uploadFile: jest.Mock };
 
   const activeUser = {
     id: 'admin-1',
@@ -48,9 +50,11 @@ describe('EventsService', () => {
       },
     };
     auditLogs = { createLog: jest.fn().mockResolvedValue(undefined) };
+    storage = { uploadFile: jest.fn() };
     service = new EventsService(
       prisma as unknown as PrismaService,
       auditLogs as unknown as AuditLogsService,
+      storage as unknown as StorageService,
     );
   });
 
@@ -218,6 +222,58 @@ describe('EventsService', () => {
       await flushPromises();
 
       consoleSpy.mockRestore();
+    });
+  });
+
+  describe('uploadThumbnail', () => {
+    const file = {
+      originalname: 'banner.png',
+      mimetype: 'image/png',
+      buffer: Buffer.from('img'),
+    } as Express.Multer.File;
+
+    it('uploads to the event-thumbnails folder and stores the URL', async () => {
+      prisma.event.findUnique.mockResolvedValue(event);
+      const updated = { ...event, thumbnailUrl: 'https://cdn/event.png' };
+      prisma.event.update.mockResolvedValue(updated);
+      storage.uploadFile.mockResolvedValue('https://cdn/event.png');
+
+      const result = await service.uploadThumbnail('event-1', file, activeUser);
+
+      expect(storage.uploadFile).toHaveBeenCalledWith(file, 'event-thumbnails');
+      expect(prisma.event.update).toHaveBeenCalledWith({
+        where: { id: 'event-1' },
+        data: { thumbnailUrl: 'https://cdn/event.png' },
+      });
+      expect(result).toBe(updated);
+    });
+
+    it('fires an UPDATE/EVENT audit log', async () => {
+      prisma.event.findUnique.mockResolvedValue(event);
+      const updated = { ...event, thumbnailUrl: 'https://cdn/event.png' };
+      prisma.event.update.mockResolvedValue(updated);
+      storage.uploadFile.mockResolvedValue('https://cdn/event.png');
+
+      await service.uploadThumbnail('event-1', file, activeUser);
+      await flushPromises();
+
+      expect(auditLogs.createLog).toHaveBeenCalledWith(
+        'UPDATE',
+        'EVENT',
+        activeUser,
+        updated.id,
+        `Updated thumbnail for event: ${updated.title}`,
+      );
+    });
+
+    it('throws NotFoundException and does not upload for a missing event', async () => {
+      prisma.event.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.uploadThumbnail('missing', file, activeUser),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(storage.uploadFile).not.toHaveBeenCalled();
+      expect(prisma.event.update).not.toHaveBeenCalled();
     });
   });
 

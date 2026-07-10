@@ -6,7 +6,7 @@ import { useDashboardSocket } from '@/app/hooks/useDashboardSocket';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
     faPlus, faEdit, faTrash, faTimes, faCalendarAlt,
-    faMapMarkerAlt, faClock, faExclamationTriangle
+    faMapMarkerAlt, faClock, faExclamationTriangle, faImage
 } from '@fortawesome/free-solid-svg-icons';
 
 // --- Types ---
@@ -15,6 +15,7 @@ interface EventItem {
     title: string;
     description: string | null;
     venue: string | null;
+    thumbnailUrl: string | null;
     startDate: string;
     endDate: string | null;
     createdAt: string;
@@ -39,6 +40,10 @@ interface EventFormValues {
 type EventFilter = 'ALL' | 'UPCOMING' | 'PAST';
 
 const EMPTY_FORM: EventFormValues = { title: '', description: '', venue: '', startDate: '', endDate: '' };
+
+// Mirrors the backend's imageUploadOptions (JPEG/PNG/GIF/WEBP, 5MB max).
+const ALLOWED_THUMBNAIL_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+const MAX_THUMBNAIL_BYTES = 5 * 1024 * 1024;
 
 // Convert an ISO string to a value usable by <input type="datetime-local"> (local time).
 function toLocalInputValue(iso: string | null): string {
@@ -83,6 +88,8 @@ export default function EventsTab() {
     const [formValues, setFormValues] = useState<EventFormValues>(EMPTY_FORM);
     const [formErrors, setFormErrors] = useState<Partial<Record<keyof EventFormValues, string>>>({});
     const [formLoading, setFormLoading] = useState(false);
+    const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
+    const [thumbnailError, setThumbnailError] = useState('');
 
     // --- Delete Modal States ---
     const [eventToDelete, setEventToDelete] = useState<EventItem | null>(null);
@@ -139,6 +146,8 @@ export default function EventsTab() {
         setEditingEvent(null);
         setFormValues(EMPTY_FORM);
         setFormErrors({});
+        setThumbnailFile(null);
+        setThumbnailError('');
         setIsFormOpen(true);
     };
 
@@ -152,7 +161,30 @@ export default function EventsTab() {
             endDate: toLocalInputValue(ev.endDate),
         });
         setFormErrors({});
+        setThumbnailFile(null);
+        setThumbnailError('');
         setIsFormOpen(true);
+    };
+
+    const handleThumbnailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0] ?? null;
+        if (!file) {
+            setThumbnailFile(null);
+            setThumbnailError('');
+            return;
+        }
+        if (!ALLOWED_THUMBNAIL_TYPES.includes(file.type)) {
+            setThumbnailFile(null);
+            setThumbnailError('Only JPEG, PNG, GIF, or WEBP images are allowed.');
+            return;
+        }
+        if (file.size > MAX_THUMBNAIL_BYTES) {
+            setThumbnailFile(null);
+            setThumbnailError('Image must be 5MB or smaller.');
+            return;
+        }
+        setThumbnailFile(file);
+        setThumbnailError('');
     };
 
     const validateForm = (): boolean => {
@@ -211,6 +243,24 @@ export default function EventsTab() {
             });
 
             if (res.ok) {
+                // Upload the thumbnail (if one was picked) once the event exists.
+                if (thumbnailFile) {
+                    const saved = await res.json() as EventItem;
+                    const formData = new FormData();
+                    formData.append('thumbnail', thumbnailFile);
+                    const thumbRes = await fetch(
+                        `${process.env.NEXT_PUBLIC_BACKEND_API_URL}/events/${saved.id}/thumbnail`,
+                        { method: 'POST', credentials: 'include', body: formData },
+                    );
+                    if (!thumbRes.ok) {
+                        const body = await thumbRes.json().catch(() => null) as { message?: string | string[] } | null;
+                        const message = Array.isArray(body?.message) ? body.message[0] : body?.message;
+                        toast.error(message || 'Event saved, but the thumbnail upload failed.');
+                        setIsFormOpen(false);
+                        void fetchData();
+                        return;
+                    }
+                }
                 toast.success(editingEvent ? 'Event updated successfully.' : 'Event created successfully.');
                 setIsFormOpen(false);
                 void fetchData();
@@ -328,10 +378,26 @@ export default function EventsTab() {
                                 return (
                                     <tr key={ev.id} className="hover:bg-slate-50/70 transition-colors">
                                         <td className="px-6 py-4">
-                                            <div className="text-sm font-semibold text-[#091530]">{ev.title}</div>
-                                            {ev.description && (
-                                                <div className="text-xs text-slate-400 mt-0.5 max-w-xs truncate">{ev.description}</div>
-                                            )}
+                                            <div className="flex items-center gap-3">
+                                                {ev.thumbnailUrl ? (
+                                                    /* eslint-disable-next-line @next/next/no-img-element */
+                                                    <img
+                                                        src={ev.thumbnailUrl}
+                                                        alt=""
+                                                        className="h-10 w-14 rounded-lg object-cover border border-slate-200 flex-shrink-0"
+                                                    />
+                                                ) : (
+                                                    <div className="h-10 w-14 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center flex-shrink-0">
+                                                        <FontAwesomeIcon icon={faImage} className="text-slate-300 text-xs" />
+                                                    </div>
+                                                )}
+                                                <div className="min-w-0">
+                                                    <div className="text-sm font-semibold text-[#091530]">{ev.title}</div>
+                                                    {ev.description && (
+                                                        <div className="text-xs text-slate-400 mt-0.5 max-w-xs truncate">{ev.description}</div>
+                                                    )}
+                                                </div>
+                                            </div>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-500">
                                             {ev.venue ? (
@@ -493,6 +559,29 @@ export default function EventsTab() {
                                     />
                                     {formErrors.endDate && <p className="text-xs text-red-500 ml-1">{formErrors.endDate}</p>}
                                 </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-[11px] font-black uppercase text-slate-400 ml-1">Thumbnail</label>
+                                <div className="flex items-center gap-3">
+                                    {(thumbnailFile || editingEvent?.thumbnailUrl) && (
+                                        /* eslint-disable-next-line @next/next/no-img-element */
+                                        <img
+                                            src={thumbnailFile ? URL.createObjectURL(thumbnailFile) : editingEvent!.thumbnailUrl!}
+                                            alt="Thumbnail preview"
+                                            className="h-14 w-20 rounded-xl object-cover border border-slate-200 flex-shrink-0"
+                                        />
+                                    )}
+                                    <input
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/gif,image/webp"
+                                        onChange={handleThumbnailChange}
+                                        className={`w-full text-sm text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-slate-100 file:text-xs file:font-bold file:uppercase file:tracking-widest file:text-slate-600 hover:file:bg-slate-200 file:cursor-pointer bg-slate-50 border rounded-xl px-3 py-2 ${thumbnailError ? 'border-red-300' : 'border-slate-200'}`}
+                                    />
+                                </div>
+                                {thumbnailError
+                                    ? <p className="text-xs text-red-500 ml-1">{thumbnailError}</p>
+                                    : <p className="text-[10px] text-slate-400 font-semibold ml-1">JPEG, PNG, GIF, or WEBP — max 5MB (optional)</p>}
                             </div>
 
                             <div className="pt-2">

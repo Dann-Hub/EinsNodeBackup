@@ -25,6 +25,7 @@ interface AnnouncementDto {
 interface EventDto {
   title: string;
   venue: string | null;
+  thumbnailUrl: string | null;
   startDate: string;
 }
 
@@ -92,6 +93,7 @@ async function getEvents(): Promise<EventItem[]> {
       date: formatEventDate(e.startDate),
       title: e.title,
       location: e.venue || 'Location TBA',
+      thumbnailUrl: e.thumbnailUrl,
     }));
   } catch {
     return [];

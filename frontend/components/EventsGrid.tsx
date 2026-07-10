@@ -9,6 +9,7 @@ export interface EventItem {
   date: string;
   title: string;
   location: string;
+  thumbnailUrl: string | null;
 }
 
 export default function EventsGrid({ items }: { items: EventItem[] }) {
@@ -21,13 +22,22 @@ export default function EventsGrid({ items }: { items: EventItem[] }) {
       <div className="g-grid3 grid grid-cols-3 gap-5">
         {visible.map((event) => (
           <div key={event.title} className="overflow-hidden rounded-[10px] border border-[oklch(90%_0.01_80)]">
-            <div
-              className="h-[90px]"
-              style={{
-                background:
-                  'repeating-linear-gradient(45deg,oklch(90% 0.02 20),oklch(90% 0.02 20) 8px,oklch(94% 0.02 20) 8px,oklch(94% 0.02 20) 16px)',
-              }}
-            />
+            {event.thumbnailUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={event.thumbnailUrl}
+                alt=""
+                className="h-[90px] w-full object-cover"
+              />
+            ) : (
+              <div
+                className="h-[90px]"
+                style={{
+                  background:
+                    'repeating-linear-gradient(45deg,oklch(90% 0.02 20),oklch(90% 0.02 20) 8px,oklch(94% 0.02 20) 8px,oklch(94% 0.02 20) 16px)',
+                }}
+              />
+            )}
             <div className="p-5">
               <div className="mb-2 text-[12.5px] font-semibold" style={{ color: maroon }}>
                 {event.date}

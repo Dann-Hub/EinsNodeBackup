@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { EventsController } from './events.controller';
 import { EventsService } from './events.service';
 import { DashboardGateway } from '../dashboard/dashboard.gateway';
@@ -14,6 +15,7 @@ describe('EventsController', () => {
     getUpcoming: jest.Mock;
     getPast: jest.Mock;
     getStats: jest.Mock;
+    uploadThumbnail: jest.Mock;
   };
   let gateway: { emitAdminUpdate: jest.Mock; emitGlobalUpdate: jest.Mock };
 
@@ -37,6 +39,7 @@ describe('EventsController', () => {
       getUpcoming: jest.fn(),
       getPast: jest.fn(),
       getStats: jest.fn(),
+      uploadThumbnail: jest.fn(),
     };
     gateway = { emitAdminUpdate: jest.fn(), emitGlobalUpdate: jest.fn() };
     controller = new EventsController(
@@ -121,6 +124,35 @@ describe('EventsController', () => {
     expect(gateway.emitAdminUpdate).toHaveBeenCalled();
     expect(gateway.emitGlobalUpdate).toHaveBeenCalled();
     expect(result).toBe(event);
+  });
+
+  it('uploadThumbnail delegates with the acting user and broadcasts updates', async () => {
+    const file = { originalname: 'banner.png' } as Express.Multer.File;
+    const updated = { ...event, thumbnailUrl: 'https://cdn/event.png' };
+    service.uploadThumbnail.mockResolvedValue(updated);
+
+    const result = await controller.uploadThumbnail('event-1', file, req);
+
+    expect(service.uploadThumbnail).toHaveBeenCalledWith(
+      'event-1',
+      file,
+      req.user,
+    );
+    expect(gateway.emitAdminUpdate).toHaveBeenCalled();
+    expect(gateway.emitGlobalUpdate).toHaveBeenCalled();
+    expect(result).toBe(updated);
+  });
+
+  it('uploadThumbnail rejects when no file is attached', async () => {
+    await expect(
+      controller.uploadThumbnail(
+        'event-1',
+        undefined as unknown as Express.Multer.File,
+        req,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(service.uploadThumbnail).not.toHaveBeenCalled();
+    expect(gateway.emitAdminUpdate).not.toHaveBeenCalled();
   });
 
   it('does not broadcast when the service create rejects', async () => {
