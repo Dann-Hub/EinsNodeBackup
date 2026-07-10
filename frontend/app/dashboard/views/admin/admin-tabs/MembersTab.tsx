@@ -433,11 +433,14 @@ export default function MembersTab() {
                                         onChange={(e) => setMemberFormValues({
                                             ...memberFormValues,
                                             programme: e.target.value,
-                                            department: departmentForProgramme(e.target.value)
+                                            department: departmentForProgramme(e.target.value) || memberFormValues.department
                                         })}
                                         className="w-full mt-1 p-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none text-sm focus:border-[#facc15]"
                                     >
                                         <option value="" disabled>Select Programme</option>
+                                        {memberFormValues.programme && !PROGRAMMES.some(p => p.programme === memberFormValues.programme) && (
+                                            <option value={memberFormValues.programme}>{memberFormValues.programme}</option>
+                                        )}
                                         {PROGRAMMES.map(p => (
                                             <option key={p.programme} value={p.programme}>{p.programme}</option>
                                         ))}
