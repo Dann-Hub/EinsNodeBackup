@@ -1,11 +1,4 @@
-import {
-  IsNotEmpty,
-  IsNumber,
-  IsOptional,
-  IsString,
-  Max,
-  Min,
-} from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class CreatePaymentAccountDto {
   @IsString()
@@ -18,7 +11,7 @@ export class CreatePaymentAccountDto {
 
   @IsString()
   @IsNotEmpty()
-  settlementBank: string; // Paystack bank code for the Ghana mobile-money network, e.g. "MTN"
+  settlementBank: string; // Paystack code for the Ghana mobile-money network (e.g. "MTN") or GhIPSS bank
 
   @IsString()
   @IsNotEmpty()
@@ -27,9 +20,4 @@ export class CreatePaymentAccountDto {
   @IsString()
   @IsNotEmpty()
   accountNumber: string;
-
-  @IsNumber()
-  @Min(0)
-  @Max(100)
-  percentageCharge: number;
 }

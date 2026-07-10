@@ -5,6 +5,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Request,
   UseGuards,
 } from '@nestjs/common';
@@ -17,6 +18,7 @@ import { PaymentAccountsService } from './payment-accounts.service';
 import { CreatePaymentAccountDto } from './dto/create-payment-account.dto';
 import { UpdatePaymentAccountDto } from './dto/update-payment-account.dto';
 import { ResolveAccountDto } from './dto/resolve-account.dto';
+import { ListBanksQueryDto } from './dto/list-banks-query.dto';
 
 @Controller('payment-accounts')
 export class PaymentAccountsController {
@@ -27,8 +29,8 @@ export class PaymentAccountsController {
   @Get('banks')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  listBanks() {
-    return this.paymentAccountsService.listBanks();
+  listBanks(@Query() query: ListBanksQueryDto) {
+    return this.paymentAccountsService.listBanks(query.channel);
   }
 
   @Post('resolve')

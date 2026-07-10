@@ -2,16 +2,22 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
     Banknote,
     CheckCircle2,
+    Landmark,
     Loader2,
     PlusCircle,
     ShieldCheck,
     ShieldAlert,
+    Smartphone,
     Power,
+    X,
 } from 'lucide-react';
 import { logger } from '@/utils/logger';
+
+type Channel = 'mobile_money' | 'bank';
 
 interface Bank {
     name: string;
@@ -26,7 +32,6 @@ interface PaymentAccount {
     bankName: string;
     accountNumber: string;
     accountName: string;
-    percentageCharge: number;
     isActive: boolean;
     isVerified: boolean;
 }
@@ -36,8 +41,12 @@ const initialForm = {
     description: '',
     settlementBank: '',
     accountNumber: '',
-    percentageCharge: '',
 };
+
+const CHANNELS: { value: Channel; label: string; icon: React.ReactNode }[] = [
+    { value: 'mobile_money', label: 'Mobile Money', icon: <Smartphone size={14} /> },
+    { value: 'bank', label: 'Bank Account', icon: <Landmark size={14} /> },
+];
 
 function maskAccountNumber(accountNumber: string) {
     if (accountNumber.length <= 4) return accountNumber;
@@ -59,12 +68,21 @@ async function errorFromResponse(res: Response) {
 export default function PaymentAccountsPage() {
     const [accounts, setAccounts] = useState<PaymentAccount[]>([]);
     const [loading, setLoading] = useState(true);
-    const [banks, setBanks] = useState<Bank[]>([]);
+    const [togglingId, setTogglingId] = useState<string | null>(null);
+    const [modalOpen, setModalOpen] = useState(false);
+
+    const [channel, setChannel] = useState<Channel>('mobile_money');
+    const [bankLists, setBankLists] = useState<Record<Channel, Bank[]>>({
+        mobile_money: [],
+        bank: [],
+    });
+    const [banksLoading, setBanksLoading] = useState(false);
     const [form, setForm] = useState(initialForm);
     const [resolvedName, setResolvedName] = useState<string | null>(null);
     const [resolving, setResolving] = useState(false);
     const [submitting, setSubmitting] = useState(false);
-    const [togglingId, setTogglingId] = useState<string | null>(null);
+
+    const banks = bankLists[channel];
 
     const fetchAccounts = useCallback(async () => {
         setLoading(true);
@@ -88,22 +106,45 @@ export default function PaymentAccountsPage() {
         fetchAccounts();
     }, [fetchAccounts]);
 
+    // Each channel's list is fetched once, the first time the modal is open
+    // on it, then reused from state.
     useEffect(() => {
+        if (!modalOpen || bankLists[channel].length > 0) return;
+        let cancelled = false;
         const fetchBanks = async () => {
+            setBanksLoading(true);
             try {
-                const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payment-accounts/banks`, {
-                    credentials: 'include',
-                });
+                const res = await fetch(
+                    `${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payment-accounts/banks?channel=${channel}`,
+                    { credentials: 'include' },
+                );
                 if (!res.ok) throw await errorFromResponse(res);
                 const data = await res.json();
-                setBanks(data);
+                if (!cancelled) setBankLists((prev) => ({ ...prev, [channel]: data }));
             } catch (err) {
                 logger.error('Payment Accounts Bank List Error:', err);
-                toast.error('Could not load mobile money networks');
+                if (!cancelled) toast.error('Could not load settlement channels');
+            } finally {
+                if (!cancelled) setBanksLoading(false);
             }
         };
         fetchBanks();
-    }, []);
+        return () => {
+            cancelled = true;
+        };
+    }, [modalOpen, channel, bankLists]);
+
+    const openModal = () => {
+        setForm(initialForm);
+        setResolvedName(null);
+        setChannel('mobile_money');
+        setModalOpen(true);
+    };
+
+    const closeModal = () => {
+        if (submitting) return;
+        setModalOpen(false);
+    };
 
     const updateForm = (patch: Partial<typeof initialForm>) => {
         setForm((prev) => ({ ...prev, ...patch }));
@@ -114,9 +155,17 @@ export default function PaymentAccountsPage() {
         }
     };
 
+    const switchChannel = (next: Channel) => {
+        if (next === channel) return;
+        setChannel(next);
+        updateForm({ settlementBank: '', accountNumber: '' });
+    };
+
     const handleResolve = async () => {
         if (!form.settlementBank || !form.accountNumber) {
-            toast.error('Select a network and enter an account number first');
+            toast.error(channel === 'bank'
+                ? 'Select a bank and enter an account number first'
+                : 'Select a network and enter a wallet number first');
             return;
         }
         setResolving(true);
@@ -137,7 +186,7 @@ export default function PaymentAccountsPage() {
         } catch (err) {
             logger.error('Payment Accounts Resolve Error:', err);
             setResolvedName(null);
-            toast.error('Could not resolve this account. Check the number and network.');
+            toast.error('Could not resolve this account. Check the number and channel.');
         } finally {
             setResolving(false);
         }
@@ -162,13 +211,11 @@ export default function PaymentAccountsPage() {
                     settlementBank: form.settlementBank,
                     bankName: bank?.name ?? form.settlementBank,
                     accountNumber: form.accountNumber,
-                    percentageCharge: Number(form.percentageCharge),
                 }),
             });
             if (!res.ok) throw await errorFromResponse(res);
             toast.success('Payment account created');
-            setForm(initialForm);
-            setResolvedName(null);
+            setModalOpen(false);
             fetchAccounts();
         } catch (err) {
             logger.error('Payment Accounts Create Error:', err);
@@ -199,140 +246,42 @@ export default function PaymentAccountsPage() {
         }
     };
 
+    const inputClass =
+        'w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 outline-none transition-all';
+    const labelClass =
+        'text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1';
+
     return (
         <div className="p-0 space-y-6 bg-slate-50 min-h-screen">
-            {/* Create Form */}
-            <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200 shadow-sm">
-                <div className="flex items-center gap-3 mb-6">
-                    <div className="h-10 w-10 bg-indigo-50 rounded-xl flex items-center justify-center text-indigo-600">
-                        <PlusCircle size={18} />
-                    </div>
-                    <div>
-                        <h2 className="text-sm font-black text-slate-800 uppercase tracking-widest">
-                            Create Payment Account
-                        </h2>
-                        <p className="text-xs text-slate-400">
-                            Register a Ghana mobile money settlement destination for split payments.
-                        </p>
-                    </div>
-                </div>
-
-                <form onSubmit={handleSubmit} className="space-y-5">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="space-y-1.5">
-                            <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">
-                                Business Name
-                            </label>
-                            <input
-                                required
-                                value={form.businessName}
-                                onChange={(e) => updateForm({ businessName: e.target.value })}
-                                placeholder="e.g. Association Dues Account"
-                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 outline-none transition-all"
-                            />
-                        </div>
-                        <div className="space-y-1.5">
-                            <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">
-                                Description (optional)
-                            </label>
-                            <input
-                                value={form.description}
-                                onChange={(e) => updateForm({ description: e.target.value })}
-                                placeholder="e.g. Primary settlement account"
-                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 outline-none transition-all"
-                            />
-                        </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="space-y-1.5">
-                            <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">
-                                Mobile Money Network
-                            </label>
-                            <select
-                                required
-                                value={form.settlementBank}
-                                onChange={(e) => updateForm({ settlementBank: e.target.value })}
-                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold outline-none focus:ring-4 focus:ring-indigo-500/10 transition-all appearance-none cursor-pointer"
-                            >
-                                <option value="">Select network</option>
-                                {banks.map((b) => (
-                                    <option key={b.code} value={b.code}>{b.name}</option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="space-y-1.5">
-                            <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">
-                                Account Number
-                            </label>
-                            <input
-                                required
-                                value={form.accountNumber}
-                                onChange={(e) => updateForm({ accountNumber: e.target.value })}
-                                placeholder="e.g. 0551234567"
-                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 outline-none transition-all"
-                            />
-                        </div>
-                        <div className="space-y-1.5">
-                            <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">
-                                Percentage Charge
-                            </label>
-                            <input
-                                required
-                                type="number"
-                                min={0}
-                                max={100}
-                                step="0.01"
-                                value={form.percentageCharge}
-                                onChange={(e) => updateForm({ percentageCharge: e.target.value })}
-                                placeholder="e.g. 2"
-                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 outline-none transition-all"
-                            />
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-4 pt-2 border-t border-slate-100">
-                        <button
-                            type="button"
-                            onClick={handleResolve}
-                            disabled={resolving || !form.settlementBank || !form.accountNumber}
-                            className="flex items-center gap-2 px-5 py-2.5 bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-900 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                            {resolving ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
-                            Resolve Account
-                        </button>
-
-                        {resolvedName ? (
-                            <span className="flex items-center gap-2 text-xs font-bold text-emerald-600">
-                                <CheckCircle2 size={16} />
-                                Confirm this is &ldquo;{resolvedName}&rdquo;?
-                            </span>
-                        ) : (
-                            <span className="text-xs font-medium text-slate-400">
-                                Resolve the account before you can create it.
-                            </span>
-                        )}
-
-                        <button
-                            type="submit"
-                            disabled={!resolvedName || submitting}
-                            className="ml-auto flex items-center gap-2 px-6 py-2.5 bg-indigo-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-indigo-700 shadow-lg shadow-indigo-100 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                            {submitting ? <Loader2 size={14} className="animate-spin" /> : <PlusCircle size={14} />}
-                            Create Payment Account
-                        </button>
-                    </div>
-                </form>
-            </div>
-
-            {/* Table */}
+            {/* Accounts list */}
             <div className="bg-white rounded-4xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="flex items-center justify-between px-8 py-6 border-b border-slate-100">
+                    <div className="flex items-center gap-3">
+                        <div className="h-10 w-10 bg-indigo-50 rounded-xl flex items-center justify-center text-indigo-600">
+                            <Banknote size={18} />
+                        </div>
+                        <div>
+                            <h2 className="text-sm font-black text-slate-800 uppercase tracking-widest">
+                                Payment Accounts
+                            </h2>
+                            <p className="text-xs text-slate-400">
+                                Settlement destinations for split payments.
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        onClick={openModal}
+                        className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-indigo-700 shadow-lg shadow-indigo-100 transition-all active:scale-95"
+                    >
+                        <PlusCircle size={14} />
+                        Add Account
+                    </button>
+                </div>
                 <table className="w-full text-left">
                     <thead>
                     <tr className="bg-slate-50/50 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">
                         <th className="px-8 py-5">Business</th>
                         <th className="px-6 py-5">Settlement Account</th>
-                        <th className="px-6 py-5">Charge</th>
                         <th className="px-6 py-5">Status</th>
                         <th className="px-8 py-5 text-right">Action</th>
                     </tr>
@@ -340,7 +289,7 @@ export default function PaymentAccountsPage() {
                     <tbody className="divide-y divide-slate-100">
                     {loading ? (
                         <tr>
-                            <td colSpan={5} className="text-center py-24">
+                            <td colSpan={4} className="text-center py-24">
                                 <Loader2 className="animate-spin mx-auto mb-4 text-indigo-600" size={32} />
                                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Synchronizing Accounts...</p>
                             </td>
@@ -366,11 +315,6 @@ export default function PaymentAccountsPage() {
                                     <p className="text-[10px] font-black text-slate-400 uppercase font-mono">
                                         {maskAccountNumber(account.accountNumber)} · {account.accountName}
                                     </p>
-                                </td>
-                                <td className="px-6 py-5">
-                                    <span className="font-mono text-sm font-black text-slate-900">
-                                        {account.percentageCharge}%
-                                    </span>
                                 </td>
                                 <td className="px-6 py-5">
                                     <div className="flex flex-col gap-1.5 items-start">
@@ -409,18 +353,162 @@ export default function PaymentAccountsPage() {
                         ))
                     ) : (
                         <tr>
-                            <td colSpan={5} className="text-center py-20 text-slate-400">
+                            <td colSpan={4} className="text-center py-20 text-slate-400">
                                 <div className="bg-slate-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
                                     <Banknote size={24} className="text-slate-200" />
                                 </div>
                                 <p className="font-bold text-sm text-slate-600">No payment accounts yet.</p>
-                                <p className="text-xs">Create one above to start splitting settlements.</p>
+                                <p className="text-xs">Use &ldquo;Add Account&rdquo; to register a settlement destination.</p>
                             </td>
                         </tr>
                     )}
                     </tbody>
                 </table>
             </div>
+
+            {/* Add Account modal */}
+            <AnimatePresence>
+                {modalOpen && (
+                    <motion.div
+                        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-100 flex items-center justify-center p-6 bg-slate-900/40 backdrop-blur-md"
+                        onClick={closeModal}
+                    >
+                        <motion.div
+                            initial={{ scale: 0.95, opacity: 0, y: 20 }}
+                            animate={{ scale: 1, opacity: 1, y: 0 }}
+                            exit={{ scale: 0.95, opacity: 0, y: 20 }}
+                            className="bg-white border border-white p-8 rounded-[2.5rem] w-full max-w-lg shadow-2xl relative"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <button
+                                onClick={closeModal}
+                                className="absolute top-8 right-8 text-slate-300 hover:text-slate-900 transition-colors"
+                            >
+                                <X size={18} />
+                            </button>
+
+                            <div className="mb-6">
+                                <h2 className="text-sm font-black text-slate-800 uppercase tracking-widest">
+                                    Add Payment Account
+                                </h2>
+                                <p className="text-xs text-slate-400">
+                                    Register a settlement destination for split payments.
+                                </p>
+                            </div>
+
+                            <form onSubmit={handleSubmit} className="space-y-5">
+                                {/* Channel switch */}
+                                <div className="grid grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-1.5">
+                                    {CHANNELS.map((c) => (
+                                        <button
+                                            key={c.value}
+                                            type="button"
+                                            onClick={() => switchChannel(c.value)}
+                                            className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                                                channel === c.value
+                                                    ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-100'
+                                                    : 'text-slate-400 hover:text-slate-600'
+                                            }`}
+                                        >
+                                            {c.icon}
+                                            {c.label}
+                                        </button>
+                                    ))}
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <label className={labelClass}>Business Name</label>
+                                    <input
+                                        required
+                                        value={form.businessName}
+                                        onChange={(e) => updateForm({ businessName: e.target.value })}
+                                        placeholder="e.g. Association Dues Account"
+                                        className={inputClass}
+                                    />
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <label className={labelClass}>Description (optional)</label>
+                                    <input
+                                        value={form.description}
+                                        onChange={(e) => updateForm({ description: e.target.value })}
+                                        placeholder="e.g. Primary settlement account"
+                                        className={inputClass}
+                                    />
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div className="space-y-1.5">
+                                        <label className={labelClass}>
+                                            {channel === 'bank' ? 'Bank' : 'Mobile Money Network'}
+                                        </label>
+                                        <select
+                                            required
+                                            value={form.settlementBank}
+                                            onChange={(e) => updateForm({ settlementBank: e.target.value })}
+                                            disabled={banksLoading}
+                                            className={`${inputClass} appearance-none cursor-pointer disabled:opacity-50`}
+                                        >
+                                            <option value="">
+                                                {banksLoading
+                                                    ? 'Loading…'
+                                                    : channel === 'bank' ? 'Select bank' : 'Select network'}
+                                            </option>
+                                            {banks.map((b) => (
+                                                <option key={b.code} value={b.code}>{b.name}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <label className={labelClass}>
+                                            {channel === 'bank' ? 'Account Number' : 'Wallet Number'}
+                                        </label>
+                                        <input
+                                            required
+                                            value={form.accountNumber}
+                                            onChange={(e) => updateForm({ accountNumber: e.target.value })}
+                                            placeholder={channel === 'bank' ? 'e.g. 1441000000000' : 'e.g. 0551234567'}
+                                            className={inputClass}
+                                        />
+                                    </div>
+                                </div>
+
+                                {resolvedName ? (
+                                    <span className="flex items-center gap-2 text-xs font-bold text-emerald-600">
+                                        <CheckCircle2 size={16} />
+                                        Confirm this is &ldquo;{resolvedName}&rdquo;?
+                                    </span>
+                                ) : (
+                                    <span className="block text-xs font-medium text-slate-400">
+                                        Resolve the account before you can create it.
+                                    </span>
+                                )}
+
+                                <div className="flex items-center gap-3 pt-2 border-t border-slate-100">
+                                    <button
+                                        type="button"
+                                        onClick={handleResolve}
+                                        disabled={resolving || !form.settlementBank || !form.accountNumber}
+                                        className="flex items-center gap-2 px-5 py-2.5 bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-900 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                                    >
+                                        {resolving ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
+                                        Resolve Account
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={!resolvedName || submitting}
+                                        className="ml-auto flex items-center gap-2 px-6 py-2.5 bg-indigo-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-indigo-700 shadow-lg shadow-indigo-100 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                                    >
+                                        {submitting ? <Loader2 size={14} className="animate-spin" /> : <PlusCircle size={14} />}
+                                        Create Account
+                                    </button>
+                                </div>
+                            </form>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
         </div>
     );
 }

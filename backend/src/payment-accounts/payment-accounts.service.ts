@@ -12,8 +12,12 @@ import { PaystackService } from '../payments/paystack.service';
 import { ActiveUserPayload } from '../common/types/active-user.type';
 import { CreatePaymentAccountDto } from './dto/create-payment-account.dto';
 import { UpdatePaymentAccountDto } from './dto/update-payment-account.dto';
+import { BankChannel } from './dto/list-banks-query.dto';
 
-const GHANA_MOBILE_MONEY_CURRENCY = 'GHS';
+const GHANA_CURRENCY = 'GHS';
+// The platform's cut on every split payment is fixed; it is not
+// configurable per account and never exposed to the admin UI.
+const SUBACCOUNT_PERCENTAGE_CHARGE = 5;
 
 @Injectable()
 export class PaymentAccountsService {
@@ -25,10 +29,11 @@ export class PaymentAccountsService {
     private readonly paystackService: PaystackService,
   ) {}
 
-  async listBanks() {
+  async listBanks(channel: BankChannel = 'mobile_money') {
     return this.paystackService.listBanks({
       country: 'ghana',
-      type: 'mobile_money',
+      // Paystack's Ghana channel types: mobile-money wallets vs GhIPSS banks.
+      type: channel === 'bank' ? 'ghipss' : 'mobile_money',
     });
   }
 
@@ -102,9 +107,9 @@ export class PaymentAccountsService {
       business_name: dto.businessName,
       settlement_bank: dto.settlementBank,
       account_number: dto.accountNumber,
-      percentage_charge: dto.percentageCharge,
+      percentage_charge: SUBACCOUNT_PERCENTAGE_CHARGE,
       description: dto.description,
-      currency: GHANA_MOBILE_MONEY_CURRENCY,
+      currency: GHANA_CURRENCY,
     });
 
     let account;
@@ -118,8 +123,8 @@ export class PaymentAccountsService {
           bankName: dto.bankName,
           accountNumber: dto.accountNumber,
           accountName: resolved.account_name,
-          percentageCharge: dto.percentageCharge,
-          currency: GHANA_MOBILE_MONEY_CURRENCY,
+          percentageCharge: SUBACCOUNT_PERCENTAGE_CHARGE,
+          currency: GHANA_CURRENCY,
           isVerified: subaccount.is_verified ?? false,
           metadata: subaccount as unknown as Prisma.InputJsonValue,
           createdById: activeUser.id,
@@ -179,14 +184,11 @@ export class PaymentAccountsService {
     // details (bank/account number) can't be changed in place.
     const paystackPayload: Partial<{
       business_name: string;
-      percentage_charge: number;
       description: string;
       active: boolean;
     }> = {};
     if (dto.businessName !== undefined)
       paystackPayload.business_name = dto.businessName;
-    if (dto.percentageCharge !== undefined)
-      paystackPayload.percentage_charge = dto.percentageCharge;
     if (dto.description !== undefined)
       paystackPayload.description = dto.description;
     if (dto.isActive !== undefined) paystackPayload.active = dto.isActive;
@@ -201,7 +203,6 @@ export class PaymentAccountsService {
       data: {
         businessName: dto.businessName ?? existing.businessName,
         description: dto.description ?? existing.description,
-        percentageCharge: dto.percentageCharge ?? existing.percentageCharge,
         isActive: dto.isActive ?? existing.isActive,
         isVerified: subaccount.is_verified ?? existing.isVerified,
         metadata: subaccount as unknown as Prisma.InputJsonValue,

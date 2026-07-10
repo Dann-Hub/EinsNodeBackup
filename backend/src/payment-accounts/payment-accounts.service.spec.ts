@@ -36,7 +36,6 @@ describe('PaymentAccountsService', () => {
     settlementBank: 'MTN',
     bankName: 'MTN Mobile Money',
     accountNumber: '0551234567',
-    percentageCharge: 2,
   };
 
   beforeEach(() => {
@@ -77,6 +76,26 @@ describe('PaymentAccountsService', () => {
     );
   });
 
+  describe('listBanks', () => {
+    it('defaults to Ghana mobile-money channels', async () => {
+      await service.listBanks();
+
+      expect(paystackService.listBanks).toHaveBeenCalledWith({
+        country: 'ghana',
+        type: 'mobile_money',
+      });
+    });
+
+    it('maps the bank channel to GhIPSS', async () => {
+      await service.listBanks('bank');
+
+      expect(paystackService.listBanks).toHaveBeenCalledWith({
+        country: 'ghana',
+        type: 'ghipss',
+      });
+    });
+  });
+
   describe('create', () => {
     it('resolves the account, creates the Paystack subaccount, and persists a row', async () => {
       const result = await service.create(createDto, activeUser);
@@ -86,7 +105,7 @@ describe('PaymentAccountsService', () => {
         'MTN',
       );
       expect(paystackService.createSubaccount).toHaveBeenCalledWith(
-        expect.objectContaining({ currency: 'GHS' }),
+        expect.objectContaining({ currency: 'GHS', percentage_charge: 5 }),
       );
       expect(prisma.paymentAccount.create).toHaveBeenCalledWith(
         expect.objectContaining({

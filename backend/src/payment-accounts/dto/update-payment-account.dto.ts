@@ -1,11 +1,4 @@
-import {
-  IsBoolean,
-  IsNumber,
-  IsOptional,
-  IsString,
-  Max,
-  Min,
-} from 'class-validator';
+import { IsBoolean, IsOptional, IsString } from 'class-validator';
 
 export class UpdatePaymentAccountDto {
   @IsOptional()
@@ -15,12 +8,6 @@ export class UpdatePaymentAccountDto {
   @IsOptional()
   @IsString()
   description?: string;
-
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  @Max(100)
-  percentageCharge?: number;
 
   @IsOptional()
   @IsBoolean()
