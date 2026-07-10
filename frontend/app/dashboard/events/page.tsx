@@ -1,5 +1,5 @@
-import PlaceholderTab from '../views/admin/admin-tabs/PlaceholderTab';
+import EventsTab from '../views/admin/admin-tabs/EventsTab';
 
 export default function EventsPage() {
-    return <PlaceholderTab tabName="Events" />;
+    return <EventsTab />;
 }
