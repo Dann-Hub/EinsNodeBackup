@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { StorageService } from '../storage/storage.service';
@@ -19,6 +19,8 @@ export interface HomeStats {
 
 @Injectable()
 export class HomeService {
+  private readonly logger = new Logger(HomeService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly settingsService: SettingsService,
@@ -54,6 +56,8 @@ export class HomeService {
       { key: HERO_IMAGE_KEY, value: url },
       activeUser,
     );
+
+    this.logger.log('Homepage hero image updated');
 
     return this.getHeroImage();
   }

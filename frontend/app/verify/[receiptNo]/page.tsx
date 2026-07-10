@@ -17,6 +17,7 @@ import {
     faFingerprint,
     faShieldHalved
 } from '@fortawesome/free-solid-svg-icons';
+import { logger } from '@/utils/logger';
 
 interface ResultRowProps {
     index?: number;
@@ -67,7 +68,7 @@ export default function VerifyReceiptPage() {
             const data = await res.json();
             setResult(data);
         } catch (err) {
-            console.error("Verification error:", err);
+            logger.error("Verification error:", err);
             setResult({valid: false});
         } finally {
             setLoading(false);

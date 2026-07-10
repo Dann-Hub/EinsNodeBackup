@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Logger,
   Patch,
   Post,
   UseGuards,
@@ -29,6 +30,8 @@ import {
 
 @Controller('auth')
 export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
+
   constructor(
     private readonly authService: AuthService,
     private readonly dashboardGateway: DashboardGateway,
@@ -54,7 +57,12 @@ export class AuthController {
         user.id,
         `New user registered: ${user.email}`,
       )
-      .catch((err: unknown) => console.error('Audit Log failed:', err));
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit Log failed',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
 
     // Safely trigger real-time update
     this.triggerAdminUpdate();
@@ -99,7 +107,12 @@ export class AuthController {
         user.id,
         `User logged in: ${user.email}`,
       )
-      .catch((err: unknown) => console.error('Audit Log failed:', err));
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit Log failed',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
 
     this.triggerAdminUpdate();
 
@@ -132,7 +145,12 @@ export class AuthController {
         user.id,
         `User logged out: ${user.email}`,
       )
-      .catch((err: unknown) => console.error('Audit Log failed:', err));
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit Log failed',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
 
     return { message: 'Logged out successfully' };
   }
@@ -172,7 +190,10 @@ export class AuthController {
     try {
       this.dashboardGateway.emitAdminUpdate();
     } catch (error) {
-      console.error('Failed to emit real-time admin update:', error);
+      this.logger.error(
+        'Failed to emit real-time admin update',
+        error instanceof Error ? error.stack : String(error),
+      );
     }
   }
 }

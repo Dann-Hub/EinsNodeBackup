@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
@@ -31,6 +31,8 @@ export type SafeUser = Prisma.UserGetPayload<{
 
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger(UsersService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
@@ -84,12 +86,13 @@ export class UsersService {
         req, // req (7th)
       )
       .catch((err: unknown) => {
-        if (err instanceof Error) {
-          console.error('Audit Log failed:', err.message);
-        } else {
-          console.error('Audit Log failed:', String(err));
-        }
+        this.logger.error(
+          `Audit log failed for user update ${id}`,
+          err instanceof Error ? err.stack : String(err),
+        );
       });
+
+    this.logger.log(`User updated: ${updatedUser.email}`);
 
     return updatedUser;
   }
@@ -117,11 +120,12 @@ export class UsersService {
         req, // req (7th)
       )
       .catch((err: unknown) => {
-        if (err instanceof Error) {
-          console.error('Audit Log failed:', err.message);
-        } else {
-          console.error('Audit Log failed:', String(err));
-        }
+        this.logger.error(
+          `Audit log failed for user deletion ${id}`,
+          err instanceof Error ? err.stack : String(err),
+        );
       });
+
+    this.logger.log(`User deleted: ${user.email}`);
   }
 }

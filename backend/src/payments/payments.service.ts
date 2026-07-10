@@ -22,7 +22,7 @@ import PDFDocument from 'pdfkit';
 import { AcademicYearsService } from 'src/academic-years/academic-years.service';
 
 // PAYSTACK INTEGRATION
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 // import { HttpService } from '@nestjs/axios';
 import { PaystackService } from './paystack.service';
 
@@ -38,6 +38,8 @@ import {
 
 @Injectable()
 export class PaymentsService {
+  private readonly logger = new Logger(PaymentsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
@@ -314,6 +316,10 @@ export class PaymentsService {
       });
     });
 
+    this.logger.log(
+      `Payment recorded: ${payment.receiptNumber} (${payment.paymentType}, GHS ${Number(payment.amount).toFixed(2)}) for member ${member.indexNumber || member.referenceNumber}`,
+    );
+
     // Audit and Receipt generation logic remains...
     void this.auditLogs
       .createLog(
@@ -325,7 +331,12 @@ export class PaymentsService {
         undefined,
         req,
       )
-      .catch((e) => console.error(e));
+      .catch((e: unknown) =>
+        this.logger.error(
+          `Audit log failed for payment ${payment.id}`,
+          e instanceof Error ? e.stack : String(e),
+        ),
+      );
 
     return payment;
   }
@@ -850,6 +861,15 @@ export class PaymentsService {
       }
     }
 
+    this.logger.log(
+      `Bulk payment upload processed: ${results.successful} succeeded, ${results.failed} failed (of ${rows.length} rows)`,
+    );
+    if (results.failed > 0) {
+      this.logger.warn(
+        `Bulk payment upload had ${results.failed} failed row(s): ${results.errors.join('; ')}`,
+      );
+    }
+
     void this.auditLogs
       .createLog(
         'CREATE',
@@ -860,7 +880,12 @@ export class PaymentsService {
         undefined,
         req,
       )
-      .catch(console.error);
+      .catch((e: unknown) =>
+        this.logger.error(
+          'Audit log failed for bulk payment upload',
+          e instanceof Error ? e.stack : String(e),
+        ),
+      );
 
     return results;
   }
@@ -1326,11 +1351,15 @@ export class PaymentsService {
       );
     } catch (auditError) {
       // Catch errors silently so the student still gets their checkout link even if logging fails
-      console.error(
-        'Failed to create audit log for payment initialization:',
-        auditError,
+      this.logger.error(
+        `Failed to create audit log for payment initialization (${dto.memberIdentifier})`,
+        auditError instanceof Error ? auditError.stack : String(auditError),
       );
     }
+
+    this.logger.log(
+      `Paystack checkout initialized for ${dto.memberIdentifier}: GHS ${dto.amount} (${dto.paymentType}/${dto.academicYear})`,
+    );
 
     // 5. Return the link to the frontend
     return paystackResponse;
@@ -1343,8 +1372,11 @@ export class PaymentsService {
     rawBody: Buffer,
   ) {
     if (!this.paystackService.verifySignature(signature, rawBody)) {
+      this.logger.warn('Rejected Paystack webhook: invalid signature');
       throw new UnauthorizedException('Invalid Paystack Signature');
     }
+
+    this.logger.log(`Received Paystack webhook event: ${body.event}`);
 
     if (body.event === 'charge.success') {
       return await this.recordVerifiedPayment(body.data);
@@ -1352,7 +1384,9 @@ export class PaymentsService {
   }
 
   async recordVerifiedPayment(data: PaystackWebhookEvent['data']) {
-    console.log('PAYSTACK WEBHOOK PAYLOAD:', JSON.stringify(data, null, 2));
+    this.logger.log(
+      `Processing verified Paystack payment: ref=${data.reference}, amount=${data.amount / 100}, channel=${data.channel}`,
+    );
     const rawAmount = data.amount / 100;
     const transactionId = data.reference;
     const customerEmail = data.customer?.email;
@@ -1398,8 +1432,8 @@ export class PaymentsService {
       });
       if (userByEmail) {
         realUserId = userByEmail.id;
-        console.log(
-          `✅ Matched payment to User account via email: ${customerEmail}`,
+        this.logger.log(
+          `Matched Paystack payment to User account via email: ${customerEmail}`,
         );
       }
     }
@@ -1417,7 +1451,9 @@ export class PaymentsService {
         );
       }
       realUserId = fallbackAdmin.id;
-      console.log(`⚠️ Recording payment under Admin ID: ${realUserId}`);
+      this.logger.warn(
+        `No user match for Paystack payment (${memberIdentifier}); recording under fallback Admin ID: ${realUserId}`,
+      );
     }
 
     // 3. Generate Receipt Number
@@ -1444,8 +1480,8 @@ export class PaymentsService {
       },
     });
 
-    console.log(
-      `✅ Payment successfully recorded in DB: ${newPayment.receiptNumber}`,
+    this.logger.log(
+      `Payment successfully recorded from Paystack webhook: ${newPayment.receiptNumber}`,
     );
 
     // Inside payments.service.ts -> recordVerifiedPayment method
@@ -1472,7 +1508,10 @@ export class PaymentsService {
       );
     } catch (auditError) {
       // We catch this so the payment processing doesn't crash if the log fails
-      console.error('Failed to create audit log for payment:', auditError);
+      this.logger.error(
+        `Failed to create audit log for Paystack payment ${newPayment.id}`,
+        auditError instanceof Error ? auditError.stack : String(auditError),
+      );
     }
     return newPayment;
   }

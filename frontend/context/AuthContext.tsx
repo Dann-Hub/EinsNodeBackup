@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { logger } from '@/utils/logger';
 
 interface User {
     id: string;
@@ -53,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     setUser(null);
                 }
             } catch {
-                console.error("Session check failed");
+                logger.error("Session check failed");
                 setUser(null);
             } finally {
                 setIsLoading(false);
@@ -80,7 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 credentials: 'include',
             });
         } catch (err) {
-            console.error("Logout failed", err);
+            logger.error("Logout failed", err);
         } finally {
             setUser(null);
             router.push('/login');

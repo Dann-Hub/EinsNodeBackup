@@ -16,6 +16,7 @@ import {
     faFingerprint,
     faShieldHalved
 } from '@fortawesome/free-solid-svg-icons';
+import { logger } from '@/utils/logger';
 
 interface ResultRowProps {
     index?: number; // Made optional with ? just in case you don't always pass it
@@ -67,7 +68,7 @@ export default function VerifyReceiptPage() {
 
         } catch (err) {
             // Fallback if the server completely crashed or network failed
-            console.error("Verification error:", err);
+            logger.error("Verification error:", err);
             setResult({valid: false});
         } finally {
             setLoading(false);

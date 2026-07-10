@@ -2,6 +2,7 @@ import {
   BadRequestException,
   NotFoundException,
   Injectable,
+  Logger,
   UnauthorizedException,
   InternalServerErrorException,
   ConflictException,
@@ -22,6 +23,8 @@ import {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
@@ -161,6 +164,7 @@ export class AuthService {
 
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { password, ...userWithoutPassword } = result;
+      this.logger.log(`User registered: ${userWithoutPassword.email}`);
       return userWithoutPassword;
     } catch (error) {
       // Handle known exceptions to avoid re-wrapping them
@@ -181,7 +185,10 @@ export class AuthService {
       }
 
       // Log the actual error for developer debugging
-      console.error('Registration error details:', error);
+      this.logger.error(
+        `Registration failed for email ${dto.email}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
       throw new InternalServerErrorException(
         'An unexpected error occurred during registration.',
       );
@@ -194,8 +201,11 @@ export class AuthService {
     });
 
     if (!user || !(await bcrypt.compare(dto.password, user.password))) {
+      this.logger.warn(`Failed login attempt for email: ${dto.email}`);
       throw new UnauthorizedException('Invalid credentials');
     }
+
+    this.logger.log(`User logged in: ${user.email}`);
 
     // 1. Add userName to the JWT payload so it travels with every request
     const payload = {
@@ -223,6 +233,9 @@ export class AuthService {
       where: { email: dto.email },
     });
     if (!user) {
+      this.logger.warn(
+        `Forgot-password request for unknown email: ${dto.email}`,
+      );
       // Return a generic success message to prevent user enumeration attacks
       return { message: 'If an account exists, a reset link has been sent.' };
     }
@@ -235,10 +248,7 @@ export class AuthService {
       data: { resetToken, resetTokenExpiry },
     });
 
-    // For local testing:
-    console.log(
-      `\n=== PASSWORD RESET TOKEN FOR ${user.email} ===\n${resetToken}\n==========================================\n`,
-    );
+    this.logger.log(`Password reset token generated for user: ${user.email}`);
 
     return { message: 'If an account exists, a reset link has been sent.' };
   }
@@ -253,6 +263,7 @@ export class AuthService {
     });
 
     if (!user) {
+      this.logger.warn('Reset-password attempt with invalid or expired token');
       throw new BadRequestException('Invalid or expired reset token.');
     }
 
@@ -267,6 +278,8 @@ export class AuthService {
       },
     });
 
+    this.logger.log(`Password reset completed for user: ${user.email}`);
+
     return { message: 'Password has been successfully reset.' };
   }
 
@@ -280,6 +293,9 @@ export class AuthService {
       user.password,
     );
     if (!isPasswordValid) {
+      this.logger.warn(
+        `Failed password-update attempt for user ${userId}: current password mismatch`,
+      );
       throw new UnauthorizedException('Current password is incorrect.');
     }
 
@@ -289,6 +305,8 @@ export class AuthService {
       where: { id: userId },
       data: { password: hashedPassword },
     });
+
+    this.logger.log(`Password updated for user: ${user.email}`);
 
     return { message: 'Password updated successfully.' };
   }

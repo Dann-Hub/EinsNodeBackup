@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Receipt, Download, Loader2, Search } from 'lucide-react';
 import type { Payment } from '@/types';
+import { logger } from '@/utils/logger';
 
 const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL;
 
@@ -45,7 +46,7 @@ const PaymentHistory = () => {
                 const historyData = await historyResponse.json() as Payment[];
                 setPayments(Array.isArray(historyData) ? historyData : []);
             } catch (err) {
-                console.error("❌ FETCH ERROR:", err);
+                logger.error("Fetch error:", err);
             } finally {
                 setLoading(false);
             }

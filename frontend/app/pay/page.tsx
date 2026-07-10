@@ -8,6 +8,7 @@ import {
     Smartphone, Loader2, X, ChevronRight, UserPlus, Fingerprint
 } from 'lucide-react';
 import type { Member, DuesConfig, Payment } from '@/types';
+import { logger } from '@/utils/logger';
 
 const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL;
 
@@ -66,7 +67,7 @@ const PublicPayments = () => {
                     setDues(data);
                 }
             } catch (err) {
-                console.error("Failed to load bills:", err);
+                logger.error("Failed to load bills:", err);
             } finally {
                 setLoading(false);
             }
@@ -134,7 +135,7 @@ const PublicPayments = () => {
                 alert("An error occurred verifying your ID. Please try again.");
             }
         } catch (error) {
-            console.error(error);
+            logger.error(error);
             alert("Network error. Please check your connection.");
         } finally {
             setIsProcessing(false);
@@ -214,7 +215,7 @@ const PublicPayments = () => {
             if (!initRes.ok) {
                 // This will extract the REAL error from NestJS
                 const errData = await initRes.json().catch(() => null) as { message?: string | string[] } | null;
-                console.error("Backend Error Details:", errData);
+                logger.error("Backend Error Details:", errData);
 
                 // Extract class-validator array messages if they exist
                 const errorMessage = Array.isArray(errData?.message)
@@ -236,7 +237,7 @@ const PublicPayments = () => {
                 onCancel: () => setIsProcessing(false)
             });
         } catch (err) {
-            console.error("Full Error:", err);
+            logger.error("Full Error:", err);
             // This will now alert the ACTUAL error from NestJS!
             alert(`Backend Error: ${err instanceof Error ? err.message : 'Payment initialization failed'}`);
             setIsProcessing(false);

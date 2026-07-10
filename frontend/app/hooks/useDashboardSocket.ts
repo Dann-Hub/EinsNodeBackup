@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
+import { logger } from '@/utils/logger';
 
 export function useDashboardSocket(
     eventName: string | null,
@@ -25,8 +26,8 @@ export function useDashboardSocket(
     );
 
     socket.on(eventName, () => {
-      console.log(
-          `⚡ Real-time update packet received for event: ${eventName}`,
+      logger.info(
+          `Real-time update packet received for event: ${eventName}`,
       );
       // 3. Call the latest function via the ref
       savedCallback.current();

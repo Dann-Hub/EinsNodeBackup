@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -7,12 +7,18 @@ import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 
 @Injectable()
 export class AnnouncementsService {
+  private readonly logger = new Logger(AnnouncementsService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async create(dto: CreateAnnouncementDto) {
-    return this.prisma.announcement.create({
+    const announcement = await this.prisma.announcement.create({
       data: dto,
     });
+
+    this.logger.log(`Announcement created: ${announcement.id}`);
+
+    return announcement;
   }
 
   async findAll() {
@@ -39,19 +45,27 @@ export class AnnouncementsService {
     // Check if it exists first to ensure a clean 404 is thrown if not found
     await this.findOne(id);
 
-    return this.prisma.announcement.update({
+    const updated = await this.prisma.announcement.update({
       where: { id },
       data: dto,
     });
+
+    this.logger.log(`Announcement updated: ${id}`);
+
+    return updated;
   }
 
   async remove(id: string) {
     // Check if it exists first to ensure a clean 404 is thrown if not found
     await this.findOne(id);
 
-    return this.prisma.announcement.delete({
+    const deleted = await this.prisma.announcement.delete({
       where: { id },
     });
+
+    this.logger.log(`Announcement deleted: ${id}`);
+
+    return deleted;
   }
 
   async getPublished() {

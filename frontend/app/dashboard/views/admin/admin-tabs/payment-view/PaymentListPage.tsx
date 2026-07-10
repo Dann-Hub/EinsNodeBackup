@@ -4,6 +4,7 @@ import React, {useState, useEffect, useCallback, ComponentProps} from 'react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { Search, Download, FileSpreadsheet, User, Loader2 } from 'lucide-react';
+import { logger } from '@/utils/logger';
 
 interface PaymentsData{
     id: string;
@@ -84,7 +85,7 @@ export default function PaymentListPage() {
             setMeta(result.meta || { total: 0, page: 1, limit: filters.limit, totalPages: 1 });
 
         } catch (err) {
-            console.error("Payment List Load Error:", err);
+            logger.error("Payment List Load Error:", err);
             setPayments([]);
             setMeta({ total: 0, page: 1, limit: filters.limit, totalPages: 1 });
             toast.error("Could not sync Payment List");
@@ -133,7 +134,7 @@ export default function PaymentListPage() {
                 setDynamicPaymentTypes(types.sort());
                 setDynamicAcademicYear(year.sort((a, b) => b.localeCompare(a)));
             } catch (err) {
-                console.error("Payment types load error:", err);
+                logger.error("Payment types load error:", err);
                 toast.error("Failed to load payment types. Please refresh the page.");
             }
         };

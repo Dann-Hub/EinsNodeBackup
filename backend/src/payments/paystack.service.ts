@@ -1,10 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import * as crypto from 'crypto';
 import { PaystackInitializeResponse } from './payments.types';
 
 @Injectable()
 export class PaystackService {
+  private readonly logger = new Logger(PaystackService.name);
+
   constructor(private readonly httpService: HttpService) {}
 
   async initialize(
@@ -29,10 +31,17 @@ export class PaystackService {
     );
 
     if (!response.ok) {
+      this.logger.error(
+        `Paystack transaction initialize failed: HTTP ${response.status} for ${email}, amount ${amount}`,
+      );
       throw new Error('Failed to initialize Paystack transaction');
     }
 
     const responseData = (await response.json()) as PaystackInitializeResponse;
+
+    this.logger.log(
+      `Paystack transaction initialized for ${email}: ref=${responseData.data?.reference}`,
+    );
 
     return responseData.data;
   }
@@ -46,7 +55,10 @@ export class PaystackService {
    * available in the first place.
    */
   verifySignature(signature: string | undefined, rawBody: Buffer): boolean {
-    if (!signature) return false;
+    if (!signature) {
+      this.logger.warn('Paystack webhook received without a signature header');
+      return false;
+    }
 
     const secret = process.env.PAYSTACK_SECRET_KEY as string;
     const expected = crypto

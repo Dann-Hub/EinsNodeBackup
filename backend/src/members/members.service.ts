@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   ConflictException,
   BadRequestException,
@@ -31,6 +32,8 @@ interface ExcelMemberRow {
 
 @Injectable()
 export class MembersService {
+  private readonly logger = new Logger(MembersService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
@@ -49,18 +52,26 @@ export class MembersService {
           field = target;
         }
 
+        this.logger.warn(`Member mutation rejected: duplicate ${field}`);
         throw new ConflictException(
           `A member with this ${field} already exists in the system.`,
         );
       }
 
       if (error.code === 'P2003') {
+        this.logger.warn(
+          'Member deletion rejected: existing payment records reference this member',
+        );
         throw new ConflictException(
           'This member has existing payment records and cannot be deleted. ' +
             'Set their membership status to SUSPENDED or DECEASED instead to remove them from active rosters while keeping their payment history intact.',
         );
       }
     }
+    this.logger.error(
+      'Unhandled Prisma error in MembersService',
+      error instanceof Error ? error.stack : String(error),
+    );
     throw error;
   }
 
@@ -133,6 +144,10 @@ export class MembersService {
         req,
         undefined, // tx placeholder
         member, // <-- Pass the newly created member as the fallback
+      );
+
+      this.logger.log(
+        `Member created: ${member.indexNumber || member.referenceNumber || member.id}`,
       );
 
       return member;
@@ -250,6 +265,10 @@ export class MembersService {
       member,
     );
 
+    this.logger.log(
+      `Photo uploaded for member ${member.indexNumber || member.referenceNumber || member.id}`,
+    );
+
     return updatedMember;
   }
 
@@ -286,6 +305,10 @@ export class MembersService {
         updatedMember,
       );
 
+      this.logger.log(
+        `Member updated: ${member.indexNumber || member.referenceNumber || member.id}`,
+      );
+
       return updatedMember;
     } catch (error) {
       this.handlePrismaError(error);
@@ -319,6 +342,10 @@ export class MembersService {
       req,
       undefined,
       member,
+    );
+
+    this.logger.log(
+      `Member deleted: ${member.indexNumber || member.referenceNumber || member.id}`,
     );
 
     return { message: 'Member deleted successfully' };
@@ -565,6 +592,15 @@ export class MembersService {
       undefined,
       req,
     );
+
+    this.logger.log(
+      `Bulk member upload processed: ${successCount}/${membersData.length} succeeded, ${failCount} failed`,
+    );
+    if (failCount > 0) {
+      this.logger.warn(
+        `Bulk member upload had ${failCount} failed row(s): ${failedRows.map((f) => `row ${f.rowNumber} (${f.student}): ${f.reason}`).join('; ')}`,
+      );
+    }
 
     return {
       message: 'Bulk upload processing complete.',

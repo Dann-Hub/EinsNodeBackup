@@ -2,13 +2,14 @@
 
 import { useRouter } from 'next/navigation';
 import {useDashboardSocket} from "@/app/hooks/useDashboardSocket";
+import { logger } from '@/utils/logger';
 
 export default function GlobalSocketListener() {
     const router = useRouter();
 
     // Listen for the global broadcast from NestJS
     useDashboardSocket('global_dashboard_updated', () => {
-        console.log('⚡ Global state changed (New Event/Announcement/Year)! Refreshing data...');
+        logger.info('Global state changed (New Event/Announcement/Year)! Refreshing data...');
 
         // Next.js App Router magic:
         // This safely tells Next.js to re-fetch any active Server Components
