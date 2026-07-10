@@ -72,7 +72,7 @@ const DuesConfigDashboard = () => {
                 duesApi.getActiveYear()
             ]);
             setConfigs(configsData);
-            setActiveSession(activeYearData.userName || 'None Active');
+            setActiveSession(activeYearData.name || 'None Active');
         } catch {
             toast.error('Sync failed. Please check your connection.');
         } finally {
