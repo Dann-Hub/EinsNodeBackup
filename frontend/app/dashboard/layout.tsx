@@ -4,7 +4,6 @@ import { useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import Navbar from '@/components/Navbar';
-import GlobalSocketListener from '@/components/GlobalSocketListener';
 import AdminSidebar from './components/AdminSidebar';
 import Sidebar from './views/member/components/SideBarTab';
 
@@ -80,7 +79,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         return (
             <div className="min-h-screen bg-gray-50 pb-12 mx-auto">
                 <Navbar />
-                <GlobalSocketListener />
                 <div className="relative min-h-screen bg-[#f4f6f9] text-[#091530] flex overflow-hidden select-none">
                     <AdminSidebar />
                     <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
@@ -96,7 +94,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     return (
         <div className="min-h-screen bg-gray-50 pb-12 mx-auto">
             <Navbar />
-            <GlobalSocketListener />
             <div className="flex h-screen bg-[#f8fafc] overflow-hidden">
                 <Sidebar />
                 <main className="flex-1 flex flex-col h-full overflow-hidden">

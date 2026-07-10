@@ -2,7 +2,6 @@ import { BadRequestException } from '@nestjs/common';
 import { Request as ExpressRequest } from 'express';
 import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
-import { DashboardGateway } from '../dashboard/dashboard.gateway';
 import { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 
@@ -18,7 +17,6 @@ describe('PaymentsController', () => {
     handleWebhook: jest.Mock;
     findMemberHistoryByIdentifier: jest.Mock;
   };
-  let gateway: { emitAdminUpdate: jest.Mock; emitUserUpdate: jest.Mock };
 
   const user = { id: 'u1', email: 'admin@example.com' } as AuthUser;
   const req = {} as ExpressRequest;
@@ -34,15 +32,11 @@ describe('PaymentsController', () => {
       handleWebhook: jest.fn(),
       findMemberHistoryByIdentifier: jest.fn(),
     };
-    gateway = { emitAdminUpdate: jest.fn(), emitUserUpdate: jest.fn() };
-    controller = new PaymentsController(
-      service as unknown as PaymentsService,
-      gateway as unknown as DashboardGateway,
-    );
+    controller = new PaymentsController(service as unknown as PaymentsService);
   });
 
   describe('create', () => {
-    it('records the payment and triggers real-time updates for admins and the payer', async () => {
+    it('records the payment', async () => {
       const payment = { id: 'p1' };
       service.create.mockResolvedValue(payment);
       const dto = { amount: 50 } as CreatePaymentDto;
@@ -50,8 +44,6 @@ describe('PaymentsController', () => {
       const result = await controller.create(dto, user, req);
 
       expect(service.create).toHaveBeenCalledWith(dto, user, req);
-      expect(gateway.emitAdminUpdate).toHaveBeenCalled();
-      expect(gateway.emitUserUpdate).toHaveBeenCalledWith('u1');
       expect(result).toBe(payment);
     });
   });
@@ -79,7 +71,6 @@ describe('PaymentsController', () => {
       );
 
       expect(service.processBulkUpload).toHaveBeenCalledWith(buffer, user, req);
-      expect(gateway.emitAdminUpdate).toHaveBeenCalled();
       expect(result).toEqual({ successful: 3 });
     });
   });

@@ -18,7 +18,6 @@ import { JwtAuthGuard } from './jwt-auth.guard';
 import { Public } from './public.decorator';
 import { CurrentUser } from './current-user.decorator';
 import type { AuthUser } from './interfaces/auth-user.interface';
-import { DashboardGateway } from '../dashboard/dashboard.gateway';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 
 import {
@@ -31,7 +30,6 @@ import {
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
-    private readonly dashboardGateway: DashboardGateway,
     private readonly auditLogs: AuditLogsService, // 2. Inject it here
   ) {}
 
@@ -55,9 +53,6 @@ export class AuthController {
         `New user registered: ${user.email}`,
       )
       .catch((err: unknown) => console.error('Audit Log failed:', err));
-
-    // Safely trigger real-time update
-    this.triggerAdminUpdate();
 
     return user;
   }
@@ -100,8 +95,6 @@ export class AuthController {
         `User logged in: ${user.email}`,
       )
       .catch((err: unknown) => console.error('Audit Log failed:', err));
-
-    this.triggerAdminUpdate();
 
     return { user };
   }
@@ -162,17 +155,5 @@ export class AuthController {
     @Body() dto: UpdatePasswordDto,
   ) {
     return this.authService.updatePassword(user.id, dto);
-  }
-
-  /**
-   * Helper to execute real-time updates safely.
-   * This isolates websocket-related exceptions from failing HTTP requests.
-   */
-  private triggerAdminUpdate() {
-    try {
-      this.dashboardGateway.emitAdminUpdate();
-    } catch (error) {
-      console.error('Failed to emit real-time admin update:', error);
-    }
   }
 }

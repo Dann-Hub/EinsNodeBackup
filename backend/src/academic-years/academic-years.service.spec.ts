@@ -1,7 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { AcademicYearsService } from './academic-years.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { DashboardGateway } from '../dashboard/dashboard.gateway';
 
 describe('AcademicYearsService', () => {
   let service: AcademicYearsService;
@@ -21,7 +20,6 @@ describe('AcademicYearsService', () => {
       update: jest.Mock;
     };
   };
-  let gateway: { emitAdminUpdate: jest.Mock; emitGlobalUpdate: jest.Mock };
 
   beforeEach(() => {
     tx = {
@@ -42,14 +40,7 @@ describe('AcademicYearsService', () => {
         .fn()
         .mockImplementation((cb: (tx: unknown) => Promise<unknown>) => cb(tx)),
     };
-    gateway = {
-      emitAdminUpdate: jest.fn(),
-      emitGlobalUpdate: jest.fn(),
-    };
-    service = new AcademicYearsService(
-      prisma as unknown as PrismaService,
-      gateway as unknown as DashboardGateway,
-    );
+    service = new AcademicYearsService(prisma as unknown as PrismaService);
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
   });
 
@@ -143,8 +134,6 @@ describe('AcademicYearsService', () => {
       expect(prisma.academicYear.create).toHaveBeenCalledWith({
         data: { name: targetName },
       });
-      expect(gateway.emitAdminUpdate).toHaveBeenCalled();
-      expect(gateway.emitGlobalUpdate).toHaveBeenCalled();
     });
 
     it('reuses an existing year record instead of creating a duplicate', async () => {

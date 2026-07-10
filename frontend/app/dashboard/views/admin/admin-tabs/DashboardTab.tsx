@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { useDashboardSocket } from '@/app/hooks/useDashboardSocket';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faDownload } from '@fortawesome/free-solid-svg-icons';
 import { toast } from 'sonner';
@@ -68,8 +67,6 @@ export default function DashboardTab() {
     useEffect(() => {
         fetchDashboardData();
     }, [fetchDashboardData]);
-
-    useDashboardSocket('admin_dashboard_updated', fetchDashboardData);
 
     if (error) {
         return <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700 border border-red-200">{error}</div>;

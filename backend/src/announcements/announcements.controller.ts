@@ -16,14 +16,10 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Public } from '../auth/public.decorator';
-import { DashboardGateway } from '../dashboard/dashboard.gateway';
 
 @Controller('announcements')
 export class AnnouncementsController {
-  constructor(
-    private readonly announcementsService: AnnouncementsService,
-    private readonly dashboardGateway: DashboardGateway, // <-- 2. Inject Gateway
-  ) {}
+  constructor(private readonly announcementsService: AnnouncementsService) {}
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -32,10 +28,6 @@ export class AnnouncementsController {
     const announcement = await this.announcementsService.create(
       createAnnouncementDto,
     );
-
-    // ⚡ REAL-TIME TRIGGERS
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate(); // Tells all members a new announcement is out
 
     return announcement;
   }
@@ -75,10 +67,6 @@ export class AnnouncementsController {
       updateAnnouncementDto,
     );
 
-    // ⚡ REAL-TIME TRIGGERS
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
-
     return updated;
   }
 
@@ -87,10 +75,6 @@ export class AnnouncementsController {
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   async remove(@Param('id') id: string) {
     const removed = await this.announcementsService.remove(id);
-
-    // ⚡ REAL-TIME TRIGGERS
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
 
     return removed;
   }

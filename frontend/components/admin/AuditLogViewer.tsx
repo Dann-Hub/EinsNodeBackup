@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { fetchAuditLogs } from '@/services/audit.service';
-import { useDashboardSocket } from '@/app/hooks/useDashboardSocket';
 
 interface AuditLog {
     id: string;
@@ -27,8 +26,6 @@ export const AuditLogViewer = () => {
             setLogs([]);
         }
     }, []);
-
-    useDashboardSocket('admin_dashboard_updated', loadLogs);
 
     useEffect(() => {
         // Buffer the fetch to prevent the setLoading()-style cascading render

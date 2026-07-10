@@ -7,11 +7,11 @@ behavior, as implemented today.
 
 - [`backend.md`](./backend.md) — auth model, global middleware/guards, and a module-by-module route
   reference for all 16 backend controllers (request/response shapes, roles, public endpoints, the
-  dashboard WebSocket gateway).
+  admin dashboard statistics endpoints).
 - [`database.md`](./database.md) — Prisma schema reference: every model, field, relation, enum, and
   index, plus notable business rules (cascades, denormalization, sequences).
 - [`frontend.md`](./frontend.md) — Next.js routing map (public vs. admin vs. member), the
-  client-side auth/route-gating logic, real-time dashboard sync, and page-level features.
+  client-side auth/route-gating logic and page-level features.
 
 ## Known issues found while documenting
 

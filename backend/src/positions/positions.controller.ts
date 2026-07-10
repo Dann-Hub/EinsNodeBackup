@@ -18,15 +18,11 @@ import { UpdatePositionDto } from './dto/update-position.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
-import { DashboardGateway } from '../dashboard/dashboard.gateway';
 import type { AuthRequest } from '../users/users.controller'; // <-- 2. Imported AuthRequest type
 
 @Controller('positions')
 export class PositionsController {
-  constructor(
-    private readonly positionsService: PositionsService,
-    private readonly dashboardGateway: DashboardGateway,
-  ) {}
+  constructor(private readonly positionsService: PositionsService) {}
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -37,10 +33,6 @@ export class PositionsController {
     @Request() req: AuthRequest, // <-- 3. Extracted req
   ) {
     const position = await this.positionsService.create(dto, req.user);
-
-    // ⚡ REAL-TIME TRIGGERS ⚡
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
 
     return position;
   }
@@ -72,10 +64,6 @@ export class PositionsController {
       req.user,
     );
 
-    // ⚡ REAL-TIME TRIGGERS ⚡
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
-
     return updatedPosition;
   }
 
@@ -88,9 +76,5 @@ export class PositionsController {
     @Request() req: AuthRequest, // <-- Extracted req
   ) {
     await this.positionsService.remove(title, req.user);
-
-    // ⚡ REAL-TIME TRIGGERS ⚡
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
   }
 }

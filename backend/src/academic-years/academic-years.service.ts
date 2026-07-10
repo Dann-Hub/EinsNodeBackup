@@ -7,14 +7,10 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAcademicYearDto } from './dto/create-academic-year.dto';
 import { Cron } from '@nestjs/schedule';
-import { DashboardGateway } from '../dashboard/dashboard.gateway';
 
 @Injectable()
 export class AcademicYearsService {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly dashboardGateway: DashboardGateway,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async create(dto: CreateAcademicYearDto) {
     const existing = await this.prisma.academicYear.findUnique({
@@ -88,8 +84,6 @@ export class AcademicYearsService {
     await this.activate(targetYear.id);
 
     // 4. Alert all connected clients that the year has changed!
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
 
     console.log(`[Cron] Successfully activated Academic Year: ${targetName}`);
   }

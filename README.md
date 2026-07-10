@@ -1,6 +1,6 @@
 # EinsNode 🚀
 
-EinsNode is a modern, comprehensive **Membership, Dues, and Payment Management System** designed primarily for student associations, professional organizations, and community clubs. It features real-time metric dashboard updates via WebSockets, automatic PDF receipt generation with dynamic verification QR codes, Excel-based bulk member uploads/exports, and role-based access control.
+EinsNode is a modern, comprehensive **Membership, Dues, and Payment Management System** designed primarily for student associations, professional organizations, and community clubs. It features automatic PDF receipt generation with dynamic verification QR codes, Excel-based bulk member uploads/exports, and role-based access control.
 
 ---
 
@@ -12,13 +12,11 @@ EinsNode is structured as a **monorepo workspace** leveraging `pnpm` to manage t
 flowchart TD
     subgraph Frontend [Next.js Web Client]
         UI[Tailwind CSS v4 & Next.js App Router]
-        SocketListener[Global Socket Listener]
         Contexts[Auth Context & State]
     end
 
     subgraph Backend [NestJS Core API]
         Controller[NestJS Controllers]
-        WSGateway[Dashboard WebSockets Gateway]
         PrismaORM[Prisma Client]
         PDFGen[PDFKit Receipt Generator]
         ExcelEngine[ExcelJS Parser & Exporter]
@@ -33,7 +31,6 @@ flowchart TD
     end
 
     UI -->|HTTP Requests / Cookies| Controller
-    SocketListener -->|WebSocket Subscriptions| WSGateway
     Controller -->|Queries & Mutations| PrismaORM
     PrismaORM -->|Reads & Writes| DB
     Controller -->|Generates Receipts| PDFGen
@@ -49,7 +46,6 @@ flowchart TD
 - **Framework:** Next.js 16 (App Router)
 - **Library:** React 19
 - **Styling:** Tailwind CSS v4
-- **Real-Time Integration:** Socket.io-client
 - **Alerts & UI Feedback:** Sonner (Toast notifications)
 - **Token Decoding:** jwt-decode
 
@@ -61,7 +57,6 @@ flowchart TD
 - **PDF Generation:** PDFKit
 - **QR Code Engine:** node-qrcode
 - **Excel Handling:** ExcelJS & SheetJS (XLSX)
-- **Real-Time Gateway:** Socket.io (NestJS WebSockets)
 
 ### Python Services
 - **Language:** Python 3
@@ -90,7 +85,7 @@ EinsNode/
 
 ## 🌟 Core Feature Modules
 
-1. **Dashboard & Analytics:** Real-time statistics aggregation showing membership growth, demographic breakdowns (by level, department, programme), transaction logs, revenue targets, and top contributors.
+1. **Dashboard & Analytics:** Statistics aggregation showing membership growth, demographic breakdowns (by level, department, programme), transaction logs, revenue targets, and top contributors.
 2. **Membership Management:**
    - Single member CRUD (demographic metadata, Whatsapp numbers, hometowns, guardian details, graduation terms).
    - Bulk upload of members from Excel sheets (.xlsx / .xls).
@@ -98,12 +93,12 @@ EinsNode/
 3. **Payment & Dues Tracking:**
    - Custom configurations of dues (different amounts for new vs. continuing members, cards, and t-shirts) per academic year.
    - Multi-channel payments (cash, Momo, bank transfers) with status tracking (Full, Partial, Pending).
-   - Real-time calculations of paid vs. unpaid members.
+   - Calculations of paid vs. unpaid members.
 4. **Dynamic PDF Receipts & QR Verification:**
    - Generating professional printable PDF receipts using PDFKit with custom watermarks, organization info, and metadata.
    - Embedded QR code linking to a public, guard-free endpoint (`/verify-receipt/:receiptNo`) for instant receipt validity verification.
 5. **Executives & Positions:** Keeps track of current and former association executives, their roles (President, organizer, etc.), and active terms of office.
-6. **Events & Announcements:** System-wide broadcast of events and public announcements, feeding instantly into the real-time member dashboards.
+6. **Events & Announcements:** System-wide publication of events and public announcements, shown on member dashboards.
 7. **Audit Logging:** System logs capturing actions, target entities, descriptions, and user IDs for administrative accountability.
 
 ---
