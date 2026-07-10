@@ -185,6 +185,18 @@ model PaymentAccount {
   currency         String   @default("GHS") // Ghana mobile-money subaccounts only, for now
   isVerified       Boolean  @default(false) // mirrors Paystack's is_verified; Paystack sets this on their side, not writable via API — sync on list/fetch, don't let the create form set it
   isActive         Boolean  @default(true)
+
+  // First-class copies of the remaining Paystack subaccount fields (nullable:
+  // rows created before these columns existed are backfilled from metadata).
+  paystackId           Int? // Paystack's numeric subaccount id
+  bankId               Int? // Paystack's numeric bank id ("bank" in their payload)
+  domain               String? // "live" or "test" — which Paystack mode created it
+  product              String? // e.g. "collection"
+  integrationId        Int? // "integration" in their payload
+  settlementSchedule   String? // e.g. "AUTO"
+  managedByIntegration Int?
+  migrated             Boolean? // "migrate" in their payload ("migrate" clashes with Prisma CLI wording)
+
   metadata         Json? // raw Paystack subaccount response, kept for debugging without a second API round-trip
   createdById      String?
   createdBy        User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)

@@ -70,6 +70,13 @@ export interface PaystackSubaccount {
   is_verified: boolean;
   active: boolean;
   currency: string;
+  bank?: number;
+  domain?: string;
+  product?: string;
+  integration?: number;
+  settlement_schedule?: string;
+  managed_by_integration?: number;
+  migrate?: boolean;
   [key: string]: unknown;
 }
 
