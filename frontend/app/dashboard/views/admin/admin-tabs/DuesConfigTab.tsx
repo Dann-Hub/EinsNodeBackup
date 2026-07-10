@@ -201,7 +201,7 @@ const DuesConfigDashboard = () => {
                                 className="bg-indigo-600 h-9 w-9 rounded-lg text-white flex items-center justify-center shadow-md">
                                 <FontAwesomeIcon icon={faFileInvoiceDollar} size="sm"/>
                             </div>
-                            <h1 className="text-2xl font-black text-slate-900 tracking-tight">Billing Configuration</h1>
+                            <h1 className="text-2xl font-black text-slate-900 tracking-tight">Bill Management</h1>
                         </div>
                         <div
                             className="flex items-center gap-2 mt-2 bg-white/60 border border-slate-200 py-1 px-3 rounded-full w-fit">

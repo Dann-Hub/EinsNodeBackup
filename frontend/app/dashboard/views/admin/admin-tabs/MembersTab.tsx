@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import { EyeIcon, PencilIcon, TrashIcon } from './icons'; // Ensure this points to your new icons.tsx file
+import { PROGRAMMES, departmentForProgramme } from '@/utils/programmes';
 
 interface Member {
     id: string;
@@ -426,12 +427,25 @@ export default function MembersTab() {
                             </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Department</label>
-                                    <input type="text" value={memberFormValues.department} onChange={(e) => setMemberFormValues({...memberFormValues, department: e.target.value})} className="w-full mt-1 p-2.5 bg-[#f4f6f9] border border-slate-200 rounded-xl outline-none text-sm focus:border-[#facc15]" />
+                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Programme</label>
+                                    <select
+                                        value={memberFormValues.programme}
+                                        onChange={(e) => setMemberFormValues({
+                                            ...memberFormValues,
+                                            programme: e.target.value,
+                                            department: departmentForProgramme(e.target.value)
+                                        })}
+                                        className="w-full mt-1 p-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none text-sm focus:border-[#facc15]"
+                                    >
+                                        <option value="" disabled>Select Programme</option>
+                                        {PROGRAMMES.map(p => (
+                                            <option key={p.programme} value={p.programme}>{p.programme}</option>
+                                        ))}
+                                    </select>
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Programme</label>
-                                    <input type="text" value={memberFormValues.programme} onChange={(e) => setMemberFormValues({...memberFormValues, programme: e.target.value})} className="w-full mt-1 p-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none text-sm focus:border-[#facc15]" />
+                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Department</label>
+                                    <input type="text" value={memberFormValues.department} disabled placeholder="Auto-filled from Programme" className="w-full mt-1 p-2.5 bg-[#f4f6f9] border border-slate-200 rounded-xl outline-none text-sm text-slate-400 cursor-not-allowed" />
                                 </div>
                             </div>
                             <div>
