@@ -168,7 +168,7 @@ export default async function Home() {
       <div className="g-hero grid grid-cols-2">
         <div className="g-hero-text flex flex-col justify-center px-16 py-[100px]">
           <p className="mb-[18px] text-[12.5px] font-semibold uppercase tracking-[0.14em]" style={{ color: maroon }}>
-            Ghana Engineering Student Association
+            Ghana Engineering Students&#39; Association
           </p>
           <h1 className="g-h1 mb-[26px] font-[family-name:var(--font-newsreader)] text-[46px] font-medium leading-[1.2] text-[oklch(18%_0.01_80)]">
             Engineering excellence, organized
