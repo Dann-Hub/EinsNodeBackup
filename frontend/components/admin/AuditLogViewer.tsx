@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { fetchAuditLogs } from '@/services/audit.service';
+import { logger } from '@/utils/logger';
 
 interface AuditLog {
     id: string;
@@ -22,7 +23,7 @@ export const AuditLogViewer = () => {
             // Defensive check: ensure data is always an array
             setLogs(Array.isArray(data) ? data : []);
         } catch (error) {
-            console.error('Failed to fetch logs:', error);
+            logger.error('Failed to fetch logs:', error);
             setLogs([]);
         }
     }, []);

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogQueryDto } from './dto/audit-log-query.dto';
 import { Prisma } from '@prisma/client';
@@ -6,6 +6,8 @@ import { Request } from 'express';
 
 @Injectable()
 export class AuditLogsService {
+  private readonly logger = new Logger(AuditLogsService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   private safeJson(data: unknown): Prisma.InputJsonValue | null {
@@ -13,7 +15,9 @@ export class AuditLogsService {
     try {
       return JSON.parse(JSON.stringify(data)) as Prisma.InputJsonValue;
     } catch (error) {
-      console.warn('Failed to safely serialize audit log snapshot:', error);
+      this.logger.warn(
+        `Failed to safely serialize audit log snapshot: ${error instanceof Error ? error.message : String(error)}`,
+      );
       return null;
     }
   }

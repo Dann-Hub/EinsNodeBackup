@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { SystemSetting } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
@@ -7,6 +7,8 @@ import { ActiveUserPayload } from '../common/types/active-user.type';
 
 @Injectable()
 export class SettingsService {
+  private readonly logger = new Logger(SettingsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
@@ -68,12 +70,13 @@ export class SettingsService {
         `Updated system setting: ${dto.key}`,
       )
       .catch((err: unknown) => {
-        if (err instanceof Error) {
-          console.error('Audit Log failed:', err.message);
-        } else {
-          console.error('Audit Log failed:', String(err));
-        }
+        this.logger.error(
+          `Audit log failed for setting update ${dto.key}`,
+          err instanceof Error ? err.stack : String(err),
+        );
       });
+
+    this.logger.log(`System setting updated: ${dto.key}`);
 
     return updatedSetting;
   }

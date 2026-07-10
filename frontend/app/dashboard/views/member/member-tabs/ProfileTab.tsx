@@ -7,6 +7,7 @@ import {
     Fingerprint, MapPin, ShieldCheck, IdCard,
     Hash, Download, AlertCircle, Calendar, Camera
 } from 'lucide-react';
+import { logger } from '@/utils/logger';
 
 const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL;
 
@@ -90,7 +91,7 @@ const MemberProfile = () => {
                 const data = await response.json() as MemberProfileData;
                 setMember(data);
             } catch (err) {
-                console.error("Fetch Catch Block:", err);
+                logger.error("Fetch Catch Block:", err);
                 setError(err instanceof Error ? err.message : "Could not load profile details.");
             } finally {
                 setLoading(false);
@@ -133,7 +134,7 @@ const MemberProfile = () => {
             // Reload to display the new image
             window.location.reload();
         } catch (err) {
-            console.error("Upload error:", err);
+            logger.error("Upload error:", err);
             alert(err instanceof Error ? err.message : "Could not upload photo. Are you authorized?");
         } finally {
             setIsUploading(false);

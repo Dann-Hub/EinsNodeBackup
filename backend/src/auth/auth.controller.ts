@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Logger,
   Patch,
   Post,
   UseGuards,
@@ -28,6 +29,8 @@ import {
 
 @Controller('auth')
 export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
+
   constructor(
     private readonly authService: AuthService,
     private readonly auditLogs: AuditLogsService, // 2. Inject it here
@@ -52,7 +55,12 @@ export class AuthController {
         user.id,
         `New user registered: ${user.email}`,
       )
-      .catch((err: unknown) => console.error('Audit Log failed:', err));
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit Log failed',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
 
     return user;
   }
@@ -94,7 +102,12 @@ export class AuthController {
         user.id,
         `User logged in: ${user.email}`,
       )
-      .catch((err: unknown) => console.error('Audit Log failed:', err));
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit Log failed',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
 
     return { user };
   }
@@ -125,7 +138,12 @@ export class AuthController {
         user.id,
         `User logged out: ${user.email}`,
       )
-      .catch((err: unknown) => console.error('Audit Log failed:', err));
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit Log failed',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
 
     return { message: 'Logged out successfully' };
   }

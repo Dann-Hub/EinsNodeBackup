@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Logger,
   Param,
   Post,
   Query,
@@ -35,6 +36,8 @@ import { PaymentFilterDto } from './dto/payment-filter.dto';
 
 @Controller('payments')
 export class PaymentsController {
+  private readonly logger = new Logger(PaymentsController.name);
+
   constructor(private readonly paymentsService: PaymentsService) {}
 
   @Post()
@@ -183,10 +186,10 @@ export class PaymentsController {
     @Body() body: PaystackWebhookEvent, // Use the interface here too!
     @Req() req: RawBodyRequest<ExpressRequest>,
   ) {
-    console.log('\n--- WEBHOOK RECEIVED ---');
-    console.log('Event Type:', body?.event);
+    this.logger.log(`Paystack webhook received: event=${body?.event}`);
 
     if (!req.rawBody) {
+      this.logger.warn('Rejected Paystack webhook: missing raw request body');
       throw new UnauthorizedException('Missing request body');
     }
 

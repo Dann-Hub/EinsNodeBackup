@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Event } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateEventDto } from './dto/create-event.dto';
@@ -9,6 +9,8 @@ import { StorageService } from '../storage/storage.service';
 
 @Injectable()
 export class EventsService {
+  private readonly logger = new Logger(EventsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService, // <-- 3. Inject Audit Logs
@@ -39,7 +41,14 @@ export class EventsService {
         event.id,
         `Created event: ${event.title}`,
       )
-      .catch((err) => console.error('Audit Log failed:', err));
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit log failed for event mutation',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
+
+    this.logger.log(`Event created: ${event.title}`);
 
     return event;
   }
@@ -87,7 +96,14 @@ export class EventsService {
         updatedEvent.id,
         `Updated event: ${updatedEvent.title}`,
       )
-      .catch((err) => console.error('Audit Log failed:', err));
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit log failed for event mutation',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
+
+    this.logger.log(`Event updated: ${updatedEvent.title}`);
 
     return updatedEvent;
   }
@@ -116,7 +132,14 @@ export class EventsService {
         updatedEvent.id,
         `Updated thumbnail for event: ${updatedEvent.title}`,
       )
-      .catch((err) => console.error('Audit Log failed:', err));
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit log failed for event mutation',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
+
+    this.logger.log(`Thumbnail updated for event: ${updatedEvent.title}`);
 
     return updatedEvent;
   }
@@ -135,7 +158,14 @@ export class EventsService {
         id,
         `Deleted event: ${event.title}`,
       )
-      .catch((err) => console.error('Audit Log failed:', err));
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit log failed for event mutation',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
+
+    this.logger.log(`Event deleted: ${event.title}`);
 
     return deletedEvent;
   }

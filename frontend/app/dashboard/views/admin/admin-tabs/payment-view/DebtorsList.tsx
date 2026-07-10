@@ -6,6 +6,7 @@ import {
     UserMinus, Download,
     AlertCircle, Loader2, User, Wallet, History, RotateCcw
 } from 'lucide-react';
+import { logger } from '@/utils/logger';
 
 // Define exactly what the backend sends to the frontend
 interface DebtorRecord {
@@ -119,7 +120,7 @@ export default function DebtorsListPage() {
                 setDebtors([]);
             }
         } catch (err) {
-            console.error("Failed to fetch debtors:", err);
+            logger.error("Failed to fetch debtors:", err);
             setDebtors([]);
             toast.error("Error fetching debt records. Please try again.");
         } finally {

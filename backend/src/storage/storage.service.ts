@@ -37,10 +37,22 @@ export class StorageService {
     const destination = `${folder}/${randomUUID()}${extname(file.originalname)}`;
     const bucket = this.storage.bucket(this.bucketName);
 
-    await bucket.file(destination).save(file.buffer, {
-      contentType: file.mimetype,
-      resumable: false,
-    });
+    try {
+      await bucket.file(destination).save(file.buffer, {
+        contentType: file.mimetype,
+        resumable: false,
+      });
+    } catch (error) {
+      this.logger.error(
+        `GCS upload failed for ${destination}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw new InternalServerErrorException(
+        'Failed to upload file to storage.',
+      );
+    }
+
+    this.logger.log(`Uploaded file to GCS: ${destination}`);
 
     return `https://storage.googleapis.com/${this.bucketName}/${destination}`;
   }

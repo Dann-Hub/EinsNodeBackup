@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   ConflictException,
 } from '@nestjs/common';
@@ -10,6 +11,8 @@ import { UpdateExecutiveDto } from './dto/update-executive.dto';
 
 @Injectable()
 export class ExecutivesService {
+  private readonly logger = new Logger(ExecutivesService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   // --- SMART HELPER: Resolves an executive via their student ID ---
@@ -66,13 +69,19 @@ export class ExecutivesService {
     const executiveData = { ...dto };
     Reflect.deleteProperty(executiveData, 'memberIdentifier');
 
-    return this.prisma.executive.create({
+    const executive = await this.prisma.executive.create({
       data: {
         ...executiveData,
         memberId: member.id,
       },
       include: { member: true },
     });
+
+    this.logger.log(
+      `Executive role created for member ${member.indexNumber || member.referenceNumber}`,
+    );
+
+    return executive;
   }
 
   findAll(current?: boolean) {
@@ -97,11 +106,15 @@ export class ExecutivesService {
     Reflect.deleteProperty(updateData, 'memberIdentifier');
 
     // 3. Update using the secure UUID
-    return this.prisma.executive.update({
+    const updated = await this.prisma.executive.update({
       where: { id: executive.id },
       data: updateData,
       include: { member: true },
     });
+
+    this.logger.log(`Executive role updated: ${identifier}`);
+
+    return updated;
   }
 
   async remove(identifier: string) {
@@ -110,6 +123,8 @@ export class ExecutivesService {
     await this.prisma.executive.delete({
       where: { id: executive.id },
     });
+
+    this.logger.log(`Executive role removed: ${identifier}`);
 
     return { message: `Executive role removed successfully.` };
   }

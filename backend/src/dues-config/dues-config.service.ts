@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   ConflictException,
   ForbiddenException, // Added for blocking edits
@@ -19,6 +20,8 @@ interface QueryWhere {
 
 @Injectable()
 export class DuesConfigService {
+  private readonly logger = new Logger(DuesConfigService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly academicYearsService: AcademicYearsService,
@@ -126,6 +129,10 @@ export class DuesConfigService {
       `Created ${config.itemName}`,
     );
 
+    this.logger.log(
+      `Dues configuration created: ${config.itemName} for ${yearLabel}`,
+    );
+
     return config;
   }
 
@@ -158,7 +165,16 @@ export class DuesConfigService {
         updatedConfig.id,
         `Updated ${updatedConfig.itemName} for ${updatedConfig.year}`,
       )
-      .catch((err) => console.error('Audit Log failed:', err));
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit log failed for dues config mutation',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
+
+    this.logger.log(
+      `Dues configuration updated: ${updatedConfig.itemName} for ${updatedConfig.year}`,
+    );
 
     return updatedConfig;
   }
@@ -181,7 +197,16 @@ export class DuesConfigService {
         config.id,
         `Deleted ${config.itemName} for ${config.year}`,
       )
-      .catch((err) => console.error('Audit Log failed:', err));
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit log failed for dues config mutation',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
+
+    this.logger.log(
+      `Dues configuration deleted: ${config.itemName} for ${config.year}`,
+    );
   }
 
   async findByYear(year: string) {

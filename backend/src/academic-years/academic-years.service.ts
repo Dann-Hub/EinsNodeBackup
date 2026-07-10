@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
@@ -10,6 +11,8 @@ import { Cron } from '@nestjs/schedule';
 
 @Injectable()
 export class AcademicYearsService {
+  private readonly logger = new Logger(AcademicYearsService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async create(dto: CreateAcademicYearDto) {
@@ -23,11 +26,15 @@ export class AcademicYearsService {
       throw new BadRequestException('Academic year already exists');
     }
 
-    return this.prisma.academicYear.create({
+    const created = await this.prisma.academicYear.create({
       data: {
         name: dto.name,
       },
     });
+
+    this.logger.log(`Academic year created: ${created.name}`);
+
+    return created;
   }
 
   async activate(id: string) {
@@ -49,10 +56,14 @@ export class AcademicYearsService {
         data: { isActive: false },
       });
 
-      return tx.academicYear.update({
+      const activated = await tx.academicYear.update({
         where: { id },
         data: { isActive: true },
       });
+
+      this.logger.log(`Academic year activated: ${activated.name}`);
+
+      return activated;
     });
   }
 
@@ -64,7 +75,7 @@ export class AcademicYearsService {
     const nextYear = currentYear + 1; // e.g., 2027
     const targetName = `${currentYear}/${nextYear}`; // "2026/2027"
 
-    console.log(
+    this.logger.log(
       `[Cron] Executing automated rollover to Academic Year: ${targetName}`,
     );
 
@@ -85,7 +96,9 @@ export class AcademicYearsService {
 
     // 4. Alert all connected clients that the year has changed!
 
-    console.log(`[Cron] Successfully activated Academic Year: ${targetName}`);
+    this.logger.log(
+      `[Cron] Successfully activated Academic Year: ${targetName}`,
+    );
   }
 
   async findAll() {

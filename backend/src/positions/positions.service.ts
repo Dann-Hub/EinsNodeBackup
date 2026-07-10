@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   ConflictException,
 } from '@nestjs/common';
@@ -12,6 +13,8 @@ import { ActiveUserPayload } from '../common/types/active-user.type';
 
 @Injectable()
 export class PositionsService {
+  private readonly logger = new Logger(PositionsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService, // <-- 3. Inject Audit Logs
@@ -45,7 +48,14 @@ export class PositionsService {
         position.id,
         `Created position: ${position.title}`,
       )
-      .catch((err) => console.error('Audit Log failed:', err));
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit log failed for position mutation',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
+
+    this.logger.log(`Position created: ${position.title}`);
 
     return position;
   }
@@ -101,7 +111,14 @@ export class PositionsService {
         updatedPosition.id,
         `Updated position: ${updatedPosition.title}`,
       )
-      .catch((err) => console.error('Audit Log failed:', err));
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit log failed for position mutation',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
+
+    this.logger.log(`Position updated: ${updatedPosition.title}`);
 
     return updatedPosition;
   }
@@ -126,7 +143,14 @@ export class PositionsService {
         deletedPosition.id,
         `Deleted position: ${deletedPosition.title}`,
       )
-      .catch((err) => console.error('Audit Log failed:', err));
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit log failed for position mutation',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
+
+    this.logger.log(`Position deleted: ${deletedPosition.title}`);
 
     return deletedPosition;
   }

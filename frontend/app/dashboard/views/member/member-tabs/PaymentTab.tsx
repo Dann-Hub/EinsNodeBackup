@@ -7,6 +7,7 @@ import {
     Loader2, Download, X, ChevronRight, AlertOctagon
 } from 'lucide-react';
 import type { Member, DuesConfig, Payment } from '@/types';
+import { logger } from '@/utils/logger';
 
 const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL;
 
@@ -79,7 +80,7 @@ const Payments = () => {
                     }
                 }
             } catch (err) {
-                console.error("Failed to load initial data:", err);
+                logger.error("Failed to load initial data:", err);
             } finally {
                 setLoading(false);
             }
@@ -199,7 +200,7 @@ const Payments = () => {
                 onCancel: () => {
                     // User closed the Paystack modal
                     setIsProcessing(false);
-                    console.log("Payment window closed by user");
+                    logger.info("Payment window closed by user");
                 }
             });
 

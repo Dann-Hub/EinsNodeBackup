@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Logger,
   Param,
   Patch,
   Query,
@@ -32,6 +33,8 @@ export interface AuthRequest extends ExpressRequest {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.SUPER_ADMIN)
 export class UsersController {
+  private readonly logger = new Logger(UsersController.name);
+
   constructor(private readonly usersService: UsersService) {}
 
   @Get()
@@ -56,7 +59,7 @@ export class UsersController {
     @Body() dto: UpdateUserDto,
     @Request() req: AuthRequest,
   ): Promise<SafeUser> {
-    console.log('CURRENT USER IS:', req.user);
+    this.logger.log(`User ${id} update requested by ${req.user.id}`);
 
     // FIX: Pass 'req' as the 4th argument to match the service's signature
     const updatedUser = await this.usersService.update(id, dto, req.user, req);
@@ -70,7 +73,7 @@ export class UsersController {
     @Param('id') id: string,
     @Request() req: AuthRequest,
   ): Promise<void> {
-    console.log('CURRENT USER IS:', req.user);
+    this.logger.log(`User ${id} deletion requested by ${req.user.id}`);
 
     // FIX: Pass 'req' as the 3rd argument to match the service's signature
     await this.usersService.remove(id, req.user, req);
