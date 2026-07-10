@@ -54,6 +54,7 @@ model User {
   updatedAt        DateTime   @updatedAt
   auditLogs        AuditLog[]
   photoUrl         String?
+  paymentAccountsCreated PaymentAccount[]
 }
 
 model Member {
@@ -169,6 +170,28 @@ model Payment {
   paymentDate          DateTime      @default(now())
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
+}
+
+model PaymentAccount {
+  id               String   @id @default(uuid())
+  subaccountCode   String   @unique // Paystack's ACCT_xxx — the value actually used when splitting a transaction
+  businessName     String
+  description      String?
+  settlementBank   String // Paystack bank code for the Ghana mobile-money network, e.g. "MTN"
+  bankName         String // human-readable label, e.g. "MTN Mobile Money" — resolved once at creation so the list page doesn't need to re-fetch /bank
+  accountNumber    String
+  accountName      String // name returned by the mobile-money resolve step, stored for audit — confirms the account belongs to who the admin thinks it does
+  percentageCharge Float // NOT Decimal — Prisma's Decimal type serializes as a decimal.js object, not a plain number, and silently fails to render in the UI without an extra transform. Percentages don't need Decimal's exact-arithmetic guarantee the way Payment.amount does, so Float avoids the problem entirely.
+  currency         String   @default("GHS") // Ghana mobile-money subaccounts only, for now
+  isVerified       Boolean  @default(false) // mirrors Paystack's is_verified; Paystack sets this on their side, not writable via API — sync on list/fetch, don't let the create form set it
+  isActive         Boolean  @default(true)
+  metadata         Json? // raw Paystack subaccount response, kept for debugging without a second API round-trip
+  createdById      String?
+  createdBy        User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([settlementBank, accountNumber, currency])
 }
 
 model Announcement {

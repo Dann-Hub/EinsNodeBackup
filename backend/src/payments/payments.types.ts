@@ -38,6 +38,53 @@ export interface PaystackInitializeResponse {
   };
 }
 
+export interface PaystackBank {
+  name: string;
+  code: string;
+  active: boolean;
+  country: string;
+  currency: string;
+  type: string;
+  [key: string]: unknown;
+}
+
+export interface PaystackResolveAccountResponse {
+  status: boolean;
+  message: string;
+  data: {
+    account_number: string;
+    account_name: string;
+    bank_id: number;
+  };
+}
+
+export interface PaystackSubaccount {
+  id: number;
+  subaccount_code: string;
+  business_name: string;
+  description: string | null;
+  settlement_bank: string;
+  account_number: string;
+  account_name?: string;
+  percentage_charge: number;
+  is_verified: boolean;
+  active: boolean;
+  currency: string;
+  [key: string]: unknown;
+}
+
+export interface PaystackListResponse<T> {
+  status: boolean;
+  message: string;
+  data: T[];
+}
+
+export interface PaystackSingleResponse<T> {
+  status: boolean;
+  message: string;
+  data: T;
+}
+
 export interface PaystackWebhookEvent {
   event: string;
   data: {

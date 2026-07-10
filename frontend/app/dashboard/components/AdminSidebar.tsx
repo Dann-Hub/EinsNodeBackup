@@ -33,6 +33,7 @@ const menuItems: MenuItem[] = [
             { id: 'Debtors List', label: 'Debtors List', href: '/dashboard/payment/debtors-list' },
             { id: 'Record Payment', label: 'Record Payment', href: '/dashboard/payment/record' },
             { id: 'Verify Receipt', label: 'Verify Receipt  ', href: '/dashboard/payment/verify-receipt' },
+            { id: 'Payment Accounts', label: 'Payment Accounts', href: '/dashboard/payment/payment-accounts' },
         ]
     },
     { id: 'Announcement', label: 'Announcement', icon: <AnnouncementIcon />, href: '/dashboard/announcement' },
