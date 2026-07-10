@@ -1,5 +1,5 @@
-import PlaceholderTab from '../views/admin/admin-tabs/PlaceholderTab';
+import AnnouncementsTab from '../views/admin/admin-tabs/AnnouncementsTab';
 
 export default function AnnouncementPage() {
-    return <PlaceholderTab tabName="Announcement" />;
+    return <AnnouncementsTab />;
 }

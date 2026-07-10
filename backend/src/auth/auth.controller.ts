@@ -15,6 +15,7 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import type { Response } from 'express';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { Public } from './public.decorator';
 import { CurrentUser } from './current-user.decorator';
 import type { AuthUser } from './interfaces/auth-user.interface';
 import { DashboardGateway } from '../dashboard/dashboard.gateway';
@@ -34,6 +35,7 @@ export class AuthController {
     private readonly auditLogs: AuditLogsService, // 2. Inject it here
   ) {}
 
+  @Public()
   @Post('register')
   async register(@Body() dto: RegisterDto) {
     const user = await this.authService.register(dto);
@@ -60,6 +62,7 @@ export class AuthController {
     return user;
   }
 
+  @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
@@ -77,7 +80,9 @@ export class AuthController {
       // so production needs `None` (which itself requires `secure: true`).
       secure: process.env.NODE_ENV === 'production',
       sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-      maxAge: 3600000, // 1 hour
+      // Must match the JWT's expiresIn ('7d', see auth.module.ts) — a shorter
+      // cookie silently logs users out while their token is still valid.
+      maxAge: 7 * 24 * 60 * 60 * 1000,
       path: '/',
     });
 
@@ -138,11 +143,13 @@ export class AuthController {
     return user;
   }
 
+  @Public()
   @Post('forgot-password')
   forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.forgotPassword(dto);
   }
 
+  @Public()
   @Post('reset-password')
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto);

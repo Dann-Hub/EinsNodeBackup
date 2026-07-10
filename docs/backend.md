@@ -7,21 +7,21 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 ## Authentication and authorization
 
 - **Strategy**: `backend/src/auth/jwt.strategy.ts` — Passport JWT strategy (`passport-jwt`). The token is read **only from the `access_token` HTTP-only cookie** (`ExtractJwt.fromExtractors` reads `request.cookies['access_token']`); there is no `Authorization: Bearer` header support in this strategy.
-- **Login** (`POST /api/auth/login`) sets the cookie: `httpOnly: true`, `secure` = `true` in production, `sameSite` = `none` in production / `lax` in development, `maxAge: 3600000` (1 hour), `path: /`. The signed JWT itself is issued with a 7-day expiry (`backend/src/auth/auth.module.ts`, `JwtModule.registerAsync` → `expiresIn: '7d'`) — so the cookie expires (1h) well before the token inside it would (7d); a client that persists the cookie past the browser session won't get one anyway since it's not `Max-Age`-persisted beyond that window.
+- **Login** (`POST /api/auth/login`) sets the cookie: `httpOnly: true`, `secure` = `true` in production, `sameSite` = `none` in production / `lax` in development, `maxAge` = 7 days (matching the JWT's own expiry — `backend/src/auth/auth.module.ts`, `JwtModule.registerAsync` → `expiresIn: '7d'`), `path: /`.
 - **Payload**: `{ sub: userId, email, role, userName }` (`auth/interfaces/jwt-payload.interface.ts`). `JwtStrategy.validate()` maps this to `req.user = { id, email, role, userName }` (`auth/interfaces/auth-user.interface.ts`).
 - **Guards**:
-  - `JwtAuthGuard` (`auth/jwt-auth.guard.ts`) — extends Passport's `AuthGuard('jwt')`. It checks a reflector key `isPublic` to allow bypassing the check, but **no `@Public()` decorator exists anywhere in the codebase that sets this key** — so in practice this guard always enforces JWT auth wherever it's applied. It is applied **per-controller or per-route via `@UseGuards(...)`, not globally** — routes with no `@UseGuards(JwtAuthGuard, ...)` are unauthenticated by default (see "Public endpoints" callouts per module below).
+  - `JwtAuthGuard` (`auth/jwt-auth.guard.ts`) — extends Passport's `AuthGuard('jwt')`. **Registered globally via `APP_GUARD` in `app.module.ts`** (together with `RolesGuard`), so every route requires a valid JWT by default. Routes that must stay reachable anonymously opt out with the `@Public()` decorator (`auth/public.decorator.ts`, which sets the `isPublic` reflector key the guard checks). Many controllers additionally apply `@UseGuards(JwtAuthGuard, RolesGuard)` per-route; that is now redundant-but-harmless belt-and-braces on top of the global guards.
   - `OptionalJwtAuthGuard` (`auth/optional-jwt-auth.guard.ts`) — runs the JWT strategy if a cookie is present but never rejects the request; used where a route must stay reachable anonymously but should recognize a logged-in caller when there is one (e.g. `GET /members/:identifier`).
-  - `RolesGuard` (`auth/roles.guard.ts`) — reads roles set via `@Roles(...)` (`auth/roles.decorator.ts`, metadata key `roles`) and checks `request.user.role` against them. No `@Roles` metadata = allow any authenticated caller. Always paired with `JwtAuthGuard` in `@UseGuards(JwtAuthGuard, RolesGuard)`.
+  - `RolesGuard` (`auth/roles.guard.ts`) — reads roles set via `@Roles(...)` (`auth/roles.decorator.ts`, metadata key `roles`) and checks `request.user.role` against them. No `@Roles` metadata = allow any authenticated caller. Registered globally via `APP_GUARD` after `JwtAuthGuard`; also still paired per-route in `@UseGuards(JwtAuthGuard, RolesGuard)`.
   - `ThrottlerGuard` (`@nestjs/throttler`) — registered globally in `app.module.ts` as `ThrottlerModule.forRoot([{ ttl: 60000, limit: 20 }])`, but **only enforced on routes that explicitly opt in** with `@UseGuards(ThrottlerGuard)` + `@Throttle(...)` (currently just `GET /payments/verify/:receiptNumber`, limited to 5 req/min). It is not applied globally.
 - **Roles enum** (`UserRole` in `schema.prisma`): `SUPER_ADMIN`, `ADMIN`, `PATRON`, `MEMBER`.
 - **`@CurrentUser()`** (`auth/current-user.decorator.ts`) — param decorator that pulls `request.user` (optionally a single field via `@CurrentUser('id')`); returns `null` if used on a route without `JwtAuthGuard`.
-- **No global guards/interceptors/pipes are registered in `app.module.ts`.** `main.ts` registers:
+- **Global guards**: `app.module.ts` registers `JwtAuthGuard` and `RolesGuard` as `APP_GUARD` providers (deny-by-default; `@Public()` opts a route out). `main.ts` registers:
   - `helmet()` middleware
   - `cookieParser()` middleware
   - `app.enableCors({ origin: CORS_ORIGIN, credentials: true, methods: 'GET,HEAD,PUT,PATCH,POST,DELETE' })`
   - Global prefix `api`
-  - Global `ValidationPipe({ whitelist: true, transform: true })` — this is the only global cross-cutting piece; there is no global `JwtAuthGuard`, no global exception filter, no global logging interceptor.
+  - Global `ValidationPipe({ whitelist: true, transform: true })` — there is no global exception filter or logging interceptor.
   - `rawBody: true` on `NestFactory.create` — needed so the Paystack webhook can HMAC-verify the exact request bytes (see Payments module).
 - `PrismaModule` is `@Global()` (`prisma/prisma.module.ts`), so `PrismaService` is injectable anywhere without re-importing the module.
 
@@ -69,7 +69,7 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 
 **`GET /members/:identifier` redaction logic** (`findOneForRequest`): the underlying `findOne()` always returns the full record. This wrapper cuts it down to `{ id, firstName, lastName, otherNames, indexNumber, referenceNumber, programme, level, hasUserAccount }` **unless** the caller is `SUPER_ADMIN`/`ADMIN`, or the member hasn't yet claimed a user account — this keeps the endpoint usable by the public payment portal and self-registration flow while hiding DOB/phone/address/etc. from anyone looking up a member who already has an account.
 
-**Quirk**: `POST /members/:identifier/photo` allows role `MEMBER`, but the service performs no ownership check — any authenticated MEMBER can upload a photo to any member's `:identifier`, not just their own.
+**Ownership check**: `POST /members/:identifier/photo` allows role `MEMBER`, and `MembersService.uploadPhoto()` verifies a MEMBER caller only targets their own record (resolved via `User.memberId`; admins can update anyone's photo).
 
 **Bulk upload**: reads column headers dynamically (order-independent) via ExcelJS; per-row `firstName`/`lastName` required; auto-derives `memberCategory`; returns `{ message, results: { totalAttempted, successful, failed }, errors: [{ rowNumber, student, reason }] }`.
 
@@ -94,7 +94,7 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 | POST | `/payments/initialize` | **none** (public) | Starts a Paystack checkout session; usable by anonymous public-portal payers. |
 | POST | `/payments/webhook` | **none** (public, HMAC-verified) | Paystack `charge.success` webhook; records the payment server-side. |
 
-**Quirk — inconsistent IDOR protection**: `findMemberHistoryByIdentifier` (`GET /payments/history/:identifier`) explicitly checks that a `MEMBER` caller can only view their own history (recent fix, per repo history). `downloadReceipt`/`generateReceipt` (`GET /payments/:identifier/receipt`) has **no equivalent check** — any authenticated MEMBER can fetch the PDF receipt for any other member's identifier or any receipt number, since `generateReceipt()` looks the payment up purely by the path param with no ownership comparison against the caller.
+**Ownership checks**: both `findMemberHistoryByIdentifier` (`GET /payments/history/:identifier`) and `generateReceipt` (`GET /payments/:identifier/receipt`) restrict `MEMBER` callers to their own payments. Ownership resolves through `User.memberId` (the real FK for the User↔Member link) via a private `getCallerMemberId()` helper — not `Member.userId`, which is never written.
 
 **CreatePaymentDto**: `memberIdentifier`, `academicYear`, `amount` (positive number), `paymentType` (free string, e.g. `"DUES"`, `"DONATION"`), `paymentMethod` (free string), `paymentChannel?`, `purpose?`, `transactionReference?`, `notes?`.
 
@@ -263,7 +263,7 @@ Entire controller is gated `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(SUPE
 
 Controller-level `@UseGuards(JwtAuthGuard, RolesGuard)` — **every route requires authentication**, even the "active" lookup (unlike most other reference-data GETs in this API, which tend to be public).
 
-**Scheduled job**: `AcademicYearsService.handleAutomatedAcademicYearRollover()` is a `@Cron('1 16 1 7 *')` job (`@nestjs/schedule`) — note the cron string is `minute hour day month *`, so this runs at **16:01 on July 1st** each year (the inline comment claims "midnight on September 1st," which does not match the actual cron expression). It auto-creates and activates the next `YYYY/YYYY` academic year if not already present, then emits `admin_dashboard_updated` + `global_dashboard_updated`.
+**Scheduled job**: `AcademicYearsService.handleAutomatedAcademicYearRollover()` is a `@Cron('0 0 1 9 *')` job (`@nestjs/schedule`) — runs at midnight on September 1st each year. It auto-creates and activates the next `YYYY/YYYY` academic year if not already present, then emits `admin_dashboard_updated` + `global_dashboard_updated`.
 
 ---
 

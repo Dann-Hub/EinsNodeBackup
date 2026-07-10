@@ -328,12 +328,12 @@ describe('MembersService', () => {
         }),
       );
 
-      await expect(
-        service.remove('UE123456', activeUser, req),
-      ).rejects.toThrow(ConflictException);
-      await expect(
-        service.remove('UE123456', activeUser, req),
-      ).rejects.toThrow(/payment records/i);
+      await expect(service.remove('UE123456', activeUser, req)).rejects.toThrow(
+        ConflictException,
+      );
+      await expect(service.remove('UE123456', activeUser, req)).rejects.toThrow(
+        /payment records/i,
+      );
     });
   });
 

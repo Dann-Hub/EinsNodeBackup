@@ -5,12 +5,14 @@ import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
 import { AuditLogsService } from '../audit-logs/audit-logs.service'; // <-- 1. Import Audit Logs
 import { ActiveUserPayload } from '../common/types/active-user.type';
+import { StorageService } from '../storage/storage.service';
 
 @Injectable()
 export class EventsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService, // <-- 3. Inject Audit Logs
+    private readonly storage: StorageService,
   ) {}
 
   // Made async to await the creation and log it
@@ -84,6 +86,35 @@ export class EventsService {
         activeUser,
         updatedEvent.id,
         `Updated event: ${updatedEvent.title}`,
+      )
+      .catch((err) => console.error('Audit Log failed:', err));
+
+    return updatedEvent;
+  }
+
+  async uploadThumbnail(
+    id: string,
+    file: Express.Multer.File,
+    activeUser: ActiveUserPayload,
+  ): Promise<Event> {
+    await this.findOne(id);
+
+    const thumbnailUrl = await this.storage.uploadFile(
+      file,
+      'event-thumbnails',
+    );
+    const updatedEvent = await this.prisma.event.update({
+      where: { id },
+      data: { thumbnailUrl },
+    });
+
+    void this.auditLogs
+      .createLog(
+        'UPDATE',
+        'EVENT',
+        activeUser,
+        updatedEvent.id,
+        `Updated thumbnail for event: ${updatedEvent.title}`,
       )
       .catch((err) => console.error('Audit Log failed:', err));
 

@@ -11,7 +11,12 @@ import {
   HttpStatus,
   ParseUUIDPipe,
   Request, // <-- 1. Imported Request
+  UseInterceptors,
+  UploadedFile,
+  BadRequestException,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { imageUploadOptions } from '../storage/image-upload.options';
 import { EventsService } from './events.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
@@ -19,6 +24,7 @@ import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { Public } from '../auth/public.decorator';
 import { DashboardGateway } from '../dashboard/dashboard.gateway';
 import type { AuthRequest } from '../users/users.controller'; // <-- 2. Imported AuthRequest type
 
@@ -46,18 +52,22 @@ export class EventsController {
     return event;
   }
 
+  // PUBLIC: event listings are shown on the marketing homepage
+  @Public()
   @Get()
   @HttpCode(HttpStatus.OK)
   findAll() {
     return this.eventsService.findAll();
   }
 
+  @Public()
   @Get('upcoming')
   @HttpCode(HttpStatus.OK)
   getUpcoming() {
     return this.eventsService.getUpcoming();
   }
 
+  @Public()
   @Get('past')
   @HttpCode(HttpStatus.OK)
   getPast() {
@@ -72,6 +82,7 @@ export class EventsController {
     return this.eventsService.getStats();
   }
 
+  @Public()
   @Get(':id')
   @HttpCode(HttpStatus.OK)
   findOne(@Param('id', ParseUUIDPipe) id: string) {
@@ -88,6 +99,33 @@ export class EventsController {
     @Request() req: AuthRequest, // <-- Extracted req
   ) {
     const updated = await this.eventsService.update(id, dto, req.user);
+
+    // ⚡ REAL-TIME TRIGGERS
+    this.dashboardGateway.emitAdminUpdate();
+    this.dashboardGateway.emitGlobalUpdate();
+
+    return updated;
+  }
+
+  @Post(':id/thumbnail')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseInterceptors(FileInterceptor('thumbnail', imageUploadOptions))
+  @HttpCode(HttpStatus.OK)
+  async uploadThumbnail(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Request() req: AuthRequest,
+  ) {
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+
+    const updated = await this.eventsService.uploadThumbnail(
+      id,
+      file,
+      req.user,
+    );
 
     // ⚡ REAL-TIME TRIGGERS
     this.dashboardGateway.emitAdminUpdate();

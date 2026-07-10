@@ -17,24 +17,18 @@ behavior, as implemented today.
 
 Surfaced while reading the source for the docs above — not exhaustive, but worth triaging:
 
-- **No global auth guard.** `JwtAuthGuard` is applied per-route, not globally; the `isPublic`
-  reflector key it checks for is never set anywhere (`@Public()` doesn't exist in the codebase) —
-  dead code path. See `backend.md`.
-- **IDOR: `GET /payments/:identifier/receipt`** has no ownership check, unlike the sibling
-  `GET /payments/history/:identifier` which correctly restricts `MEMBER` callers to their own
-  record — any authenticated member can download any other member's receipt PDF.
-- **`POST /members/:identifier/photo`** allows role `MEMBER` with no ownership check — a member can
-  overwrite another member's photo.
-- **`dues-config` GET routes are unintentionally public** (`@Roles` commented out, no guard at all),
-  inconsistent with `settings`, which requires SUPER_ADMIN/ADMIN even to read.
-- **Cron bug**: the academic-year rollover job's comment claims "midnight Sept 1st" but the actual
-  cron expression (`'1 16 1 7 *'`) runs at 16:01 on **July 1st**.
 - **`Member.userId` is a dead column** (unique, never written); the real link is `User.memberId`.
+  Ownership checks in the payments/members services resolve through `User.memberId` — never use
+  `Member.userId` for new checks. Dropping the column needs a migration.
 - **`Employment` model** exists in the Prisma schema with no backing module/controller — currently
   unused by the API.
-- **JWT cookie/token lifetime mismatch**: the `access_token` cookie is set with a 1-hour `maxAge`,
-  but the signed JWT inside it is issued with a 7-day expiry.
 - **Frontend route gating is client-side only** — there's no `frontend/middleware.ts`; `/dashboard/*`
   access control lives entirely in `dashboard/layout.tsx`'s `useEffect` redirects. Actual protection
   of sensitive data depends on the backend re-checking the cookie/role on every API call, not on the
   frontend route guard.
+
+Previously listed here and since fixed: the missing global auth guard (`JwtAuthGuard`/`RolesGuard`
+are now `APP_GUARD`s with an `@Public()` opt-out), the receipt-download and member-photo IDORs
+(ownership checks added), the unintentionally public `dues-config` GET routes (`GET /dues-config`
+stays public for the anonymous `/pay` page; the rest are guarded), the July-1st rollover cron
+(now `'0 0 1 9 *'`), and the 1-hour cookie / 7-day JWT lifetime mismatch (cookie now 7 days).

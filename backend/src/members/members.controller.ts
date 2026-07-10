@@ -26,6 +26,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
+import { Public } from '../auth/public.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import type { AuthRequest } from '../users/users.controller';
@@ -52,6 +53,11 @@ export class MembersController {
     return this.membersService.findAll(query);
   }
 
+  // PUBLIC: anonymous member lookup during registration/payment. @Public()
+  // bypasses the global JwtAuthGuard; OptionalJwtAuthGuard still populates
+  // request.user when a valid cookie is present so the service can widen the
+  // response for admins.
+  @Public()
   @Get(':identifier')
   @UseGuards(OptionalJwtAuthGuard)
   async findOne(

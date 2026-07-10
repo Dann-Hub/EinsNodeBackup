@@ -18,6 +18,7 @@ import { UpdateExecutiveDto } from './dto/update-executive.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { Public } from '../auth/public.decorator';
 import { DashboardGateway } from '../dashboard/dashboard.gateway'; // <-- 1. Import Gateway
 
 @Controller('executives')
@@ -42,6 +43,7 @@ export class ExecutivesController {
   }
 
   // `?current=true` narrows to active officeholders — used by the public homepage
+  @Public()
   @Get()
   @HttpCode(HttpStatus.OK)
   findAll(@Query('current') current?: string) {
@@ -49,6 +51,7 @@ export class ExecutivesController {
   }
 
   // --- REFACTORED: Now accepts :identifier ---
+  @Public()
   @Get(':identifier')
   @HttpCode(HttpStatus.OK)
   findOne(@Param('identifier') identifier: string) {
