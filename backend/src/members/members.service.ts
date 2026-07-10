@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
@@ -50,6 +51,13 @@ export class MembersService {
 
         throw new ConflictException(
           `A member with this ${field} already exists in the system.`,
+        );
+      }
+
+      if (error.code === 'P2003') {
+        throw new ConflictException(
+          'This member has existing payment records and cannot be deleted. ' +
+            'Set their membership status to SUSPENDED or DECEASED instead to remove them from active rosters while keeping their payment history intact.',
         );
       }
     }
@@ -207,6 +215,22 @@ export class MembersService {
     req: Request,
   ): Promise<Member> {
     const member = await this.findOne(identifier);
+
+    // MEMBER callers may only change their own photo — admins can change
+    // anyone's. Ownership is resolved via User.memberId (the FK for the
+    // User↔Member relation; Member.userId is never written).
+    if (activeUser.role === UserRole.MEMBER) {
+      const caller = await this.prisma.user.findUnique({
+        where: { id: activeUser.id },
+        select: { memberId: true },
+      });
+      if (!caller?.memberId || caller.memberId !== member.id) {
+        throw new ForbiddenException(
+          "You are not allowed to change another member's photo.",
+        );
+      }
+    }
+
     const photoUrl = await this.storage.uploadFile(file, 'member-photos');
     const updatedMember = await this.prisma.member.update({
       where: { id: member.id },
@@ -276,9 +300,13 @@ export class MembersService {
   ): Promise<{ message: string }> {
     const member = await this.findOne(identifier);
 
-    await this.prisma.member.delete({
-      where: { id: member.id },
-    });
+    try {
+      await this.prisma.member.delete({
+        where: { id: member.id },
+      });
+    } catch (error) {
+      this.handlePrismaError(error);
+    }
 
     // Passed req as the 4th argument
     await this.auditLogs.createLog(

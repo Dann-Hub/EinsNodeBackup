@@ -1,0 +1,289 @@
+# Database Reference
+
+Reference for `backend/prisma/schema.prisma` (PostgreSQL, `prisma-client-js` generator). All models use a UUID primary key (`id String @id @default(uuid())`) unless noted. Field types below are the Prisma scalar types; `?` denotes optional/nullable.
+
+## Enums
+
+| Enum | Values |
+|---|---|
+| `UserRole` | `SUPER_ADMIN`, `ADMIN`, `PATRON`, `MEMBER` |
+| `MembershipStatus` | `ACTIVE`, `GRADUATE`, `SUSPENDED`, `DECEASED` |
+| `MemberCategory` | `FRESHER`, `CONTINUING`, `ALUMNI` |
+| `Gender` | `MALE`, `FEMALE` |
+| `PaymentStatus` | `FULL`, `PARTIAL`, `PENDING` |
+
+`PaymentStatus.PENDING` is defined but not written anywhere in the current service code — `payments.service.ts` only ever sets `FULL` or `PARTIAL` (default is `FULL` at the schema level, immediately overwritten by calculated logic on create).
+
+---
+
+## User
+
+Login/account record — separate from `Member` (the person/student record it optionally links to).
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | String (UUID) | PK |
+| `email` | String | `@unique` |
+| `password` | String | bcrypt hash |
+| `userName` | String? | display name, synced from member's full name at registration |
+| `role` | UserRole | default `MEMBER` |
+| `resetToken` | String? | temporary password-reset code |
+| `resetTokenExpiry` | DateTime? | reset token validity window |
+| `memberId` | String? | `@unique` FK → `Member.id` |
+| `photoUrl` | String? | GCS URL |
+| `createdAt` / `updatedAt` | DateTime | auto |
+
+**Relations**:
+- `member`: `User.memberId → Member.id`, **one-to-one, optional** (a `User` may or may not have a linked `Member`; `memberId` is unique so at most one `User` per `Member` via this FK direction).
+- `recordedPayments`: one-to-many, `Payment[]` via relation name `"RecordedPayments"` — payments this user recorded as staff/admin (`Payment.recordedById`).
+- `auditLogs`: one-to-many, `AuditLog[]` (`AuditLog.userId`).
+
+No cascade behavior declared on `User.member` — deleting a `Member` that a `User` points to would need to be handled at the application layer (Prisma default `onDelete: NoAction`/restrict via DB default, not explicitly annotated).
+
+---
+
+## Member
+
+The core person record — a student/professional association member. Can exist without a `User` account (e.g. imported via bulk upload, pending self-registration).
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | String (UUID) | PK |
+| `indexNumber` | String? | `@unique`; student index number |
+| `referenceNumber` | String? | `@unique`; alternate ID for members without an index number (fresh students) |
+| `firstName`, `lastName` | String | required |
+| `otherNames` | String? | |
+| `gender` | Gender? | |
+| `dateOfBirth` | DateTime? | |
+| `email`, `phone`, `whatsappNumber` | String? | |
+| `nationality`, `region`, `hometown`, `residentialAddress` | String? | |
+| `department`, `programme`, `level` | String? | |
+| `yearAdmitted`, `graduationYear` | Int? | |
+| `membershipStatus` | MembershipStatus | default `ACTIVE` |
+| `isAlumni` | Boolean | default `false` |
+| `guardianId` | String? | FK → `Guardian.id` |
+| `userId` | String? | `@unique` — **declared but never written by application code**; see note below |
+| `photoUrl` | String? | GCS URL |
+| `memberCategory` | MemberCategory | default `FRESHER`; auto-derived server-side from `level` on create/update |
+| `createdAt` / `updatedAt` | DateTime | auto |
+
+**Relations**:
+- `guardian`: `Member.guardianId → Guardian.id`, many-to-one, optional (many members can share one guardian).
+- `user`: implicit back-relation to `User.member` — a `Member` may have one `User` pointing at it (one-to-one via `User.memberId`).
+- `executiveTerms`: one-to-many `Executive[]`.
+- `employments`: one-to-many `Employment[]`.
+- `payments`: one-to-many `Payment[]`.
+
+**Indexes**: `@@index([phone])`, `@@index([indexNumber])`, `@@index([referenceNumber])`, `@@index([lastName, firstName])` — all added for lookup/search performance (member search, identifier resolution used throughout `members`/`payments`/`executives` services).
+
+**Notable quirk**: `Member.userId` is a real unique column in the schema, but it's a **dead/unused field** — the actual `Member`↔`User` link is stored the other way around, on `User.memberId`. A comment in `auth.service.ts` explicitly flags this: *"the FK for this relation lives on User.memberId ... Member.userId is a separate, never-written column, so it can't be used here."* Any code (or future migration) relying on `Member.userId` being populated would be wrong.
+
+---
+
+## Guardian
+
+Parent/guardian contact info, shared across possibly multiple `Member`s (e.g. siblings).
+
+| Field | Type |
+|---|---|
+| `id` | String (UUID), PK |
+| `fullName`, `relationship`, `phone` | String |
+| `whatsapp`, `email`, `occupation`, `address` | String? |
+| `createdAt` / `updatedAt` | DateTime |
+
+**Relations**: `members`: one-to-many back-reference from `Member.guardianId` — one `Guardian` can be linked from many `Member`s.
+
+---
+
+## Position
+
+Executive-committee title reference data (e.g. "President", "Treasurer").
+
+| Field | Type |
+|---|---|
+| `id` | String (UUID), PK |
+| `title` | String, `@unique` |
+| `description` | String? |
+| `createdAt` / `updatedAt` | DateTime |
+
+**Relations**: `executives`: one-to-many `Executive[]`.
+
+---
+
+## Executive
+
+A member's term in a given position.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | String (UUID) | PK |
+| `memberId` | String | FK → `Member.id`, **`onDelete: Cascade`** |
+| `positionId` | String | FK → `Position.id` |
+| `startDate` | DateTime | required |
+| `endDate` | DateTime? | |
+| `isCurrent` | Boolean | default `true` |
+| `createdAt` / `updatedAt` | DateTime | auto |
+
+**Relations**: many-to-one to both `Member` and `Position`. **Cascade delete**: deleting a `Member` deletes their `Executive` term rows automatically (no cascade declared on the `Position` side — deleting a `Position` with existing `Executive` rows referencing it would fail/require app-level handling).
+
+Service-level business rule (not schema-enforced): `executives.service.ts` prevents a member from having more than one `Executive` record at all (checks for *any* existing record for that member before creating a new one), so in practice each member has at most one term row rather than a full history.
+
+---
+
+## Employment
+
+A member's post-graduation job history entries (used for alumni tracking).
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | String (UUID) | PK |
+| `companyName`, `position` | String | required |
+| `department`, `location` | String? | |
+| `startDate`, `endDate` | DateTime? | |
+| `isCurrent` | Boolean | default `true` |
+| `memberId` | String | FK → `Member.id`, **`onDelete: Cascade`** |
+| `createdAt` / `updatedAt` | DateTime | auto |
+
+No controller/service currently reads or writes this model directly (no `employments` module under `backend/src/`) — it exists in the schema but is not yet exposed via the API.
+
+---
+
+## Payment
+
+A single dues/donation/fee transaction.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | String (UUID) | PK |
+| `memberId` | String | FK → `Member.id` (no explicit `onDelete`) |
+| `amount` | Decimal | `@db.Decimal(10, 2)` |
+| `academicYear` | String | free-form label, e.g. `"2024/2025"` — matched against `AcademicYear.name` and `BillConfiguration.year` by string equality, not a real FK |
+| `paymentType` | String | free-form, e.g. `"DUES"`, `"DONATION"` — matched against `BillConfiguration.itemName` |
+| `paymentMethod` | String | free-form, e.g. `"CASH"`, `"ONLINE"` |
+| `paymentStatus` | PaymentStatus | default `FULL`; actually computed server-side |
+| `paymentChannel` | String? | e.g. `"OFFLINE"`, or Paystack's channel |
+| `purpose` | String? | |
+| `receiptNumber` | String? | `@unique`; server-generated |
+| `transactionReference` | String? | client/offline reference |
+| `transactionId` | String? | Paystack transaction reference |
+| `notes` | String? | |
+| `metadata` | Json? | unused by current service code |
+| `recordedById` | String? | FK → `User.id` (relation `"RecordedPayments"`) |
+| `paymentDate` | DateTime | default `now()` |
+| `createdAt` / `updatedAt` | DateTime | auto |
+
+**Relations**: many-to-one to `Member` (required) and `User` (optional, `recordedBy` — who/what recorded it; for Paystack webhook payments this can fall back to a `SUPER_ADMIN` user).
+
+**Notable design choice**: `academicYear` and `paymentType` are plain strings, not FKs/enums, matched case-sensitively-except-where-services-lowercase against `BillConfiguration` and `AcademicYear.name` — there is no database-level referential integrity tying a `Payment` to a valid `BillConfiguration` or `AcademicYear`; that consistency is entirely enforced in `payments.service.ts` at write time (rejecting the create if no matching `BillConfiguration` exists).
+
+**Receipt sequence**: receipt numbers are minted from a raw Postgres sequence `payment_receipt_seq` (created via a manual migration, not modeled as a Prisma model) — see `backend/src/payments/payments.service.ts`.
+
+---
+
+## Announcement
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | String (UUID) | PK |
+| `title` | String | |
+| `content` | String | `@db.Text` |
+| `published` | Boolean | default `true` — acts as a lightweight publish/draft flag rather than a true soft-delete |
+| `createdAt` / `updatedAt` | DateTime | auto |
+
+No relations.
+
+---
+
+## Event
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | String (UUID) | PK |
+| `title` | String | |
+| `description` | String? | `@db.Text` |
+| `venue` | String? | |
+| `startDate` | DateTime | required |
+| `endDate` | DateTime? | |
+| `createdAt` / `updatedAt` | DateTime | auto |
+
+No relations.
+
+---
+
+## AuditLog
+
+Append-only activity trail written by nearly every service in the app.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | String (UUID) | PK |
+| `action` | String | e.g. `CREATE`, `UPDATE`, `DELETE`, `LOGIN`, `PAYMENT_RECEIVED` |
+| `entity` | String | e.g. `MEMBER`, `PAYMENT`, `USER` |
+| `entityId` | String? | id of the affected row; not a real FK (entities span many tables) |
+| `description` | String? | human-readable summary |
+| `ipAddress`, `userAgent` | String? | captured from the request |
+| `beforeState`, `afterState` | Json? | snapshots for diffing |
+| `metadata` | Json? | unused by current service code |
+| `userId` | String? | FK → `User.id`, **`onDelete: SetNull`** |
+| `userEmail`, `userName` | String? | denormalized copies of the actor's identity, kept even if the `User` row is later deleted |
+| `createdAt` | DateTime | default `now()`; **no `updatedAt`** (append-only, never mutated) |
+
+**Cascade note**: `onDelete: SetNull` on `user` — deleting a `User` does not delete their audit history, it just nulls out the FK, while `userEmail`/`userName` (plain strings, not relations) preserve a readable record of who did what even after account deletion. This is the only explicit `onDelete` behavior declared other than `Executive`/`Employment`'s cascades from `Member`.
+
+---
+
+## SystemSetting
+
+Generic key/value store for org configuration (association name/address/contact info used on receipts, home-page hero image URL, chapter count, founding year).
+
+| Field | Type |
+|---|---|
+| `id` | String (UUID), PK |
+| `key` | String, `@unique` |
+| `value` | String |
+| `createdAt` / `updatedAt` | DateTime |
+
+No relations. Known keys in use (from service code, not schema-enforced): `ASSOCIATION_NAME`, `ADDRESS`, `PHONE`, `EMAIL`, `WEBSITE`, `HERO_IMAGE_URL`, `CHAPTER_COUNT`, `FOUNDING_YEAR`.
+
+---
+
+## AcademicYear
+
+Tracks each `YYYY/YYYY` cycle and which one is currently active.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | String (UUID) | PK |
+| `name` | String | `@unique`, format `YYYY/YYYY` (validated at the DTO layer) |
+| `isActive` | Boolean | default `false` |
+| `createdAt` | DateTime | default `now()`; **no `updatedAt`** |
+
+No relations (linked to `Payment`/`BillConfiguration` only by matching the `name`/`year` string, not a real FK). Exactly one row is expected to have `isActive: true` at a time — enforced in application code (`activate()` runs `updateMany` to flip all others false inside a transaction before activating the target), not by a DB constraint.
+
+---
+
+## BillConfiguration
+
+The expected fee amount for a given `(year, itemName)` pair — what `Payment.paymentStatus` (FULL vs PARTIAL) is calculated against.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | String (UUID) | PK |
+| `itemName` | String | e.g. `"Membership Dues"`, `"Building Fund"` |
+| `year` | String | matches `AcademicYear.name` format, by convention not FK |
+| `amount` | Decimal? | `@db.Decimal(10, 2)` |
+| `isActive` | Boolean | default `false` — kept in sync with the active `AcademicYear` by `dues-config.service.ts`'s `syncDatabaseActiveStatus()` |
+| `createdAt` / `updatedAt` | DateTime | auto |
+
+**Unique constraint**: `@@unique([year, itemName])` — this is the closest thing to a composite key in the schema; the `dues-config` controller's `PATCH/DELETE /dues-config/:year/:itemName` routes address rows via this pair rather than the UUID `id`.
+
+Several fields are present in the schema but commented out (`newMemberDues`, `continuingMemberDues`, `membershipCardFee`, `tshirtFee`, `academicYearId`) — leftover from an earlier, more rigid per-category-fee design that was replaced by the generic `itemName`/`amount` row-per-fee-item model.
+
+---
+
+## Cross-model business rules worth flagging
+
+- **No cascade from `Member` to `Payment`, `User`, or `Guardian`** — only `Executive` and `Employment` cascade-delete when their `Member` is deleted. Deleting a `Member` that has payments or a linked `User` would either fail on the FK constraint or require the app to have already removed those first (not handled explicitly in `members.service.ts::remove`, which does a plain `prisma.member.delete()`).
+- **String-typed "foreign keys"**: `Payment.academicYear`/`paymentType` and `BillConfiguration.year`/`itemName` are matched by string equality (sometimes case-insensitively) in service code rather than being real relations — there's no database-level guarantee a `Payment` references a `BillConfiguration` or `AcademicYear` that actually exists; that's entirely application-enforced at write time.
+- **No soft-delete flags anywhere** in the schema except `Announcement.published`, which is really a publish-state toggle rather than a delete flag — every other `remove()` in the service layer is a hard `prisma.<model>.delete()`.
+- **`Member.userId` is unused** (see the `Member` section) — don't rely on it; the real link is `User.memberId`.

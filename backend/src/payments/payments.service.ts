@@ -65,6 +65,19 @@ export class PaymentsService {
   }
 
   /**
+   * Resolves the Member record linked to a User account. The FK for this
+   * relation lives on User.memberId (Member.userId is a dead column that is
+   * never written — do not use it for ownership checks).
+   */
+  private async getCallerMemberId(userId: string): Promise<string | null> {
+    const caller = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { memberId: true },
+    });
+    return caller?.memberId ?? null;
+  }
+
+  /**
    * The numeric part of a receipt number used to come from
    * `tx.payment.count()` read at insert time — not atomic, so two
    * concurrent inserts could read the same count and mint the same
@@ -166,8 +179,18 @@ export class PaymentsService {
     }
 
     // 2. Direct Payment Filters
-    if (academicYear) where.AND.push({ academicYear });
-    if (paymentType) where.AND.push({ paymentType });
+    // Case-insensitive/trimmed to match how these values are validated against
+    // BillConfiguration at payment-creation time (see getExpectedAmount) — an
+    // exact-match filter here would silently exclude otherwise-matching
+    // payments whose stored casing/whitespace differs from the filter input.
+    if (academicYear)
+      where.AND.push({
+        academicYear: { equals: academicYear, mode: 'insensitive' },
+      });
+    if (paymentType)
+      where.AND.push({
+        paymentType: { equals: paymentType, mode: 'insensitive' },
+      });
     // 3. Status Filter (CRITICAL: Normalize to Uppercase for Enum)
     if (filters.paymentStatus) {
       const status = filters.paymentStatus.toUpperCase() as PaymentStatus;
@@ -246,8 +269,15 @@ export class PaymentsService {
       const aggregate = await tx.payment.aggregate({
         where: {
           memberId: member.id,
-          paymentType: dto.paymentType,
-          academicYear: dto.academicYear, // Ensure your schema has this field or uses it in purpose
+          // Case-insensitive/trimmed: matches getExpectedAmount's lookup, so a
+          // prior payment recorded with different casing/whitespace for the
+          // same type/year still counts toward this total (an exact match
+          // here would under-count and could wrongly leave someone PARTIAL).
+          paymentType: { equals: dto.paymentType.trim(), mode: 'insensitive' },
+          academicYear: {
+            equals: dto.academicYear.trim(),
+            mode: 'insensitive',
+          },
         },
         _sum: { amount: true },
       });
@@ -776,8 +806,13 @@ export class PaymentsService {
           const prev = await tx.payment.aggregate({
             where: {
               memberId: member.id,
-              paymentType: data.type,
-              academicYear: data.academicYear,
+              // See the equivalent case-insensitive/trimmed match in create()
+              // above — keeps bulk-uploaded rows consistent with it.
+              paymentType: { equals: data.type.trim(), mode: 'insensitive' },
+              academicYear: {
+                equals: data.academicYear.trim(),
+                mode: 'insensitive',
+              },
             },
             _sum: { amount: true },
           });
@@ -830,7 +865,7 @@ export class PaymentsService {
     return results;
   }
 
-  async generateReceipt(identifier: string, res: Response) {
+  async generateReceipt(identifier: string, res: Response, user: AuthUser) {
     const payment = await this.prisma.payment.findFirst({
       where: {
         OR: [
@@ -856,6 +891,17 @@ export class PaymentsService {
       throw new NotFoundException(
         `No payment history found for: ${identifier}`,
       );
+    }
+
+    // MEMBER callers may only download receipts for their own payments —
+    // admins can download any member's.
+    if (user.role === UserRole.MEMBER) {
+      const callerMemberId = await this.getCallerMemberId(user.id);
+      if (!callerMemberId || payment.memberId !== callerMemberId) {
+        throw new ForbiddenException(
+          'You are not allowed to download this receipt.',
+        );
+      }
     }
 
     const [associationName, address, phone, email, website] = await Promise.all(
@@ -1216,10 +1262,15 @@ export class PaymentsService {
 
     // MEMBER callers may only view their own payment history — admins can
     // view any member's, so this check is scoped to the MEMBER role only.
-    if (user.role === UserRole.MEMBER && member.userId !== user.id) {
-      throw new ForbiddenException(
-        'You are not allowed to view this payment history.',
-      );
+    // (Ownership is resolved via User.memberId — Member.userId is never
+    // written, so comparing against it denied members their own history.)
+    if (user.role === UserRole.MEMBER) {
+      const callerMemberId = await this.getCallerMemberId(user.id);
+      if (!callerMemberId || member.id !== callerMemberId) {
+        throw new ForbiddenException(
+          'You are not allowed to view this payment history.',
+        );
+      }
     }
 
     // 2. Fetch payments for this specific member ID
@@ -1370,10 +1421,7 @@ export class PaymentsService {
     }
 
     // 3. Generate Receipt Number
-    const receiptNumber = await this.generateReceiptNumber(
-      this.prisma,
-      'ONL-',
-    );
+    const receiptNumber = await this.generateReceiptNumber(this.prisma, 'ONL-');
 
     // 4. Create Payment
     const newPayment = await this.prisma.payment.create({

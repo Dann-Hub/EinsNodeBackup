@@ -62,7 +62,7 @@ export class AcademicYearsService {
 
   // ⚡ THE AUTOMATED CRON JOB ⚡
   // Runs at 00:00 (midnight) on September 1st, every year.
-  @Cron('1 16 1 7 *')
+  @Cron('0 0 1 9 *')
   async handleAutomatedAcademicYearRollover() {
     const currentYear = new Date().getFullYear(); // e.g., 2026
     const nextYear = currentYear + 1; // e.g., 2027

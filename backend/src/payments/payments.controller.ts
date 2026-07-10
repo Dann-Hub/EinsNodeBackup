@@ -23,6 +23,8 @@ import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { Public } from '../auth/public.decorator';
+import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { PaymentsService } from './payments.service';
@@ -78,13 +80,15 @@ export class PaymentsController {
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
   async downloadReceipt(
     @Param('identifier') identifier: string,
+    @CurrentUser() user: AuthUser,
     @Res() res: Response,
   ) {
-    return this.paymentsService.generateReceipt(identifier, res);
+    return this.paymentsService.generateReceipt(identifier, res, user);
   }
 
   // Public by design (this is what the receipt QR code hits) — throttled
   // since receipt numbers are otherwise a walkable ID space.
+  @Public()
   @Get('verify/:receiptNumber')
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 5, ttl: 60000 } })
@@ -161,23 +165,26 @@ export class PaymentsController {
     @Param('identifier') identifier: string,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.paymentsService.findMemberHistoryByIdentifier(
-      identifier,
-      user,
-    );
+    return this.paymentsService.findMemberHistoryByIdentifier(identifier, user);
   }
 
   //********** PAYSTACK ************//
+  // PUBLIC: anonymous payers on /pay start checkout here. OptionalJwtAuthGuard
+  // populates req.user for logged-in payers so the audit log can attribute them.
+  @Public()
   @Post('initialize')
+  @UseGuards(OptionalJwtAuthGuard)
   async initialize(
     @Body() dto: CreatePaymentDto,
-    // Add the question mark after user to make it optional ▼
     @Req() req: { user?: ActiveUserPayload },
   ) {
     // Use optional chaining just in case
     return await this.paymentsService.initializePayment(dto, req?.user);
   }
 
+  // PUBLIC: called by Paystack's servers — authenticity is enforced by the
+  // HMAC signature check over the raw body, not by a session.
+  @Public()
   @Post('webhook')
   async webhook(
     @Headers('x-paystack-signature') signature: string,

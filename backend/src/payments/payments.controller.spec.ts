@@ -138,11 +138,28 @@ describe('PaymentsController', () => {
       jest.spyOn(console, 'log').mockImplementation(() => undefined);
       service.handleWebhook.mockResolvedValue({ received: true });
       const body = { event: 'charge.success' } as never;
+      const rawBody = Buffer.from('{"event":"charge.success"}');
+      const req = { rawBody } as never;
 
-      const result = await controller.webhook('sig-123', body);
+      const result = await controller.webhook('sig-123', body, req);
 
-      expect(service.handleWebhook).toHaveBeenCalledWith(body, 'sig-123');
+      expect(service.handleWebhook).toHaveBeenCalledWith(
+        body,
+        'sig-123',
+        rawBody,
+      );
       expect(result).toEqual({ received: true });
+      jest.restoreAllMocks();
+    });
+
+    it('rejects a webhook whose raw body is missing', async () => {
+      jest.spyOn(console, 'log').mockImplementation(() => undefined);
+      const body = { event: 'charge.success' } as never;
+
+      await expect(
+        controller.webhook('sig-123', body, {} as never),
+      ).rejects.toThrow('Missing request body');
+      expect(service.handleWebhook).not.toHaveBeenCalled();
       jest.restoreAllMocks();
     });
   });
