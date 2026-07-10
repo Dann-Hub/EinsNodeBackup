@@ -131,8 +131,8 @@ describe('PaymentsService', () => {
       expect(tx.payment.aggregate).toHaveBeenCalledWith({
         where: {
           memberId: 'member-1',
-          paymentType: 'DUES',
-          academicYear: '2025/2026',
+          paymentType: { equals: 'DUES', mode: 'insensitive' },
+          academicYear: { equals: '2025/2026', mode: 'insensitive' },
         },
         _sum: { amount: true },
       });
@@ -196,7 +196,7 @@ describe('PaymentsService', () => {
       const where = prisma.payment.findMany.mock.calls[0][0].where;
       expect(where.AND).toEqual(
         expect.arrayContaining([
-          { academicYear: '2025/2026' },
+          { academicYear: { equals: '2025/2026', mode: 'insensitive' } },
           expect.objectContaining({ OR: expect.any(Array) }),
           {
             member: {

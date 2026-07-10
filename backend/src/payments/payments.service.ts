@@ -166,8 +166,18 @@ export class PaymentsService {
     }
 
     // 2. Direct Payment Filters
-    if (academicYear) where.AND.push({ academicYear });
-    if (paymentType) where.AND.push({ paymentType });
+    // Case-insensitive/trimmed to match how these values are validated against
+    // BillConfiguration at payment-creation time (see getExpectedAmount) — an
+    // exact-match filter here would silently exclude otherwise-matching
+    // payments whose stored casing/whitespace differs from the filter input.
+    if (academicYear)
+      where.AND.push({
+        academicYear: { equals: academicYear, mode: 'insensitive' },
+      });
+    if (paymentType)
+      where.AND.push({
+        paymentType: { equals: paymentType, mode: 'insensitive' },
+      });
     // 3. Status Filter (CRITICAL: Normalize to Uppercase for Enum)
     if (filters.paymentStatus) {
       const status = filters.paymentStatus.toUpperCase() as PaymentStatus;
@@ -246,8 +256,15 @@ export class PaymentsService {
       const aggregate = await tx.payment.aggregate({
         where: {
           memberId: member.id,
-          paymentType: dto.paymentType,
-          academicYear: dto.academicYear, // Ensure your schema has this field or uses it in purpose
+          // Case-insensitive/trimmed: matches getExpectedAmount's lookup, so a
+          // prior payment recorded with different casing/whitespace for the
+          // same type/year still counts toward this total (an exact match
+          // here would under-count and could wrongly leave someone PARTIAL).
+          paymentType: { equals: dto.paymentType.trim(), mode: 'insensitive' },
+          academicYear: {
+            equals: dto.academicYear.trim(),
+            mode: 'insensitive',
+          },
         },
         _sum: { amount: true },
       });
@@ -776,8 +793,13 @@ export class PaymentsService {
           const prev = await tx.payment.aggregate({
             where: {
               memberId: member.id,
-              paymentType: data.type,
-              academicYear: data.academicYear,
+              // See the equivalent case-insensitive/trimmed match in create()
+              // above — keeps bulk-uploaded rows consistent with it.
+              paymentType: { equals: data.type.trim(), mode: 'insensitive' },
+              academicYear: {
+                equals: data.academicYear.trim(),
+                mode: 'insensitive',
+              },
             },
             _sum: { amount: true },
           });
