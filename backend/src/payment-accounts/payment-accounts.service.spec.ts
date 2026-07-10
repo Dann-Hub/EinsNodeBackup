@@ -83,6 +83,7 @@ describe('PaymentAccountsService', () => {
       expect(paystackService.listBanks).toHaveBeenCalledWith({
         country: 'ghana',
         type: 'mobile_money',
+        currency: 'GHS',
       });
     });
 
@@ -92,6 +93,7 @@ describe('PaymentAccountsService', () => {
       expect(paystackService.listBanks).toHaveBeenCalledWith({
         country: 'ghana',
         type: 'ghipss',
+        currency: 'GHS',
       });
     });
   });

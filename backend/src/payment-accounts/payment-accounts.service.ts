@@ -34,6 +34,9 @@ export class PaymentAccountsService {
       country: 'ghana',
       // Paystack's Ghana channel types: mobile-money wallets vs GhIPSS banks.
       type: channel === 'bank' ? 'ghipss' : 'mobile_money',
+      // Without the currency filter Paystack returns USD variants of the
+      // same banks, duplicating bank codes in the list.
+      currency: GHANA_CURRENCY,
     });
   }
 
