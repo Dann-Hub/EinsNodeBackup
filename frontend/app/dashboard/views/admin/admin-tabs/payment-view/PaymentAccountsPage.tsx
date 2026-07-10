@@ -44,6 +44,18 @@ function maskAccountNumber(accountNumber: string) {
     return `•••• ${accountNumber.slice(-4)}`;
 }
 
+async function errorFromResponse(res: Response) {
+    const body = await res.json().catch(() => null);
+    const message = Array.isArray(body?.message)
+        ? body.message.join(', ')
+        : body?.message;
+    return new Error(
+        typeof message === 'string' && message
+            ? `HTTP ${res.status}: ${message}`
+            : `HTTP ${res.status}`,
+    );
+}
+
 export default function PaymentAccountsPage() {
     const [accounts, setAccounts] = useState<PaymentAccount[]>([]);
     const [loading, setLoading] = useState(true);
@@ -60,7 +72,7 @@ export default function PaymentAccountsPage() {
             const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payment-accounts`, {
                 credentials: 'include',
             });
-            if (!res.ok) throw new Error();
+            if (!res.ok) throw await errorFromResponse(res);
             const data = await res.json();
             setAccounts(data);
         } catch (err) {
@@ -82,7 +94,7 @@ export default function PaymentAccountsPage() {
                 const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payment-accounts/banks`, {
                     credentials: 'include',
                 });
-                if (!res.ok) throw new Error();
+                if (!res.ok) throw await errorFromResponse(res);
                 const data = await res.json();
                 setBanks(data);
             } catch (err) {
@@ -118,7 +130,7 @@ export default function PaymentAccountsPage() {
                     bankCode: form.settlementBank,
                 }),
             });
-            if (!res.ok) throw new Error();
+            if (!res.ok) throw await errorFromResponse(res);
             const data = await res.json();
             setResolvedName(data.account_name);
             toast.success(`Account confirmed: ${data.account_name}`);
@@ -153,10 +165,7 @@ export default function PaymentAccountsPage() {
                     percentageCharge: Number(form.percentageCharge),
                 }),
             });
-            if (!res.ok) {
-                const body = await res.json().catch(() => null);
-                throw new Error(body?.message ?? 'Failed to create payment account');
-            }
+            if (!res.ok) throw await errorFromResponse(res);
             toast.success('Payment account created');
             setForm(initialForm);
             setResolvedName(null);
@@ -178,7 +187,7 @@ export default function PaymentAccountsPage() {
                 credentials: 'include',
                 body: JSON.stringify({ isActive: !account.isActive }),
             });
-            if (!res.ok) throw new Error();
+            if (!res.ok) throw await errorFromResponse(res);
             const updated = await res.json();
             setAccounts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
             toast.success(`${updated.businessName} ${updated.isActive ? 'activated' : 'deactivated'}`);
