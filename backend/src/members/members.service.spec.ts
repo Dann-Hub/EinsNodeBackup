@@ -313,6 +313,28 @@ describe('MembersService', () => {
       });
       expect(result.message).toMatch(/deleted/i);
     });
+
+    it('turns a foreign-key violation (existing payment history) into a clear Conflict', async () => {
+      prisma.member.findFirst.mockResolvedValue({
+        id: 'm1',
+        firstName: 'Ama',
+        lastName: 'Owusu',
+        user: null,
+      });
+      prisma.member.delete.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('FK violation', {
+          code: 'P2003',
+          clientVersion: 'test',
+        }),
+      );
+
+      await expect(
+        service.remove('UE123456', activeUser, req),
+      ).rejects.toThrow(ConflictException);
+      await expect(
+        service.remove('UE123456', activeUser, req),
+      ).rejects.toThrow(/payment records/i);
+    });
   });
 
   describe('getPaymentHistory', () => {

@@ -52,6 +52,13 @@ export class MembersService {
           `A member with this ${field} already exists in the system.`,
         );
       }
+
+      if (error.code === 'P2003') {
+        throw new ConflictException(
+          'This member has existing payment records and cannot be deleted. ' +
+            'Set their membership status to SUSPENDED or DECEASED instead to remove them from active rosters while keeping their payment history intact.',
+        );
+      }
     }
     throw error;
   }
@@ -276,9 +283,13 @@ export class MembersService {
   ): Promise<{ message: string }> {
     const member = await this.findOne(identifier);
 
-    await this.prisma.member.delete({
-      where: { id: member.id },
-    });
+    try {
+      await this.prisma.member.delete({
+        where: { id: member.id },
+      });
+    } catch (error) {
+      this.handlePrismaError(error);
+    }
 
     // Passed req as the 4th argument
     await this.auditLogs.createLog(
