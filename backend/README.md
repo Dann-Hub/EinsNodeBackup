@@ -1,6 +1,6 @@
 # EinsNode Backend API Engine ⚙️
 
-This is the NestJS core backend engine for **EinsNode**. It acts as the centralized API gateway, handles relational data persistence with Prisma and PostgreSQL, supports real-time WebSockets, generates dynamic PDF receipts with security verification QR codes, and processes Excel file streaming.
+This is the NestJS core backend engine for **EinsNode**. It acts as the centralized API gateway, handles relational data persistence with Prisma and PostgreSQL, generates dynamic PDF receipts with security verification QR codes, and processes Excel file streaming.
 
 ---
 
@@ -9,7 +9,6 @@ This is the NestJS core backend engine for **EinsNode**. It acts as the centrali
 - **Robust REST API:** Designed with modular NestJS Architecture (`Module`, `Controller`, `Service` pattern).
 - **Relational Data Mapping:** Powered by Prisma Client connected to a PostgreSQL database.
 - **Advanced Auth System:** Handles JWT-based logins, passing tokens strictly via secure, HTTP-only client-side cookies. Includes role-based checks (`SUPER_ADMIN`, `ADMIN`, `MEMBER`, `PATRON`).
-- **Real-Time Notification Hub:** Emits WebSocket notifications upon updates (e.g. data refreshes on dashboard pages).
 - **Office Document Parser:** Processes high-throughput member uploads and reports downloads utilizing `ExcelJS` and `SheetJS (XLSX)`.
 - **Dynamic PDF Receipt Engine:** Custom drafts PDF payment receipts containing a secure verification QR code.
 - **Audit Trails:** Automatic logging for critical administrator actions for auditability.
@@ -22,7 +21,6 @@ This is the NestJS core backend engine for **EinsNode**. It acts as the centrali
 - **Database Access:** [Prisma ORM v7](https://prisma.io) with custom PostgreSQL database connection pool management (`@prisma/adapter-pg` & `pg`).
 - **Authorization Guarding:** `@nestjs/jwt`, `@nestjs/passport`, and `passport-jwt`.
 - **Document Exporters:** `exceljs`, `xlsx` (SheetJS), and `pdfkit` (PDF Generation).
-- **Socket Streamer:** `@nestjs/websockets` & `@nestjs/platform-socket.io`.
 - **Validators:** `class-validator` and `class-transformer` for strict payload validation.
 
 ---
@@ -76,17 +74,6 @@ This is the NestJS core backend engine for **EinsNode**. It acts as the centrali
 | `/payments` | `GET` | Admin / Super Admin | Retrieve comprehensive payments report. |
 | `/export/members` | `GET` | Admin / Super Admin | Download Excel file containing all members data. |
 | `/export/payments` | `GET` | Admin / Super Admin | Download Excel file containing all payments data. |
-
----
-
-## 📡 WebSockets Gateway (`/dashboard`)
-
-The system establishes a WebSocket namespace on `/dashboard` (powered by Socket.io) for pushing real-time UI data updates.
-
-### Emitted Events:
-- **`admin_dashboard_updated`:** Sent to clients when system metrics change (e.g. new user register, payments received).
-- **`dashboard_updated:${userId}`:** Sent to target member clients when their payments or details are modified.
-- **`global_dashboard_updated`:** Broadcast globally when system settings, events, or announcements change.
 
 ---
 

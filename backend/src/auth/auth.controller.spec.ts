@@ -1,7 +1,6 @@
 import { Response } from 'express';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
-import { DashboardGateway } from '../dashboard/dashboard.gateway';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { RegisterDto } from './dto/register.dto';
 import { AuthUser } from './interfaces/auth-user.interface';
@@ -15,7 +14,6 @@ describe('AuthController', () => {
     resetPassword: jest.Mock;
     updatePassword: jest.Mock;
   };
-  let gateway: { emitAdminUpdate: jest.Mock };
   let auditLogs: { createLog: jest.Mock };
   let res: { cookie: jest.Mock; clearCookie: jest.Mock };
 
@@ -33,18 +31,16 @@ describe('AuthController', () => {
       resetPassword: jest.fn(),
       updatePassword: jest.fn(),
     };
-    gateway = { emitAdminUpdate: jest.fn() };
     auditLogs = { createLog: jest.fn().mockResolvedValue(undefined) };
     res = { cookie: jest.fn(), clearCookie: jest.fn() };
     controller = new AuthController(
       authService as unknown as AuthService,
-      gateway as unknown as DashboardGateway,
       auditLogs as unknown as AuditLogsService,
     );
   });
 
   describe('register', () => {
-    it('returns the new user, audits the registration and pings the dashboard', async () => {
+    it('returns the new user and audits the registration', async () => {
       authService.register.mockResolvedValue(user);
 
       const result = await controller.register({} as RegisterDto);
@@ -57,17 +53,6 @@ describe('AuthController', () => {
         'u1',
         expect.stringContaining('kofi@example.com'),
       );
-      expect(gateway.emitAdminUpdate).toHaveBeenCalled();
-    });
-
-    it('survives a websocket failure without failing the request', async () => {
-      authService.register.mockResolvedValue(user);
-      gateway.emitAdminUpdate.mockImplementation(() => {
-        throw new Error('socket down');
-      });
-      jest.spyOn(console, 'error').mockImplementation(() => undefined);
-
-      await expect(controller.register({} as RegisterDto)).resolves.toBe(user);
     });
   });
 

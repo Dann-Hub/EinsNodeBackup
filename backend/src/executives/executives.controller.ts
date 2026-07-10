@@ -19,14 +19,10 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Public } from '../auth/public.decorator';
-import { DashboardGateway } from '../dashboard/dashboard.gateway'; // <-- 1. Import Gateway
 
 @Controller('executives')
 export class ExecutivesController {
-  constructor(
-    private readonly executivesService: ExecutivesService,
-    private readonly dashboardGateway: DashboardGateway, // <-- 2. Inject Gateway
-  ) {}
+  constructor(private readonly executivesService: ExecutivesService) {}
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -34,10 +30,6 @@ export class ExecutivesController {
   @HttpCode(HttpStatus.CREATED)
   async create(@Body() createExecutiveDto: CreateExecutiveDto) {
     const executive = await this.executivesService.create(createExecutiveDto);
-
-    // ⚡ REAL-TIME TRIGGERS ⚡
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
 
     return executive;
   }
@@ -71,10 +63,6 @@ export class ExecutivesController {
       updateExecutiveDto,
     );
 
-    // ⚡ REAL-TIME TRIGGERS ⚡
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
-
     return updatedExecutive;
   }
 
@@ -84,9 +72,5 @@ export class ExecutivesController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(@Param('identifier') identifier: string) {
     await this.executivesService.remove(identifier);
-
-    // ⚡ REAL-TIME TRIGGERS ⚡
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
   }
 }

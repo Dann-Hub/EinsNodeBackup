@@ -1,6 +1,5 @@
 import { UsersController, AuthRequest } from './users.controller';
 import { UsersService } from './users.service';
-import { DashboardGateway } from '../dashboard/dashboard.gateway';
 import { UpdateUserDto } from './dto/update-user.dto';
 
 describe('UsersController', () => {
@@ -11,7 +10,6 @@ describe('UsersController', () => {
     update: jest.Mock;
     remove: jest.Mock;
   };
-  let gateway: { emitAdminUpdate: jest.Mock; emitUserUpdate: jest.Mock };
 
   const req = {
     user: { id: 'admin-1', email: 'admin@example.com' },
@@ -24,11 +22,7 @@ describe('UsersController', () => {
       update: jest.fn(),
       remove: jest.fn(),
     };
-    gateway = { emitAdminUpdate: jest.fn(), emitUserUpdate: jest.fn() };
-    controller = new UsersController(
-      service as unknown as UsersService,
-      gateway as unknown as DashboardGateway,
-    );
+    controller = new UsersController(service as unknown as UsersService);
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
   });
 
@@ -50,8 +44,6 @@ describe('UsersController', () => {
     const result = await controller.update('u1', dto, req);
 
     expect(service.update).toHaveBeenCalledWith('u1', dto, req.user, req);
-    expect(gateway.emitAdminUpdate).toHaveBeenCalled();
-    expect(gateway.emitUserUpdate).toHaveBeenCalledWith('u1');
     expect(result).toBe(updated);
   });
 
@@ -61,7 +53,5 @@ describe('UsersController', () => {
     await controller.remove('u1', req);
 
     expect(service.remove).toHaveBeenCalledWith('u1', req.user, req);
-    expect(gateway.emitAdminUpdate).toHaveBeenCalled();
-    expect(gateway.emitUserUpdate).toHaveBeenCalledWith('u1');
   });
 });

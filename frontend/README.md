@@ -1,6 +1,6 @@
 # EinsNode Frontend Portal Client 💻
 
-This is the Next.js client web portal for **EinsNode**. It provides a fully responsive UI utilizing Tailwind CSS v4, role-based page flow, global authentication contexts, real-time WebSocket dashboard syncs, and dynamic PDF receipt viewing & verification.
+This is the Next.js client web portal for **EinsNode**. It provides a fully responsive UI utilizing Tailwind CSS v4, role-based page flow, global authentication contexts, and dynamic PDF receipt viewing & verification.
 
 ---
 
@@ -10,7 +10,6 @@ This is the Next.js client web portal for **EinsNode**. It provides a fully resp
 - **Tailwind CSS v4 Styling:** Modern styling system leveraging Tailwind CSS v4 features.
 - **Secure Authentication Flow:** Interacts with the backend via secure cookies. State management tracks roles (`SUPER_ADMIN`, `ADMIN`, `MEMBER`, `PATRON`) to control client features.
 - **Global Context state (`useAuth`):** Keeps track of session state, loading indicators, and handles session validation by pinging the backend's `/auth/me` endpoint.
-- **Real-Time Data Refreshing:** Embeds a `GlobalSocketListener` component that catches events like `global_dashboard_updated` via WebSockets, automatically refreshing Next.js Server Components with `router.refresh()` without hard-reloading the page.
 - **Toast Notifications:** Standardized messaging and feedback loops handled globally with `sonner`.
 
 ---
@@ -20,7 +19,6 @@ This is the Next.js client web portal for **EinsNode**. It provides a fully resp
 - **Framework:** [Next.js v16](https://nextjs.org/) (App Router)
 - **Library:** [React v19](https://react.dev/)
 - **Styling Engine:** Tailwind CSS v4 with `@tailwindcss/postcss`
-- **Real-Time Client:** `socket.io-client`
 - **Alert Messages:** `sonner`
 - **Utilities:** `jwt-decode` for client side JWT mapping
 
@@ -34,7 +32,7 @@ frontend/
 │   ├── admin/              # Administrator dashboards & controls
 │   ├── dashboard/          # Common user/admin landing layouts
 │   ├── forgot-password/    # Password recovery request page
-│   ├── hooks/              # Custom hooks (e.g. useDashboardSocket)
+│   ├── hooks/              # Custom hooks
 │   ├── login/              # Sign-in portal page
 │   ├── member/             # Individual member views & profiles
 │   ├── payment/            # Payment list & receipt download pages
@@ -46,7 +44,6 @@ frontend/
 │   ├── Header.tsx          # Header component
 │   ├── Footer.tsx          # Footer component
 │   ├── Navbar.tsx          # Navigation sidebar / list
-│   └── GlobalSocketListener.tsx # Real-time global socket listener
 ├── context/
 │   └── AuthContext.tsx     # Session management and auth status
 └── utils/                  # Helper functions
@@ -70,25 +67,6 @@ import { useAuth } from '@/context/AuthContext';
 
 const { user, logout, isAuthenticated, isLoading } = useAuth();
 ```
-
----
-
-## 📡 Real-Time Synchronizers
-
-The portal utilizes WebSockets to keep UI widgets up to date when administrative events or payments occur.
-
-### Custom Hook: `useDashboardSocket`
-The `useDashboardSocket` hook opens a connection to the `/dashboard` socket namespace and listens to target broadcast events:
-```tsx
-useDashboardSocket(eventName, onUpdateCallback);
-```
-
-### Server Components Refresher: `GlobalSocketListener`
-The `GlobalSocketListener` is embedded directly into the root `RootLayout`. It listens for `global_dashboard_updated` from the backend and calls:
-```tsx
-router.refresh();
-```
-This tells Next.js to fetch the latest state for Server Components on the current route, providing instant UI changes without hard-refreshing or wiping client state.
 
 ---
 
@@ -117,6 +95,5 @@ pnpm build
 # Start production server
 pnpm start
 ```
-
 
 editing sekfo vercel

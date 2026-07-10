@@ -20,15 +20,11 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Public } from '../auth/public.decorator';
-import { DashboardGateway } from '../dashboard/dashboard.gateway';
 import type { AuthRequest } from '../users/users.controller'; // <-- 2. Imported AuthRequest type
 
 @Controller('dues-config')
 export class DuesConfigController {
-  constructor(
-    private readonly duesConfigService: DuesConfigService,
-    private readonly dashboardGateway: DashboardGateway,
-  ) {}
+  constructor(private readonly duesConfigService: DuesConfigService) {}
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -42,9 +38,6 @@ export class DuesConfigController {
       createDuesConfigDto,
       req.user,
     );
-
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
 
     return config;
   }
@@ -98,8 +91,6 @@ export class DuesConfigController {
       req.user,
     );
 
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
     return updatedConfig;
   }
 
@@ -113,7 +104,5 @@ export class DuesConfigController {
     @Request() req: AuthRequest,
   ) {
     await this.duesConfigService.remove(year, itemName, req.user);
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
   }
 }

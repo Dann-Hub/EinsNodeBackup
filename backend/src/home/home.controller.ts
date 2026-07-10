@@ -17,16 +17,12 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Public } from '../auth/public.decorator';
-import { DashboardGateway } from '../dashboard/dashboard.gateway';
 import { imageUploadOptions } from '../storage/image-upload.options';
 import type { AuthRequest } from '../users/users.controller';
 
 @Controller('home')
 export class HomeController {
-  constructor(
-    private readonly homeService: HomeService,
-    private readonly dashboardGateway: DashboardGateway,
-  ) {}
+  constructor(private readonly homeService: HomeService) {}
 
   // PUBLIC: registered member count, chapter count, founding year for the homepage stats strip
   @Public()
@@ -58,10 +54,6 @@ export class HomeController {
     }
 
     const result = await this.homeService.setHeroImage(file, req.user);
-
-    // ⚡ REAL-TIME TRIGGERS
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
 
     return result;
   }

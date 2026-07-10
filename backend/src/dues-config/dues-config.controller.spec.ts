@@ -1,6 +1,5 @@
 import { DuesConfigController } from './dues-config.controller';
 import { DuesConfigService } from './dues-config.service';
-import { DashboardGateway } from '../dashboard/dashboard.gateway';
 import { AuthRequest } from '../users/users.controller';
 
 describe('DuesConfigController', () => {
@@ -13,7 +12,6 @@ describe('DuesConfigController', () => {
     update: jest.Mock;
     remove: jest.Mock;
   };
-  let gateway: { emitAdminUpdate: jest.Mock; emitGlobalUpdate: jest.Mock };
 
   const req = {
     user: { id: 'admin-1', email: 'admin@example.com' },
@@ -28,14 +26,12 @@ describe('DuesConfigController', () => {
       update: jest.fn(),
       remove: jest.fn(),
     };
-    gateway = { emitAdminUpdate: jest.fn(), emitGlobalUpdate: jest.fn() };
     controller = new DuesConfigController(
       service as unknown as DuesConfigService,
-      gateway as unknown as DashboardGateway,
     );
   });
 
-  it('create delegates with the acting user and broadcasts updates', async () => {
+  it('create delegates with the acting user', async () => {
     const config = { id: 'cfg-1' };
     service.create.mockResolvedValue(config);
     const dto = { itemName: 'Dues', amount: 100 };
@@ -43,8 +39,6 @@ describe('DuesConfigController', () => {
     const result = await controller.create(dto, req);
 
     expect(service.create).toHaveBeenCalledWith(dto, req.user);
-    expect(gateway.emitAdminUpdate).toHaveBeenCalled();
-    expect(gateway.emitGlobalUpdate).toHaveBeenCalled();
     expect(result).toBe(config);
   });
 
@@ -67,7 +61,7 @@ describe('DuesConfigController', () => {
     });
   });
 
-  it('update delegates and broadcasts updates', async () => {
+  it('update delegates', async () => {
     service.update.mockResolvedValue({ id: 'cfg-1' });
     const dto = { amount: 120 };
 
@@ -79,15 +73,13 @@ describe('DuesConfigController', () => {
       dto,
       req.user,
     );
-    expect(gateway.emitGlobalUpdate).toHaveBeenCalled();
   });
 
-  it('remove delegates and broadcasts updates', async () => {
+  it('remove delegates', async () => {
     service.remove.mockResolvedValue(undefined);
 
     await controller.remove('2025/2026', 'Dues', req);
 
     expect(service.remove).toHaveBeenCalledWith('2025/2026', 'Dues', req.user);
-    expect(gateway.emitAdminUpdate).toHaveBeenCalled();
   });
 });

@@ -25,15 +25,11 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Public } from '../auth/public.decorator';
-import { DashboardGateway } from '../dashboard/dashboard.gateway';
 import type { AuthRequest } from '../users/users.controller'; // <-- 2. Imported AuthRequest type
 
 @Controller('events')
 export class EventsController {
-  constructor(
-    private readonly eventsService: EventsService,
-    private readonly dashboardGateway: DashboardGateway,
-  ) {}
+  constructor(private readonly eventsService: EventsService) {}
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -44,10 +40,6 @@ export class EventsController {
     @Request() req: AuthRequest, // <-- 3. Extracted req
   ) {
     const event = await this.eventsService.create(dto, req.user);
-
-    // ⚡ REAL-TIME TRIGGERS
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
 
     return event;
   }
@@ -100,10 +92,6 @@ export class EventsController {
   ) {
     const updated = await this.eventsService.update(id, dto, req.user);
 
-    // ⚡ REAL-TIME TRIGGERS
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
-
     return updated;
   }
 
@@ -127,10 +115,6 @@ export class EventsController {
       req.user,
     );
 
-    // ⚡ REAL-TIME TRIGGERS
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
-
     return updated;
   }
 
@@ -143,10 +127,6 @@ export class EventsController {
     @Request() req: AuthRequest, // <-- Extracted req
   ) {
     const removed = await this.eventsService.remove(id, req.user);
-
-    // ⚡ REAL-TIME TRIGGERS
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitGlobalUpdate();
 
     return removed;
   }

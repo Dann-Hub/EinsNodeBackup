@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 EinsNode is a Membership, Dues, and Payment Management System (monorepo) for student associations,
-professional organizations, and community clubs. Real-time dashboard via WebSockets, PDF receipt
+professional organizations, and community clubs. PDF receipt
 generation with QR verification, Excel-based bulk member import/export, role-based access control.
 
 A pnpm workspace (`pnpm-workspace.yaml`) with two packages:
@@ -17,7 +17,7 @@ workspace and not wired into the app's build/deploy pipeline yet.
 
 For deep implementation reference beyond this file, see `docs/README.md` — it links to
 `docs/backend.md` (every controller route, guard, and request/response shape), `docs/database.md`
-(full Prisma schema), and `docs/frontend.md` (routing map, auth gating, real-time sync), and lists
+(full Prisma schema), and `docs/frontend.md` (routing map, auth gating), and lists
 known bugs found while documenting the source.
 
 ## Commands
@@ -83,9 +83,6 @@ Key cross-cutting facts (see `docs/backend.md` for the full route-by-route refer
   support). Roles: `SUPER_ADMIN`, `ADMIN`, `PATRON`, `MEMBER` (`RolesGuard` + `@Roles(...)`).
   `OptionalJwtAuthGuard` exists for routes that must stay reachable anonymously but should recognize a
   logged-in caller when present.
-- The `dashboard` module hosts the Socket.io gateway; other modules call into it (e.g.
-  `DashboardGateway.emitAdminUpdate()`) to broadcast `global_dashboard_updated` after mutations, which
-  is what drives the frontend's real-time refresh.
 - Photo uploads (`members/:identifier/photo`, `home/hero-image`) go straight to Google Cloud Storage,
   not local disk — required because Cloud Run's filesystem is ephemeral. `GCS_BUCKET_NAME` must be set
   or these endpoints 500.
@@ -109,10 +106,6 @@ Key cross-cutting facts (see `docs/backend.md` for the full route-by-route refer
   There's no shared axios client with interceptors — most call sites hit the backend directly with
   `NEXT_PUBLIC_BACKEND_API_URL` (baked in at build time, since `NEXT_PUBLIC_*` vars are inlined into
   the client bundle — pass it as a Docker build arg, not just a runtime env var).
-- Real-time updates: `app/hooks/useDashboardSocket.ts` (generic socket.io subscription hook) +
-  `components/GlobalSocketListener.tsx` (mounted in the dashboard layout, listens for
-  `global_dashboard_updated`, calls `router.refresh()` to re-run Server Components on the current
-  route without a full reload).
 - Path alias `@/*` maps to `frontend/*` (see `tsconfig.json`).
 
 ### Database

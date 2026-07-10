@@ -29,7 +29,7 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 
 ## auth
 
-`backend/src/auth/auth.controller.ts` + `auth.service.ts`. Handles registration, login/logout, password reset, and self password change. Publishes real-time dashboard updates on register/login via `DashboardGateway.emitAdminUpdate()`.
+`backend/src/auth/auth.controller.ts` + `auth.service.ts`. Handles registration, login/logout, password reset, and self password change.
 
 | Method | Path | Guard | Purpose |
 |---|---|---|---|
@@ -112,7 +112,7 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 
 ## dashboard
 
-`dashboard/dashboard.controller.ts` + `dashboard.service.ts` + `dashboard.gateway.ts`. Aggregated admin statistics, plus the Socket.io gateway used for live-updating the frontend dashboard. Entire REST controller is `SUPER_ADMIN`/`ADMIN` only.
+`dashboard/dashboard.controller.ts` + `dashboard.service.ts`. Aggregated admin statistics. Entire REST controller is `SUPER_ADMIN`/`ADMIN` only.
 
 | Method | Path | Roles | Purpose |
 |---|---|---|---|
@@ -123,20 +123,6 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 
 Controller-level guard: `@UseGuards(JwtAuthGuard, RolesGuard)` on the class; `statistics` is open to both SUPER_ADMIN and ADMIN, the other three are ADMIN-only (comment in source notes this could be relaxed per-method).
 
-### WebSocket gateway (`DashboardGateway`)
-
-Namespace: `/dashboard` (Socket.io), CORS restricted to `CORS_ORIGIN`, credentials enabled. This gateway defines **outbound emit helpers only** — it has no `@SubscribeMessage` handlers, i.e. it doesn't listen for any client-sent events; it's injected into other modules' services/controllers purely to broadcast after a write.
-
-| Event | Emitted by | Payload | Meaning |
-|---|---|---|---|
-| `dashboard_updated:{userId}` | `emitUserUpdate(userId)` | none | A specific user's own data changed (e.g. their payment/profile was updated). Called from payments, users. |
-| `admin_dashboard_updated` | `emitAdminUpdate()` | none | Aggregate admin stats changed (new member/payment/user/etc.). Called from nearly every write path across auth, members, payments, users, positions, executives, events, announcements, academic-years, dues-config, home. |
-| `global_dashboard_updated` | `emitGlobalUpdate()` | none | Public-facing data changed (announcements, events, positions, home hero image, academic year rollover, dues config). |
-
-Clients are expected to connect to the `dashboard` namespace and listen for these three event names; none carry a payload beyond (for the user-scoped one) the room/event name itself encoding the user id.
-
----
-
 ## home
 
 `home/home.controller.ts` + `home.service.ts`. Backs the public homepage's stats strip and hero image; hero image is stored via `SystemSetting` rows, not a dedicated table.
@@ -145,7 +131,7 @@ Clients are expected to connect to the `dashboard` namespace and listen for thes
 |---|---|---|---|
 | GET | `/home/stats` | none (public) | `{ memberCount, chapterCount, foundingYear }` — `chapterCount`/`foundingYear` come from `SystemSetting` keys `CHAPTER_COUNT`/`FOUNDING_YEAR`, `memberCount` is a live `Member` count. |
 | GET | `/home/hero-image` | none (public) | `{ url }` from `SystemSetting` key `HERO_IMAGE_URL`. |
-| POST | `/home/hero-image` | `JwtAuthGuard, RolesGuard` — SUPER_ADMIN, ADMIN | Uploads a new hero image (`FileInterceptor('image', imageUploadOptions)`) to GCS `hero-images/` and updates the setting. Emits `admin_dashboard_updated` + `global_dashboard_updated`. |
+| POST | `/home/hero-image` | `JwtAuthGuard, RolesGuard` — SUPER_ADMIN, ADMIN | Uploads a new hero image (`FileInterceptor('image', imageUploadOptions)`) to GCS `hero-images/` and updates the setting. |
 
 ---
 
@@ -263,7 +249,7 @@ Entire controller is gated `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(SUPE
 
 Controller-level `@UseGuards(JwtAuthGuard, RolesGuard)` — **every route requires authentication**, even the "active" lookup (unlike most other reference-data GETs in this API, which tend to be public).
 
-**Scheduled job**: `AcademicYearsService.handleAutomatedAcademicYearRollover()` is a `@Cron('0 0 1 9 *')` job (`@nestjs/schedule`) — runs at midnight on September 1st each year. It auto-creates and activates the next `YYYY/YYYY` academic year if not already present, then emits `admin_dashboard_updated` + `global_dashboard_updated`.
+**Scheduled job**: `AcademicYearsService.handleAutomatedAcademicYearRollover()` is a `@Cron('0 0 1 9 *')` job (`@nestjs/schedule`) — runs at midnight on September 1st each year. It auto-creates and activates the next `YYYY/YYYY` academic year if not already present.
 
 ---
 

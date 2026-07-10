@@ -18,7 +18,6 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
-import { DashboardGateway } from '../dashboard/dashboard.gateway';
 
 export interface AuthRequest extends ExpressRequest {
   user: {
@@ -33,10 +32,7 @@ export interface AuthRequest extends ExpressRequest {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.SUPER_ADMIN)
 export class UsersController {
-  constructor(
-    private readonly usersService: UsersService,
-    private readonly dashboardGateway: DashboardGateway,
-  ) {}
+  constructor(private readonly usersService: UsersService) {}
 
   @Get()
   @HttpCode(HttpStatus.OK)
@@ -65,9 +61,6 @@ export class UsersController {
     // FIX: Pass 'req' as the 4th argument to match the service's signature
     const updatedUser = await this.usersService.update(id, dto, req.user, req);
 
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitUserUpdate(id);
-
     return updatedUser;
   }
 
@@ -81,8 +74,5 @@ export class UsersController {
 
     // FIX: Pass 'req' as the 3rd argument to match the service's signature
     await this.usersService.remove(id, req.user, req);
-
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitUserUpdate(id);
   }
 }

@@ -1,7 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { EventsController } from './events.controller';
 import { EventsService } from './events.service';
-import { DashboardGateway } from '../dashboard/dashboard.gateway';
 import { AuthRequest } from '../users/users.controller';
 
 describe('EventsController', () => {
@@ -17,7 +16,6 @@ describe('EventsController', () => {
     getStats: jest.Mock;
     uploadThumbnail: jest.Mock;
   };
-  let gateway: { emitAdminUpdate: jest.Mock; emitGlobalUpdate: jest.Mock };
 
   const req = {
     user: { id: 'admin-1', email: 'admin@example.com' },
@@ -41,22 +39,16 @@ describe('EventsController', () => {
       getStats: jest.fn(),
       uploadThumbnail: jest.fn(),
     };
-    gateway = { emitAdminUpdate: jest.fn(), emitGlobalUpdate: jest.fn() };
-    controller = new EventsController(
-      service as unknown as EventsService,
-      gateway as unknown as DashboardGateway,
-    );
+    controller = new EventsController(service as unknown as EventsService);
   });
 
-  it('create delegates with the acting user and broadcasts updates', async () => {
+  it('create delegates with the acting user', async () => {
     const dto = { title: 'General Meeting', startDate: '2026-08-01' };
     service.create.mockResolvedValue(event);
 
     const result = await controller.create(dto, req);
 
     expect(service.create).toHaveBeenCalledWith(dto, req.user);
-    expect(gateway.emitAdminUpdate).toHaveBeenCalled();
-    expect(gateway.emitGlobalUpdate).toHaveBeenCalled();
     expect(result).toBe(event);
   });
 
@@ -65,7 +57,6 @@ describe('EventsController', () => {
 
     await expect(controller.findAll()).resolves.toEqual([event]);
     expect(service.findAll).toHaveBeenCalled();
-    expect(gateway.emitAdminUpdate).not.toHaveBeenCalled();
   });
 
   it('getUpcoming delegates to the service', async () => {
@@ -102,7 +93,7 @@ describe('EventsController', () => {
     expect(service.findOne).toHaveBeenCalledWith('event-1');
   });
 
-  it('update delegates with the acting user and broadcasts updates', async () => {
+  it('update delegates with the acting user', async () => {
     const dto = { title: 'Updated' };
     const updated = { ...event, ...dto };
     service.update.mockResolvedValue(updated);
@@ -110,23 +101,19 @@ describe('EventsController', () => {
     const result = await controller.update('event-1', dto, req);
 
     expect(service.update).toHaveBeenCalledWith('event-1', dto, req.user);
-    expect(gateway.emitAdminUpdate).toHaveBeenCalled();
-    expect(gateway.emitGlobalUpdate).toHaveBeenCalled();
     expect(result).toBe(updated);
   });
 
-  it('remove delegates with the acting user and broadcasts updates', async () => {
+  it('remove delegates with the acting user', async () => {
     service.remove.mockResolvedValue(event);
 
     const result = await controller.remove('event-1', req);
 
     expect(service.remove).toHaveBeenCalledWith('event-1', req.user);
-    expect(gateway.emitAdminUpdate).toHaveBeenCalled();
-    expect(gateway.emitGlobalUpdate).toHaveBeenCalled();
     expect(result).toBe(event);
   });
 
-  it('uploadThumbnail delegates with the acting user and broadcasts updates', async () => {
+  it('uploadThumbnail delegates with the acting user', async () => {
     const file = { originalname: 'banner.png' } as Express.Multer.File;
     const updated = { ...event, thumbnailUrl: 'https://cdn/event.png' };
     service.uploadThumbnail.mockResolvedValue(updated);
@@ -138,8 +125,6 @@ describe('EventsController', () => {
       file,
       req.user,
     );
-    expect(gateway.emitAdminUpdate).toHaveBeenCalled();
-    expect(gateway.emitGlobalUpdate).toHaveBeenCalled();
     expect(result).toBe(updated);
   });
 
@@ -152,16 +137,13 @@ describe('EventsController', () => {
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(service.uploadThumbnail).not.toHaveBeenCalled();
-    expect(gateway.emitAdminUpdate).not.toHaveBeenCalled();
   });
 
-  it('does not broadcast when the service create rejects', async () => {
+  it('propagates errors when the service create rejects', async () => {
     service.create.mockRejectedValue(new Error('boom'));
 
     await expect(
       controller.create({ title: 'x', startDate: '2026-08-01' }, req),
     ).rejects.toThrow('boom');
-    expect(gateway.emitAdminUpdate).not.toHaveBeenCalled();
-    expect(gateway.emitGlobalUpdate).not.toHaveBeenCalled();
   });
 });

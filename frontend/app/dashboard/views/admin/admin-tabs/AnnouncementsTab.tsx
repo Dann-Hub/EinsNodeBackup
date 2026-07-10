@@ -6,7 +6,6 @@ import {
     Megaphone, Plus, Pencil, Trash2, X, AlertCircle,
     Loader2, Eye, EyeOff, Clock, Inbox
 } from 'lucide-react';
-import { useDashboardSocket } from '@/app/hooks/useDashboardSocket';
 
 // --- TYPES ---
 interface Announcement {
@@ -78,9 +77,6 @@ export default function AnnouncementsTab() {
         }, 0);
         return () => clearTimeout(timer);
     }, [fetchAnnouncements]);
-
-    // Real-time refresh when another admin mutates data
-    useDashboardSocket('global_dashboard_updated', fetchAnnouncements);
 
     // --- HANDLERS ---
     const openCreateModal = () => {

@@ -32,14 +32,10 @@ import type { ActiveUserPayload } from '../common/types/active-user.type';
 import type { PaystackWebhookEvent } from './payments.types';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentFilterDto } from './dto/payment-filter.dto';
-import { DashboardGateway } from '../dashboard/dashboard.gateway';
 
 @Controller('payments')
 export class PaymentsController {
-  constructor(
-    private readonly paymentsService: PaymentsService,
-    private readonly dashboardGateway: DashboardGateway,
-  ) {}
+  constructor(private readonly paymentsService: PaymentsService) {}
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -52,8 +48,6 @@ export class PaymentsController {
     const payment = await this.paymentsService.create(dto, user, req);
 
     // Trigger real-time updates
-    this.dashboardGateway.emitAdminUpdate();
-    this.dashboardGateway.emitUserUpdate(user.id);
 
     return payment;
   }
@@ -136,8 +130,6 @@ export class PaymentsController {
       user,
       req,
     );
-
-    this.dashboardGateway.emitAdminUpdate();
 
     return results;
   }

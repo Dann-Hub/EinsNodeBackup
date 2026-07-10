@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
-import { useDashboardSocket } from '@/app/hooks/useDashboardSocket';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
     faPlus, faEdit, faTrash, faTimes, faCalendarAlt,
@@ -130,8 +129,6 @@ export default function EventsTab() {
     useEffect(() => {
         fetchData();
     }, [fetchData]);
-
-    useDashboardSocket('global_dashboard_updated', fetchData);
 
     // --- Derived list based on the active filter ---
     const filteredEvents = events.filter((ev) => {

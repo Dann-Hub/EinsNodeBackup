@@ -1,7 +1,7 @@
 # Frontend Reference
 
 Covers implementation details not already in `frontend/README.md` (which has the file-tree overview,
-tech stack, and local run instructions). This file documents the routing map, auth gating, real-time
+tech stack, and local run instructions). This file documents the routing map, auth gating,
 sync, and page-level behavior as implemented in the source.
 
 ## Routing map
@@ -48,12 +48,6 @@ Sub-areas under `/dashboard`:
 - Consumed via `useAuth()` anywhere in the tree; throws if used outside `AuthProvider`.
 
 No direct fetch/axios wrapper exists for auth — `AuthContext` calls `fetch` directly rather than going through a shared API client.
-
-## Real-time dashboard sync
-
-- `app/hooks/useDashboardSocket.ts`: opens one `socket.io-client` connection per `(eventName)` (via `io(NEXT_PUBLIC_BACKEND_API_URL, { withCredentials: true })`), subscribes to `eventName`, and invokes a callback ref on each message. The callback is held in a `useRef` and deliberately excluded from the effect's dependency array so that passing a new inline callback on every render does not tear down and reopen the socket.
-- `components/GlobalSocketListener.tsx`: a no-render (`return null`) component mounted inside both branches of `dashboard/layout.tsx`. It subscribes to the single event `global_dashboard_updated` and calls Next's `router.refresh()` on receipt, which re-runs Server Components on the current route without a full page reload or client state loss. It does not currently show a toast on update (there's a commented-out `toast(...)` call left in place).
-- No other page currently calls `useDashboardSocket` directly outside this global listener, so all real-time UI updates today are just "refetch the current route," not fine-grained per-widget socket handling.
 
 ## API layer
 
