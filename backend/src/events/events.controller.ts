@@ -19,6 +19,7 @@ import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { Public } from '../auth/public.decorator';
 import { DashboardGateway } from '../dashboard/dashboard.gateway';
 import type { AuthRequest } from '../users/users.controller'; // <-- 2. Imported AuthRequest type
 
@@ -46,18 +47,22 @@ export class EventsController {
     return event;
   }
 
+  // PUBLIC: event listings are shown on the marketing homepage
+  @Public()
   @Get()
   @HttpCode(HttpStatus.OK)
   findAll() {
     return this.eventsService.findAll();
   }
 
+  @Public()
   @Get('upcoming')
   @HttpCode(HttpStatus.OK)
   getUpcoming() {
     return this.eventsService.getUpcoming();
   }
 
+  @Public()
   @Get('past')
   @HttpCode(HttpStatus.OK)
   getPast() {
@@ -72,6 +77,7 @@ export class EventsController {
     return this.eventsService.getStats();
   }
 
+  @Public()
   @Get(':id')
   @HttpCode(HttpStatus.OK)
   findOne(@Param('id', ParseUUIDPipe) id: string) {

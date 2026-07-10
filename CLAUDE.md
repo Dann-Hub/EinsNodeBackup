@@ -72,11 +72,13 @@ One NestJS module per domain, each typically with its own `.controller.ts` + `.s
 re-importing).
 
 Key cross-cutting facts (see `docs/backend.md` for the full route-by-route reference):
-- Global prefix `/api`, set in `main.ts`. The only global cross-cutting piece is `ValidationPipe({
-  whitelist: true, transform: true })` — **there is no global auth guard**. `JwtAuthGuard` /
-  `RolesGuard` are applied per-controller/route via `@UseGuards(...)`; a route with no explicit guard
-  is unauthenticated by default. Always check the guard decorators on a route before assuming it's
-  protected.
+- Global prefix `/api`, set in `main.ts`. Global cross-cutting pieces: `ValidationPipe({
+  whitelist: true, transform: true })` in `main.ts`, plus `JwtAuthGuard` and `RolesGuard` registered
+  as `APP_GUARD`s in `app.module.ts` — **every route requires a valid JWT by default**. Routes that
+  must stay reachable anonymously (login/register, public homepage data, `/pay` pricing, Paystack
+  init/webhook, receipt verification) opt out with `@Public()` (`auth/public.decorator.ts`). Many
+  controllers also still apply `@UseGuards(JwtAuthGuard, RolesGuard)` per-route; that's redundant but
+  harmless on top of the global guards.
 - JWT auth reads the token **only from an httpOnly `access_token` cookie** (no `Authorization: Bearer`
   support). Roles: `SUPER_ADMIN`, `ADMIN`, `PATRON`, `MEMBER` (`RolesGuard` + `@Roles(...)`).
   `OptionalJwtAuthGuard` exists for routes that must stay reachable anonymously but should recognize a

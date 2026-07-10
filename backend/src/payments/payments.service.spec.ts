@@ -24,6 +24,7 @@ describe('PaymentsService', () => {
       groupBy: jest.Mock;
     };
     member: { findFirst: jest.Mock };
+    user: { findUnique: jest.Mock };
     billConfiguration: { findMany: jest.Mock };
     $transaction: jest.Mock;
   };
@@ -74,6 +75,7 @@ describe('PaymentsService', () => {
         groupBy: jest.fn().mockResolvedValue([]),
       },
       member: { findFirst: jest.fn() },
+      user: { findUnique: jest.fn() },
       billConfiguration: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest
         .fn()
@@ -153,9 +155,7 @@ describe('PaymentsService', () => {
 
       const payment = await service.create(dto(10), activeUser);
 
-      expect(payment.receiptNumber).toMatch(
-        /^\d{2}-000042-\d{4}-[0-9A-F]{6}$/,
-      );
+      expect(payment.receiptNumber).toMatch(/^\d{2}-000042-\d{4}-[0-9A-F]{6}$/);
       expect(tx.$queryRaw).toHaveBeenCalled();
     });
 
@@ -260,12 +260,17 @@ describe('PaymentsService', () => {
 
     it('lets a member view their own payment history', async () => {
       const owner = { id: 'user-1', role: UserRole.MEMBER } as AuthUser;
+      // Ownership resolves through User.memberId, not Member.userId
+      prisma.user.findUnique.mockResolvedValue({ memberId: 'member-1' });
 
       const result = await service.findMemberHistoryByIdentifier(
         'UE123456',
         owner,
       );
 
+      expect(prisma.user.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'user-1' } }),
+      );
       expect(result).toEqual([{ id: 'pay-1' }]);
     });
 
@@ -274,11 +279,21 @@ describe('PaymentsService', () => {
         id: 'user-2',
         role: UserRole.MEMBER,
       } as AuthUser;
+      prisma.user.findUnique.mockResolvedValue({ memberId: 'member-2' });
 
       await expect(
         service.findMemberHistoryByIdentifier('UE123456', otherMember),
       ).rejects.toThrow(ForbiddenException);
       expect(prisma.payment.findMany).not.toHaveBeenCalled();
+    });
+
+    it('blocks a member whose account has no linked member record', async () => {
+      const unlinked = { id: 'user-3', role: UserRole.MEMBER } as AuthUser;
+      prisma.user.findUnique.mockResolvedValue({ memberId: null });
+
+      await expect(
+        service.findMemberHistoryByIdentifier('UE123456', unlinked),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 

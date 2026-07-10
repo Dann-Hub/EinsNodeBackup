@@ -15,6 +15,7 @@ import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { Public } from '../auth/public.decorator';
 import { DashboardGateway } from '../dashboard/dashboard.gateway';
 
 @Controller('announcements')
@@ -48,6 +49,7 @@ export class AnnouncementsController {
   }
 
   // PUBLIC: used by the homepage and anyone else — only published announcements are exposed
+  @Public()
   @Get('published')
   getPublished() {
     return this.announcementsService.getPublished();

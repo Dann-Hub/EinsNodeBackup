@@ -16,6 +16,7 @@ import { HomeService } from './home.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { Public } from '../auth/public.decorator';
 import { DashboardGateway } from '../dashboard/dashboard.gateway';
 import { imageUploadOptions } from '../storage/image-upload.options';
 import type { AuthRequest } from '../users/users.controller';
@@ -28,6 +29,7 @@ export class HomeController {
   ) {}
 
   // PUBLIC: registered member count, chapter count, founding year for the homepage stats strip
+  @Public()
   @Get('stats')
   @HttpCode(HttpStatus.OK)
   getStats() {
@@ -35,6 +37,7 @@ export class HomeController {
   }
 
   // PUBLIC: the currently active homepage hero photo, if one has been set
+  @Public()
   @Get('hero-image')
   @HttpCode(HttpStatus.OK)
   getHeroImage() {

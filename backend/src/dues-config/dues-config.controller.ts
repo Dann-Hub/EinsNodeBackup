@@ -19,6 +19,7 @@ import { UpdateDuesConfigDto } from './dto/update-dues-config.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { Public } from '../auth/public.decorator';
 import { DashboardGateway } from '../dashboard/dashboard.gateway';
 import type { AuthRequest } from '../users/users.controller'; // <-- 2. Imported AuthRequest type
 
@@ -48,8 +49,10 @@ export class DuesConfigController {
     return config;
   }
 
+  // PUBLIC: the anonymous /pay page fetches active dues pricing from here
+  // (GET /dues-config?isActive=true) before a payer has any session.
+  @Public()
   @Get()
-  // @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
   async findAll(
     @Query('search') search?: string,
     @Query('year') year?: string,
@@ -64,14 +67,16 @@ export class DuesConfigController {
   }
 
   @Get('active')
-  // @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
   @HttpCode(HttpStatus.OK)
   getActive() {
     return this.duesConfigService.getActive();
   }
 
   @Get(':year')
-  // @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
   findOne(@Param('year') year: string) {
     return this.duesConfigService.findByYear(year);

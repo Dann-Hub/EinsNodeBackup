@@ -65,6 +65,19 @@ export class PaymentsService {
   }
 
   /**
+   * Resolves the Member record linked to a User account. The FK for this
+   * relation lives on User.memberId (Member.userId is a dead column that is
+   * never written — do not use it for ownership checks).
+   */
+  private async getCallerMemberId(userId: string): Promise<string | null> {
+    const caller = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { memberId: true },
+    });
+    return caller?.memberId ?? null;
+  }
+
+  /**
    * The numeric part of a receipt number used to come from
    * `tx.payment.count()` read at insert time — not atomic, so two
    * concurrent inserts could read the same count and mint the same
@@ -852,7 +865,7 @@ export class PaymentsService {
     return results;
   }
 
-  async generateReceipt(identifier: string, res: Response) {
+  async generateReceipt(identifier: string, res: Response, user: AuthUser) {
     const payment = await this.prisma.payment.findFirst({
       where: {
         OR: [
@@ -878,6 +891,17 @@ export class PaymentsService {
       throw new NotFoundException(
         `No payment history found for: ${identifier}`,
       );
+    }
+
+    // MEMBER callers may only download receipts for their own payments —
+    // admins can download any member's.
+    if (user.role === UserRole.MEMBER) {
+      const callerMemberId = await this.getCallerMemberId(user.id);
+      if (!callerMemberId || payment.memberId !== callerMemberId) {
+        throw new ForbiddenException(
+          'You are not allowed to download this receipt.',
+        );
+      }
     }
 
     const [associationName, address, phone, email, website] = await Promise.all(
@@ -1238,10 +1262,15 @@ export class PaymentsService {
 
     // MEMBER callers may only view their own payment history — admins can
     // view any member's, so this check is scoped to the MEMBER role only.
-    if (user.role === UserRole.MEMBER && member.userId !== user.id) {
-      throw new ForbiddenException(
-        'You are not allowed to view this payment history.',
-      );
+    // (Ownership is resolved via User.memberId — Member.userId is never
+    // written, so comparing against it denied members their own history.)
+    if (user.role === UserRole.MEMBER) {
+      const callerMemberId = await this.getCallerMemberId(user.id);
+      if (!callerMemberId || member.id !== callerMemberId) {
+        throw new ForbiddenException(
+          'You are not allowed to view this payment history.',
+        );
+      }
     }
 
     // 2. Fetch payments for this specific member ID
@@ -1392,10 +1421,7 @@ export class PaymentsService {
     }
 
     // 3. Generate Receipt Number
-    const receiptNumber = await this.generateReceiptNumber(
-      this.prisma,
-      'ONL-',
-    );
+    const receiptNumber = await this.generateReceiptNumber(this.prisma, 'ONL-');
 
     // 4. Create Payment
     const newPayment = await this.prisma.payment.create({
