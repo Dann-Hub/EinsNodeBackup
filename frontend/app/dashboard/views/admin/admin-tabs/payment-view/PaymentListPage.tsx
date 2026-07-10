@@ -326,7 +326,7 @@ export default function PaymentListPage() {
                         <button
                             onClick={() => setFilters({ ...filters, page: filters.page + 1 })}
                             disabled={filters.page >= meta.totalPages}
-                            className="px-4 py-2 bg-indigo-600 border border-indigo-600 rounded-xl text-[10px] font-black uppercase tracking-widest text-white hover:bg-indigo-700 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-indigo-600"
+                            className="px-4 py-2 bg-indigo-600 border border-indigo-600 rounded-xl text-[10px] font-black uppercase tracking-widest text-white hover:bg-indigo-700 transition-all disabled:bg-white disabled:border-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed disabled:hover:bg-white"
                         >
                             Next
                         </button>

@@ -17,7 +17,7 @@ interface MenuItem {
     label: string;
     icon: React.ReactNode;
     href?: string;
-    subItems?: { id: string; label: string; href: string }[];
+    subItems?: { id: string; label: string; href: string; external?: boolean }[];
 }
 
 const menuItems: MenuItem[] = [
@@ -30,7 +30,7 @@ const menuItems: MenuItem[] = [
         subItems: [
             { id: 'Summary', label: 'Summary', href: '/dashboard/payment/summary' },
             { id: 'Payment List', label: 'Payment List', href: '/dashboard/payment/list' },
-            { id: 'Verify Receipt', label: 'Verify Receipt', href: '/verify' },
+            { id: 'Verify Receipt', label: 'Verify Receipt', href: '/verify', external: true },
             { id: 'Bill Management', label: 'Bill Management', href: '/dashboard/payment/bill-management' },
             { id: 'Payment Accounts', label: 'Payment Accounts', href: '/dashboard/payment/payment-accounts' },
         ]
@@ -100,19 +100,11 @@ export default function AdminSidebar() {
                     md:translate-x-0
                 `}
             >
-                <div className="p-6 border-b border-slate-200/60 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-[#facc15] flex items-center justify-center font-black text-[#020817] shadow-lg shadow-[#facc15]/20">E</div>
-                        <div>
-                            <h2 className="text-base font-bold text-[#091530] tracking-wide">Exec HQ</h2>
-                            <p className="text-xs text-slate-500">Admin Control Panel</p>
-                        </div>
-                    </div>
-
+                <div className="p-6 border-b border-slate-200/60 flex items-center justify-end md:hidden">
                     {/* Mobile Close Button inside Sidebar */}
                     <button
                         onClick={() => setIsOpen(false)}
-                        className="md:hidden text-slate-400 hover:text-[#091530] transition-colors"
+                        className="text-slate-400 hover:text-[#091530] transition-colors"
                         aria-label="Close Menu"
                     >
                         <X size={24} />
@@ -158,6 +150,8 @@ export default function AdminSidebar() {
                                                 key={sub.id}
                                                 href={sub.href}
                                                 onClick={() => setIsOpen(false)}
+                                                target={sub.external ? '_blank' : undefined}
+                                                rel={sub.external ? 'noopener noreferrer' : undefined}
                                                 className={`block w-full text-left px-4 py-2 rounded-lg text-xs font-bold transition-all ${
                                                     pathname === sub.href
                                                         ? 'text-[#020817] bg-slate-100'
