@@ -1,11 +1,12 @@
 import './globals.css';
-import { Inter } from 'next/font/google';
+import { Inter, Space_Grotesk } from 'next/font/google';
 import Footer from '@/components/Footer';
 import {AuthProvider} from "@/context/AuthContext";
 import { Toaster } from 'sonner';
 import { config } from '@fortawesome/fontawesome-svg-core';
 import '@fortawesome/fontawesome-svg-core/styles.css';
 const inter = Inter({ subsets: ['latin'] });
+const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], variable: '--font-space-grotesk' });
 
 config.autoAddCss = false;
 
@@ -25,7 +26,7 @@ export default function RootLayout({
         the main content expands to fill the middle,
         and the Footer is locked to the bottom.
       */}
-        <body className={`${inter.className} flex min-h-screen flex-col bg-gray-50`}>
+        <body className={`${inter.className} ${spaceGrotesk.variable} flex min-h-screen flex-col bg-gray-50`}>
         {/* Wrap everything inside the body with the AuthProvider */}
         <AuthProvider>
         {/*<Header />*/}
