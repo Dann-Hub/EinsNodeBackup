@@ -1,11 +1,12 @@
 import { IsNotEmpty, IsString } from 'class-validator';
 
-export class ResolveAccountDto {
+// Mirrors Paystack's own resolve API: GET /bank/resolve?account_number=..&bank_code=..
+export class ResolveAccountQueryDto {
   @IsString()
   @IsNotEmpty()
-  accountNumber: string;
+  account_number: string;
 
   @IsString()
   @IsNotEmpty()
-  bankCode: string;
+  bank_code: string;
 }

@@ -17,7 +17,7 @@ import type { AuthRequest } from '../users/users.controller';
 import { PaymentAccountsService } from './payment-accounts.service';
 import { CreatePaymentAccountDto } from './dto/create-payment-account.dto';
 import { UpdatePaymentAccountDto } from './dto/update-payment-account.dto';
-import { ResolveAccountDto } from './dto/resolve-account.dto';
+import { ResolveAccountQueryDto } from './dto/resolve-account.dto';
 import { ListBanksQueryDto } from './dto/list-banks-query.dto';
 
 @Controller('payment-accounts')
@@ -33,13 +33,16 @@ export class PaymentAccountsController {
     return this.paymentAccountsService.listBanks(query.channel);
   }
 
-  @Post('resolve')
+  // Same request/response shape as Paystack's GET /bank/resolve, so the
+  // frontend can use Paystack's documented API pattern without the secret
+  // key ever reaching the browser.
+  @Get('resolve')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  resolveAccount(@Body() dto: ResolveAccountDto) {
+  resolveAccount(@Query() query: ResolveAccountQueryDto) {
     return this.paymentAccountsService.resolveAccount(
-      dto.accountNumber,
-      dto.bankCode,
+      query.account_number,
+      query.bank_code,
     );
   }
 
