@@ -1,5 +1,5 @@
 import DuesConfigTab from '../../views/admin/admin-tabs/DuesConfigTab';
 
-export default function DuesConfigurationPage() {
+export default function BillManagementRoute() {
     return <DuesConfigTab />;
 }

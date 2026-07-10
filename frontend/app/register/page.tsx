@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { validateIdentifier } from '@/utils/validators';
+import { PROGRAMMES, departmentForProgramme } from '@/utils/programmes';
 import { toast } from 'sonner';
 
 // Import FontAwesome components and icons
@@ -68,6 +69,10 @@ export default function RegisterPage() {
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
+        if (name === 'programme') {
+            setFormData(prev => ({ ...prev, programme: value, department: departmentForProgramme(value) }));
+            return;
+        }
         setFormData(prev => ({ ...prev, [name]: value }));
     };
 
@@ -424,8 +429,31 @@ export default function RegisterPage() {
                             </div>
                         </div>
 
-                        {/* Department */}
+                        {/* Programme */}
                         <div className="space-y-1 animate-in fade-in slide-in-from-bottom-3 duration-500 fill-mode-both" style={{ animationDelay: '325ms' }}>
+                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Programme of Study</label>
+                            <div className="relative">
+                                <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
+                                    <FontAwesomeIcon icon={faBook} className="w-4 h-4" />
+                                </span>
+                                <select
+                                    name="programme"
+                                    value={formData.programme || ''}
+                                    required
+                                    onChange={handleChange}
+                                    disabled={!!dbRecord?.programme}
+                                    className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none text-sm text-[#091530] focus:border-[#facc15] focus:ring-2 focus:ring-[#facc15]/10 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed transition-all duration-200"
+                                >
+                                    <option value="" disabled>Select Programme</option>
+                                    {PROGRAMMES.map(p => (
+                                        <option key={p.programme} value={p.programme}>{p.programme}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+
+                        {/* Department (auto-filled from Programme) */}
+                        <div className="space-y-1 animate-in fade-in slide-in-from-bottom-3 duration-500 fill-mode-both" style={{ animationDelay: '400ms' }}>
                             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Department</label>
                             <div className="relative">
                                 <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
@@ -434,30 +462,9 @@ export default function RegisterPage() {
                                 <input
                                     name="department"
                                     value={formData.department || ''}
-                                    onChange={handleChange}
-                                    disabled={!!dbRecord?.department}
-                                    placeholder="Department"
-                                    className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none text-sm text-[#091530] placeholder-slate-400 focus:border-[#facc15] focus:ring-2 focus:ring-[#facc15]/10 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed transition-all duration-200"
-                                    required
-                                />
-                            </div>
-                        </div>
-
-                        {/* Programme */}
-                        <div className="space-y-1 animate-in fade-in slide-in-from-bottom-3 duration-500 fill-mode-both" style={{ animationDelay: '400ms' }}>
-                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Programme of Study</label>
-                            <div className="relative">
-                                <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-                                    <FontAwesomeIcon icon={faBook} className="w-4 h-4" />
-                                </span>
-                                <input
-                                    name="programme"
-                                    value={formData.programme || ''}
-                                    onChange={handleChange}
-                                    disabled={!!dbRecord?.programme}
-                                    placeholder="Programme"
-                                    className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none text-sm text-[#091530] placeholder-slate-400 focus:border-[#facc15] focus:ring-2 focus:ring-[#facc15]/10 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed transition-all duration-200"
-                                    required
+                                    disabled
+                                    placeholder="Auto-filled from Programme"
+                                    className="w-full pl-10 pr-4 py-3 bg-slate-100 border border-slate-200 rounded-xl outline-none text-sm text-slate-400 placeholder-slate-400 cursor-not-allowed transition-all duration-200"
                                 />
                             </div>
                         </div>

@@ -1,7 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import * as crypto from 'crypto';
-import { PaystackInitializeResponse } from './payments.types';
+import {
+  PaystackInitializeResponse,
+  PaystackBank,
+  PaystackResolveAccountResponse,
+  PaystackSubaccount,
+  PaystackListResponse,
+  PaystackSingleResponse,
+} from './payments.types';
 
 @Injectable()
 export class PaystackService {
@@ -43,6 +50,138 @@ export class PaystackService {
       `Paystack transaction initialized for ${email}: ref=${responseData.data?.reference}`,
     );
 
+    return responseData.data;
+  }
+
+  async listBanks(params: {
+    country: string;
+    type?: string;
+    currency?: string;
+  }): Promise<PaystackBank[]> {
+    const query = new URLSearchParams({ country: params.country });
+    if (params.type) query.set('type', params.type);
+    if (params.currency) query.set('currency', params.currency);
+
+    const response = await fetch(
+      `https://api.paystack.co/bank?${query.toString()}`,
+      {
+        headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
+      },
+    );
+
+    if (!response.ok) {
+      this.logger.error(`Paystack bank list failed: HTTP ${response.status}`);
+      throw new Error('Failed to fetch Paystack bank list');
+    }
+
+    const responseData =
+      (await response.json()) as PaystackListResponse<PaystackBank>;
+    return responseData.data;
+  }
+
+  async resolveAccount(accountNumber: string, bankCode: string) {
+    const query = new URLSearchParams({
+      account_number: accountNumber,
+      bank_code: bankCode,
+    });
+
+    const response = await fetch(
+      `https://api.paystack.co/bank/resolve?${query.toString()}`,
+      {
+        headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
+      },
+    );
+
+    if (!response.ok) {
+      this.logger.error(
+        `Paystack account resolve failed: HTTP ${response.status} for bank ${bankCode}`,
+      );
+      throw new Error('Failed to resolve account details');
+    }
+
+    const responseData =
+      (await response.json()) as PaystackResolveAccountResponse;
+    return responseData.data;
+  }
+
+  async createSubaccount(payload: {
+    business_name: string;
+    settlement_bank: string;
+    account_number: string;
+    percentage_charge: number;
+    description?: string;
+    currency?: string;
+  }): Promise<PaystackSubaccount> {
+    const response = await fetch('https://api.paystack.co/subaccount', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      this.logger.error(
+        `Paystack subaccount creation failed: HTTP ${response.status} for ${payload.business_name}`,
+      );
+      throw new Error('Failed to create Paystack subaccount');
+    }
+
+    const responseData =
+      (await response.json()) as PaystackSingleResponse<PaystackSubaccount>;
+
+    this.logger.log(
+      `Paystack subaccount created: ${responseData.data.subaccount_code}`,
+    );
+
+    return responseData.data;
+  }
+
+  async updateSubaccount(
+    code: string,
+    payload: Partial<{
+      business_name: string;
+      percentage_charge: number;
+      description: string;
+      active: boolean;
+    }>,
+  ): Promise<PaystackSubaccount> {
+    const response = await fetch(`https://api.paystack.co/subaccount/${code}`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      this.logger.error(
+        `Paystack subaccount update failed: HTTP ${response.status} for ${code}`,
+      );
+      throw new Error('Failed to update Paystack subaccount');
+    }
+
+    const responseData =
+      (await response.json()) as PaystackSingleResponse<PaystackSubaccount>;
+    return responseData.data;
+  }
+
+  async getSubaccount(code: string): Promise<PaystackSubaccount> {
+    const response = await fetch(`https://api.paystack.co/subaccount/${code}`, {
+      headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
+    });
+
+    if (!response.ok) {
+      this.logger.error(
+        `Paystack subaccount fetch failed: HTTP ${response.status} for ${code}`,
+      );
+      throw new Error('Failed to fetch Paystack subaccount');
+    }
+
+    const responseData =
+      (await response.json()) as PaystackSingleResponse<PaystackSubaccount>;
     return responseData.data;
   }
 

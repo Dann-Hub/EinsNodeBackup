@@ -18,6 +18,7 @@ import { EventsModule } from './events/events.module';
 import { ExecutivesModule } from './executives/executives.module';
 import { HomeModule } from './home/home.module';
 import { MembersModule } from './members/members.module';
+import { PaymentAccountsModule } from './payment-accounts/payment-accounts.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PositionsModule } from './positions/positions.module';
 import { ReportsModule } from './reports/reports.module';
@@ -50,6 +51,7 @@ import { ScheduleModule } from '@nestjs/schedule';
     ExecutivesModule,
     HomeModule,
     MembersModule,
+    PaymentAccountsModule,
     PaymentsModule,
     PositionsModule,
     ReportsModule,

@@ -14,7 +14,7 @@ import {
 import PaymentSummaryPage from "./payment-view/PaymentSummaryPage";
 import PaymentListPage from "./payment-view/PaymentListPage";
 import RecordPaymentPage from "./payment-view/RecordPaymentPage";
-import VerifyReceiptPage from "./payment-view/VerifyReceiptPage";
+import VerifyReceiptPage from "@/app/verify/VerifyReceiptPage";
 
 type PaymentSubView = 'summary' | 'ledger' | 'record' | 'verify';
 
