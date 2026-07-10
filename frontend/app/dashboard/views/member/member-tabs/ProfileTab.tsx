@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from 'react';
+import Image from 'next/image';
 import {
     User, Mail, Phone, BookOpen, GraduationCap,
     Fingerprint, MapPin, ShieldCheck, IdCard,
@@ -172,14 +173,16 @@ const MemberProfile = () => {
                             {/* Base Image */}
                             {/* Replace your current base image logic with this */}
                             {hasValidPhoto ? (
-                                <img
+                                <Image
                                     src={
                                         member.photoUrl!.startsWith('http')
                                             ? member.photoUrl!
                                             : `${API_BASE}${member.photoUrl}`
                                     }
                                     alt="Profile"
-                                    className="w-full h-full object-cover absolute top-0 left-0"
+                                    fill
+                                    sizes="(min-width: 768px) 12rem, 9rem"
+                                    className="object-cover"
                                 />
                             ) : (
                                 <User size={70} className="text-slate-600" />

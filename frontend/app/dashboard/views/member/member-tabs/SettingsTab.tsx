@@ -1,8 +1,11 @@
 'use client';
 
 import React from 'react';
-import { Camera, Mail, Lock } from 'lucide-react';
+import Image from 'next/image';
+import { Camera, Mail, Lock, User } from 'lucide-react';
 import type { Member } from '@/types';
+
+const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL;
 
 interface UserSettingsProps {
     member?: Member | null;
@@ -18,8 +21,22 @@ const UserSettings = ({ member }: UserSettingsProps) => {
             <div className="p-8 space-y-8">
                 <div className="flex items-center gap-8 p-6 bg-slate-50 rounded-xl">
                     <div className="relative">
-                        <div className="w-24 h-24 rounded-full bg-slate-200 border-4 border-white shadow-md overflow-hidden">
-                            <img src={member?.photoUrl || "/api/placeholder/100/100"} alt="profile" />
+                        <div className="relative w-24 h-24 rounded-full bg-slate-200 border-4 border-white shadow-md overflow-hidden flex items-center justify-center">
+                            {member?.photoUrl ? (
+                                <Image
+                                    src={
+                                        member.photoUrl.startsWith('http')
+                                            ? member.photoUrl
+                                            : `${API_BASE}${member.photoUrl}`
+                                    }
+                                    alt="profile"
+                                    fill
+                                    sizes="6rem"
+                                    className="object-cover"
+                                />
+                            ) : (
+                                <User size={40} className="text-slate-400" />
+                            )}
                         </div>
                         <button className="absolute bottom-0 right-0 p-2 bg-[#0f172a] text-white rounded-full hover:bg-slate-800 transition-all">
                             <Camera size={16} />
