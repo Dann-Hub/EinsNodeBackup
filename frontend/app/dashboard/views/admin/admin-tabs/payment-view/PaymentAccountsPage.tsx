@@ -135,15 +135,11 @@ export default function PaymentAccountsPage() {
         };
     }, [modalOpen, channel, bankLists]);
 
-    // Auto-resolve via Paystack's GET /bank/resolve: once a channel and a
-    // plausible number are in place, confirm the account name without an
-    // explicit button press. Calls api.paystack.co directly when
-    // NEXT_PUBLIC_PAYSTACK_SECRET_KEY is set (note: that inlines the secret
-    // key into the public JS bundle — anyone loading the site can read it);
-    // otherwise it falls back to the backend proxy, which holds the key
-    // server-side and mirrors Paystack's request/response shape. Debounced so
-    // we don't hit the resolver on every keystroke; aborted when the inputs
-    // change under it.
+    // Auto-resolve via the Paystack bank-resolve API (proxied by the backend,
+    // which holds the secret key): once a channel and a plausible number are
+    // in place, confirm the account name without an explicit button press.
+    // Debounced so we don't hit the resolver on every keystroke; aborted when
+    // the inputs change under it.
     useEffect(() => {
         if (!modalOpen || !form.settlementBank) return;
         if (form.accountNumber.replace(/\D/g, '').length < 10) return;
@@ -156,25 +152,13 @@ export default function PaymentAccountsPage() {
                     account_number: form.accountNumber,
                     bank_code: form.settlementBank,
                 });
-                const paystackKey = process.env.NEXT_PUBLIC_PAYSTACK_SECRET_KEY;
-                const res = paystackKey
-                    ? await fetch(`https://api.paystack.co/bank/resolve?${query.toString()}`, {
-                        headers: { Authorization: `Bearer ${paystackKey}` },
-                        signal: controller.signal,
-                    })
-                    : await fetch(
-                        `${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payment-accounts/resolve?${query.toString()}`,
-                        { credentials: 'include', signal: controller.signal },
-                    );
+                const res = await fetch(
+                    `${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payment-accounts/resolve?${query.toString()}`,
+                    { credentials: 'include', signal: controller.signal },
+                );
                 if (!res.ok) throw await errorFromResponse(res);
-                const body = await res.json();
-                // Paystack wraps the payload ({ status, message, data: {...} });
-                // the backend proxy returns the data object directly.
-                const accountName = body?.data?.account_name ?? body?.account_name;
-                if (typeof accountName !== 'string' || !accountName) {
-                    throw new Error('Resolve response had no account name');
-                }
-                setResolvedName(accountName);
+                const data = await res.json();
+                setResolvedName(data.account_name);
                 setResolveError(null);
             } catch (err) {
                 if (err instanceof DOMException && err.name === 'AbortError') return;
