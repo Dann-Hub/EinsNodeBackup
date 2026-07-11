@@ -14,8 +14,9 @@ import {
 } from '@nestjs/common';
 import { Request as ExpressRequest } from 'express';
 import { UserRole } from '@prisma/client';
-import { UsersService, SafeUser } from './users.service';
+import { UsersService, SafeUser, UserListResult } from './users.service';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { UserQueryDto } from './dto/user-query.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -41,11 +42,8 @@ export class UsersController {
 
   @Get()
   @HttpCode(HttpStatus.OK)
-  async findAll(
-    @Query('page') page = 1,
-    @Query('limit') limit = 20,
-  ): Promise<SafeUser[]> {
-    return this.usersService.findAll(Number(page), Number(limit));
+  async findAll(@Query() query: UserQueryDto): Promise<UserListResult> {
+    return this.usersService.findAll(query);
   }
 
   @Get(':id')
