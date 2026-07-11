@@ -76,14 +76,17 @@ export class AcademicYearsService {
       },
       {
         // Bulk updating hundreds of students might take a moment, so we extend the transaction timeout
-        timeout: 15000,
+        timeout: 30000,
       },
     );
   }
 
   // ⚡ THE AUTOMATED CRON JOB ⚡
   // Runs at 00:00 (midnight) on September 1st, every year.
-  @Cron('0 18 10 11 7 *')
+  // seconds || minutes || hour || day || month || any day of the week
+  @Cron('0 18 10 11 7 *', {
+    timeZone: 'Africa/Accra',
+  })
   async handleAutomatedAcademicYearRollover() {
     const currentYear = new Date().getFullYear(); // e.g., 2026
     const nextYear = currentYear + 1; // e.g., 2027
