@@ -157,10 +157,10 @@ Controller-level guard: `@Can('audit.view')` (no seeded position carries it — 
 
 | Method | Path | Roles | Purpose |
 |---|---|---|---|
-| GET | `/users` | ADMIN | Paginated list of users (safe projection). |
+| GET | `/users` | ADMIN | Paginated list (safe projection + linked-member summary incl. current position titles). Query params (`UserQueryDto`): `page`, `limit` (max 100), `search` (email/display name/member name/index/reference), `tab` (`all\|admins\|patrons\|executives\|members\|unlinked` — executives = linked member holds a current term, unlinked = no member record), `linked` (`any\|linked\|unlinked`), `sortBy` (`createdAt\|email\|userName\|role`), `order`. Returns `{ data, meta: { total, page, limit, totalPages, counts } }` where `counts` backs the UI quick tabs (respects `search`, ignores tab/linked filters). |
 | GET | `/users/:id` | ADMIN | Single user. |
-| PATCH | `/users/:id` | ADMIN | Update `email`/`role`/`memberId` (this is how admin creates patron accounts: register, then set role `PATRON`). |
-| DELETE | `/users/:id` | ADMIN | Delete a user. |
+| PATCH | `/users/:id` | ADMIN | Update `email`/`role`/`memberId` (this is how admin creates patron accounts: register, then set role `PATRON`). **Lockout guard**: an admin cannot change their own role (403). |
+| DELETE | `/users/:id` | ADMIN | Delete a user. **Lockout guard**: an admin cannot delete their own account (403). |
 
 Entire controller is gated `@Roles(ADMIN)` — admin-only forever, never grantable to a position.
 

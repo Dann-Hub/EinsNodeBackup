@@ -12,6 +12,8 @@ describe('UsersService', () => {
       findUnique: jest.Mock;
       update: jest.Mock;
       delete: jest.Mock;
+      count: jest.Mock;
+      groupBy: jest.Mock;
     };
   };
   let auditLogs: { createLog: jest.Mock };
@@ -26,6 +28,8 @@ describe('UsersService', () => {
         findUnique: jest.fn(),
         update: jest.fn(),
         delete: jest.fn(),
+        count: jest.fn().mockResolvedValue(0),
+        groupBy: jest.fn().mockResolvedValue([]),
       },
     };
     auditLogs = { createLog: jest.fn().mockResolvedValue(undefined) };
@@ -39,7 +43,7 @@ describe('UsersService', () => {
     it('paginates with skip/take and never selects the password hash', async () => {
       prisma.user.findMany.mockResolvedValue([]);
 
-      await service.findAll(3, 10);
+      await service.findAll({ page: 3, limit: 10 });
 
       const args = prisma.user.findMany.mock.calls[0][0];
       expect(args).toMatchObject({
@@ -50,6 +54,70 @@ describe('UsersService', () => {
       expect(args.select).toBeDefined();
       expect(args.select.password).toBeUndefined();
       expect(args.select.email).toBe(true);
+    });
+
+    it('maps quick tabs to where clauses (executives = current term holders)', async () => {
+      prisma.user.findMany.mockResolvedValue([]);
+
+      await service.findAll({ tab: 'executives' });
+
+      const where = prisma.user.findMany.mock.calls[0][0].where;
+      expect(where.AND).toContainEqual({
+        member: { executiveTerms: { some: { isCurrent: true } } },
+      });
+    });
+
+    it('searches account fields and the linked member identifiers', async () => {
+      prisma.user.findMany.mockResolvedValue([]);
+
+      await service.findAll({ search: 'UEB09' });
+
+      const where = prisma.user.findMany.mock.calls[0][0].where;
+      const searchClause = where.AND[0];
+      expect(JSON.stringify(searchClause)).toContain('indexNumber');
+      expect(JSON.stringify(searchClause)).toContain('email');
+    });
+
+    it('sorts by the requested field and returns tab counts in meta', async () => {
+      prisma.user.findMany.mockResolvedValue([]);
+      prisma.user.count.mockResolvedValue(5);
+      prisma.user.groupBy.mockResolvedValue([
+        { role: 'ADMIN', _count: { _all: 2 } },
+        { role: 'MEMBER', _count: { _all: 3 } },
+      ]);
+
+      const result = await service.findAll({ sortBy: 'email', order: 'asc' });
+
+      expect(prisma.user.findMany.mock.calls[0][0].orderBy).toEqual({
+        email: 'asc',
+      });
+      expect(result.meta.counts).toMatchObject({
+        admins: 2,
+        members: 3,
+        patrons: 0,
+      });
+    });
+  });
+
+  describe('lockout guards', () => {
+    it('rejects an admin changing their own role', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'admin-1',
+        email: 'admin@example.com',
+        role: 'ADMIN',
+      });
+
+      await expect(
+        service.update('admin-1', { role: 'MEMBER' } as never, activeUser, req),
+      ).rejects.toThrow('You cannot change your own role.');
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects an admin deleting their own account', async () => {
+      await expect(service.remove('admin-1', activeUser, req)).rejects.toThrow(
+        'You cannot delete your own account.',
+      );
+      expect(prisma.user.delete).not.toHaveBeenCalled();
     });
   });
 
