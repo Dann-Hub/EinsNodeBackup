@@ -55,9 +55,9 @@ const menuItems: MenuItem[] = [
             { id: 'Summary', label: 'Summary', href: '/dashboard/payment/summary', visible: (u) => hasPermission(u, 'payments.view') },
             { id: 'Payment List', label: 'Payment List', href: '/dashboard/payment/list', visible: (u) => hasPermission(u, 'payments.view', 'payments.record') },
             { id: 'Bill Management', label: 'Bill Management', href: '/dashboard/payment/bill-management', visible: (u) => hasPermission(u, 'bills.manage') },
-            { id: 'Payment Accounts', label: 'Payment Accounts', href: '/dashboard/payment/payment-accounts', visible: isAdmin },
+            { id: 'Payment Accounts', label: 'Payment Accounts', href: '/dashboard/payment/payment-accounts', visible: (u) => hasPermission(u, 'payment-accounts.view') },
         ],
-        visible: (u) => hasPermission(u, 'payments.view', 'payments.record', 'bills.manage'),
+        visible: (u) => hasPermission(u, 'payments.view', 'payments.record', 'bills.manage', 'payment-accounts.view'),
     },
     {
         id: 'Announcement', label: 'Announcement', icon: <AnnouncementIcon />, href: '/dashboard/announcement',

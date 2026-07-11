@@ -21,10 +21,12 @@ import { UpdatePaymentAccountDto } from './dto/update-payment-account.dto';
 import { ResolveAccountQueryDto } from './dto/resolve-account.dto';
 import { ListBanksQueryDto } from './dto/list-banks-query.dto';
 
-// Admin-only forever: Paystack subaccounts move real money and are never
-// grantable to a position permission. (Exception: GET /options is a
-// label-only picker feed for bill managers — it exposes no subaccount codes
-// and can't mutate anything.)
+// Writes are admin-only forever: Paystack subaccounts move real money, so
+// creating/updating them (and the banks/resolve helpers that only serve the
+// create form) is never grantable to a position permission. Reading is
+// grantable: payment-accounts.view opens the list/detail routes (e.g. to the
+// President), and GET /options is a label-only picker feed for bill managers
+// — it exposes no subaccount codes and can't mutate anything.
 @Controller('payment-accounts')
 export class PaymentAccountsController {
   constructor(
@@ -61,15 +63,13 @@ export class PaymentAccountsController {
   }
 
   @Get()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Can('payment-accounts.view')
   findAll() {
     return this.paymentAccountsService.findAll();
   }
 
   @Get(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Can('payment-accounts.view')
   findOne(@Param('id') id: string) {
     return this.paymentAccountsService.findOne(id);
   }
