@@ -305,7 +305,7 @@ describe('PaymentAccountsService', () => {
       );
     });
 
-    it('sums received payments and splits settlements into settled vs pending', async () => {
+    it('derives pending settlement as net received minus what Paystack has settled', async () => {
       prisma.payment.findMany.mockResolvedValue([
         // Exact split stored at record time.
         {
@@ -346,8 +346,9 @@ describe('PaymentAccountsService', () => {
       expect(stats.settlements).toEqual({
         totalSettled: 150,
         settledCount: 2,
-        pendingSettlement: 20,
-        pendingCount: 1,
+        // netReceived (154) minus totalSettled (150); Paystack's own
+        // pending batch (20) is irrelevant to the figure.
+        pendingSettlement: 4,
         lastSettlementDate: '2026-07-08T00:00:00.000Z',
       });
       expect(paystackService.listSettlements).toHaveBeenCalledWith({
@@ -355,6 +356,22 @@ describe('PaymentAccountsService', () => {
         page: 1,
         perPage: 100,
       });
+    });
+
+    it('clamps pending settlement at zero when settled exceeds net received', async () => {
+      prisma.payment.findMany.mockResolvedValue([
+        { amount: '100', metadata: null }, // 30% estimate → net 70
+      ]);
+      paystackService.listSettlements.mockResolvedValue({
+        status: true,
+        message: 'ok',
+        data: [settlement('success', 7500)], // GHS 75 settled
+        meta: { total: 1, skipped: 0, perPage: 100, page: 1, pageCount: 1 },
+      });
+
+      const stats = await service.getStats('acct-1');
+
+      expect(stats.settlements?.pendingSettlement).toBe(0);
     });
 
     it('reports hasEstimates false when every row carries a stored split', async () => {

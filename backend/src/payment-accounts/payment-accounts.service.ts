@@ -131,14 +131,11 @@ export class PaymentAccountsService {
 
     let totalSettled = 0;
     let settledCount = 0;
-    let pendingSettlement = 0;
-    let pendingCount = 0;
     let lastSettlementDate: string | null = null;
 
     for (const s of settlements ?? []) {
-      const amount = (s.effective_amount ?? s.total_amount ?? 0) / 100;
       if (s.status === 'success') {
-        totalSettled += amount;
+        totalSettled += (s.effective_amount ?? s.total_amount ?? 0) / 100;
         settledCount += 1;
         if (
           s.settlement_date &&
@@ -146,13 +143,18 @@ export class PaymentAccountsService {
         ) {
           lastSettlementDate = s.settlement_date;
         }
-      } else if (s.status !== 'failed') {
-        // pending/processing: Paystack has batched the money but not paid
-        // it out yet — the "to be settled" figure.
-        pendingSettlement += amount;
-        pendingCount += 1;
       }
     }
+
+    // Everything the account has earned that Paystack hasn't paid out yet.
+    // Derived from our own net figure rather than summing Paystack's
+    // pending/processing batches, which would miss charges Paystack hasn't
+    // batched into a settlement at all. Clamped: fee rounding on estimated
+    // rows can push the difference a few pesewas below zero.
+    const pendingSettlement = Math.max(
+      0,
+      roundMoney(netReceived - totalSettled),
+    );
 
     return {
       totalReceived: roundMoney(totalReceived),
@@ -167,10 +169,9 @@ export class PaymentAccountsService {
       // say "unavailable" instead of a misleading zero.
       settlements: settlements
         ? {
-            totalSettled,
+            totalSettled: roundMoney(totalSettled),
             settledCount,
             pendingSettlement,
-            pendingCount,
             lastSettlementDate,
           }
         : null,
