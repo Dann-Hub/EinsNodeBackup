@@ -29,6 +29,13 @@ const nextConfig: NextConfig = {
                 hostname: 'storage.googleapis.com',
                 pathname: '/**',
             },
+            {
+                // Default member portraits come from the university SIS,
+                // addressed by reference number (see utils/memberPhoto.ts).
+                protocol: 'https',
+                hostname: 'sis.uenr.edu.gh',
+                pathname: '/Theacademictrackerqueue/Studentphotos/**',
+            },
         ],
     },
 };
