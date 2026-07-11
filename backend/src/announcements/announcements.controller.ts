@@ -6,36 +6,44 @@ import {
   Patch,
   Param,
   Delete,
-  UseGuards,
+  Req,
 } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import type { Request } from 'express';
 import { AnnouncementsService } from './announcements.service';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { RolesGuard } from '../auth/roles.guard';
-import { Roles } from '../auth/roles.decorator';
+import { Can } from '../auth/can.decorator';
 import { Public } from '../auth/public.decorator';
+import { CurrentUser } from '../auth/current-user.decorator';
+import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 
+// Split rights: announcements.create covers drafting and editing content,
+// announcements.publish covers making things public (the published flag) and
+// deleting. The service enforces the flag-level rules using the permissions
+// PermissionsGuard attaches to request.user.
 @Controller('announcements')
 export class AnnouncementsController {
   constructor(private readonly announcementsService: AnnouncementsService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  async create(@Body() createAnnouncementDto: CreateAnnouncementDto) {
+  @Can('announcements.create')
+  async create(
+    @Body() createAnnouncementDto: CreateAnnouncementDto,
+    @CurrentUser() user: AuthUser,
+    @Req() req: Request,
+  ) {
     const announcement = await this.announcementsService.create(
       createAnnouncementDto,
+      user,
+      req,
     );
 
     return announcement;
   }
 
-  // ADMIN ONLY: Can see all announcements, including unpublished drafts
+  // Includes unpublished drafts — anyone who can draft or publish may list them
   @Get()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('announcements.create', 'announcements.publish')
   findAll() {
     return this.announcementsService.findAll();
   }
@@ -49,32 +57,36 @@ export class AnnouncementsController {
 
   // ALL USERS: Can read a specific announcement
   @Get(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER, UserRole.PATRON)
   findOne(@Param('id') id: string) {
     return this.announcementsService.findOne(id);
   }
 
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('announcements.create', 'announcements.publish')
   async update(
     @Param('id') id: string,
     @Body() updateAnnouncementDto: UpdateAnnouncementDto,
+    @CurrentUser() user: AuthUser,
+    @Req() req: Request,
   ) {
     const updated = await this.announcementsService.update(
       id,
       updateAnnouncementDto,
+      user,
+      req,
     );
 
     return updated;
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  async remove(@Param('id') id: string) {
-    const removed = await this.announcementsService.remove(id);
+  @Can('announcements.publish')
+  async remove(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Req() req: Request,
+  ) {
+    const removed = await this.announcementsService.remove(id, user, req);
 
     return removed;
   }

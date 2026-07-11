@@ -45,22 +45,85 @@ async function seedProfilePhotoUrl(): Promise<string | undefined> {
 async function main() {
   console.log('🌱 Starting database seed...');
 
-  // 1. Seed Positions
-  const positions = [
-    'President',
-    'Vice President',
-    'General Secretary',
-    'Financial Secretary',
-    'Women Commissioner',
-    'Organizer',
-    'Public Relations Officer',
-    'Member',
+  // 1. Seed Positions with their default permission grants (from the
+  // code-defined catalog in backend/src/auth/permissions.ts). Titles are
+  // GESA's actual vocabulary ("Organizer", "Women Commissioner") — the
+  // rights map onto them. Admin can still edit any position's permissions
+  // afterwards; positions with no rights (e.g. "Member") are display-only.
+  const positions: { title: string; permissions: string[] }[] = [
+    {
+      title: 'President',
+      permissions: [
+        'bills.manage',
+        'payments.view',
+        'reports.view',
+        'members.view',
+        'announcements.create',
+        'announcements.publish',
+        'events.manage',
+      ],
+    },
+    {
+      // Same as President minus bills.manage
+      title: 'Vice President',
+      permissions: [
+        'payments.view',
+        'reports.view',
+        'members.view',
+        'announcements.create',
+        'announcements.publish',
+        'events.manage',
+      ],
+    },
+    {
+      title: 'General Secretary',
+      permissions: [
+        'members.view',
+        'members.manage',
+        'announcements.create',
+        'announcements.publish',
+      ],
+    },
+    {
+      title: 'Financial Secretary',
+      permissions: [
+        'bills.manage',
+        'payments.record',
+        'payments.view',
+        'payments.export',
+        'reports.view',
+      ],
+    },
+    {
+      // Treasurer: records and views money but doesn't set bills
+      title: 'Treasurer',
+      permissions: ['payments.record', 'payments.view', 'reports.view'],
+    },
+    {
+      title: 'Women Commissioner',
+      permissions: ['members.view', 'announcements.create'],
+    },
+    {
+      // Organizing Secretary duties
+      title: 'Organizer',
+      permissions: ['events.manage', 'members.view'],
+    },
+    {
+      // PRO duties
+      title: 'Public Relations Officer',
+      permissions: [
+        'announcements.create',
+        'announcements.publish',
+        'events.manage',
+      ],
+    },
+    { title: 'Member', permissions: [] },
   ];
-  for (const title of positions) {
+  for (const { title, permissions } of positions) {
     await prisma.position.upsert({
       where: { title },
-      update: {},
-      create: { title },
+      update: { permissions },
+      create: { title, permissions },
     });
   }
 
@@ -86,16 +149,16 @@ async function main() {
     });
   }
 
-  // 4. Seed Super Admin
+  // 4. Seed Admin (SUPER_ADMIN was collapsed into ADMIN)
   const hashedPassword = await bcrypt.hash('Admin123!', 10);
   await prisma.user.upsert({
     where: { email: 'admin@einsnode.com' },
-    update: { password: hashedPassword },
+    update: { password: hashedPassword, role: UserRole.ADMIN },
     create: {
       email: 'admin@einsnode.com',
       password: hashedPassword,
       userName: 'System Administrator',
-      role: UserRole.SUPER_ADMIN,
+      role: UserRole.ADMIN,
     },
   });
 
@@ -206,6 +269,90 @@ async function main() {
           isCurrent: true,
         },
       });
+    }
+  }
+
+  // 8. Seed one demo login per permission tier (same spirit as the
+  // admin@einsnode.com account above — documented in the README). The
+  // executive's access comes from a current Treasurer term, not their role:
+  // ending that term is what revokes it.
+  const demoAccounts: {
+    indexNumber: string;
+    email: string;
+    password: string;
+    firstName: string;
+    lastName: string;
+    role: UserRole;
+    position?: string;
+  }[] = [
+    {
+      indexNumber: 'TESTEXEC01',
+      email: 'testexec@example.com',
+      password: 'TestExec1!',
+      firstName: 'Test',
+      lastName: 'Executive',
+      role: UserRole.MEMBER,
+      position: 'Treasurer',
+    },
+    {
+      indexNumber: 'TESTPAT01',
+      email: 'testpatron@example.com',
+      password: 'TestPat1!',
+      firstName: 'Test',
+      lastName: 'Patron',
+      role: UserRole.PATRON,
+    },
+    {
+      indexNumber: 'TESTMEM01',
+      email: 'testmember@example.com',
+      password: 'TestMem1!',
+      firstName: 'Test',
+      lastName: 'Member',
+      role: UserRole.MEMBER,
+    },
+  ];
+
+  for (const acct of demoAccounts) {
+    const member = await prisma.member.upsert({
+      where: { indexNumber: acct.indexNumber },
+      update: {},
+      create: {
+        indexNumber: acct.indexNumber,
+        firstName: acct.firstName,
+        lastName: acct.lastName,
+      },
+    });
+
+    const demoPassword = await bcrypt.hash(acct.password, 10);
+    await prisma.user.upsert({
+      where: { email: acct.email },
+      update: { password: demoPassword, role: acct.role, memberId: member.id },
+      create: {
+        email: acct.email,
+        password: demoPassword,
+        userName: `${acct.firstName} ${acct.lastName}`,
+        role: acct.role,
+        memberId: member.id,
+      },
+    });
+
+    if (acct.position) {
+      const position = await prisma.position.findUniqueOrThrow({
+        where: { title: acct.position },
+      });
+      const currentTerm = await prisma.executive.findFirst({
+        where: { memberId: member.id, positionId: position.id, isCurrent: true },
+      });
+      if (!currentTerm) {
+        await prisma.executive.create({
+          data: {
+            memberId: member.id,
+            positionId: position.id,
+            startDate: new Date('2026-07-01'),
+            isCurrent: true,
+          },
+        });
+      }
     }
   }
 

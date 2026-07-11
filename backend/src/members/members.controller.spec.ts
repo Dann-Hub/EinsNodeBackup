@@ -47,30 +47,28 @@ describe('MembersController', () => {
   });
 
   describe('findOne (public route)', () => {
-    it('passes the caller role through when a token was supplied', async () => {
+    it('passes the caller through when a token was supplied (service resolves permissions)', async () => {
       service.findOneForRequest.mockResolvedValue({ id: 'm1' });
 
-      await controller.findOne('UE123456', {
+      const caller = {
         id: 'u1',
         email: 'admin@example.com',
         role: 'ADMIN',
-      } as never);
+      } as never;
+      await controller.findOne('UE123456', caller);
 
       expect(service.findOneForRequest).toHaveBeenCalledWith(
         'UE123456',
-        'ADMIN',
+        caller,
       );
     });
 
-    it('passes undefined for anonymous callers', async () => {
+    it('passes null for anonymous callers', async () => {
       service.findOneForRequest.mockResolvedValue({ id: 'm1' });
 
       await controller.findOne('UE123456', null);
 
-      expect(service.findOneForRequest).toHaveBeenCalledWith(
-        'UE123456',
-        undefined,
-      );
+      expect(service.findOneForRequest).toHaveBeenCalledWith('UE123456', null);
     });
   });
 

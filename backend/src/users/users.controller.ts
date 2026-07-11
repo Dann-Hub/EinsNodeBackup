@@ -29,9 +29,11 @@ export interface AuthRequest extends ExpressRequest {
   };
 }
 
+// Admin-only forever: account/role management is never grantable to a
+// position permission.
 @Controller('users')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.SUPER_ADMIN)
+@Roles(UserRole.ADMIN)
 export class UsersController {
   private readonly logger = new Logger(UsersController.name);
 

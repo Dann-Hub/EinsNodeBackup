@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 
 import { AuthService } from './auth.service';
+import { PermissionsService } from './permissions.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import type { Response } from 'express';
@@ -34,6 +35,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly auditLogs: AuditLogsService, // 2. Inject it here
+    private readonly permissionsService: PermissionsService,
   ) {}
 
   @Public()
@@ -148,10 +150,18 @@ export class AuthController {
     return { message: 'Logged out successfully' };
   }
 
+  // Returns the decoded token identity PLUS the caller's effective
+  // permissions/current positions (resolved from the DB, not the JWT) so the
+  // frontend can gate its UI. Backend guards remain the real enforcement.
   @Get('me')
   @UseGuards(JwtAuthGuard)
-  getProfile(@CurrentUser() user: AuthUser) {
-    return user;
+  async getProfile(@CurrentUser() user: AuthUser) {
+    const access = await this.permissionsService.getEffectiveAccess(user);
+    return {
+      ...user,
+      permissions: access.permissions,
+      positions: access.positions,
+    };
   }
 
   @Public()

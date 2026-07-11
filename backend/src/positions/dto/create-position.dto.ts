@@ -1,5 +1,13 @@
-import { IsOptional, IsString, IsNotEmpty, Length } from 'class-validator';
+import {
+  IsArray,
+  IsIn,
+  IsOptional,
+  IsString,
+  IsNotEmpty,
+  Length,
+} from 'class-validator';
 import { Transform } from 'class-transformer';
+import { PERMISSIONS } from '../../auth/permissions';
 
 export class CreatePositionDto {
   @Transform(
@@ -18,4 +26,12 @@ export class CreatePositionDto {
   @IsString()
   @Length(0, 500)
   description?: string;
+
+  // Must come from the code-defined catalog; an empty list is a valid
+  // display-only position (e.g. course reps).
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @IsIn(PERMISSIONS, { each: true })
+  permissions?: string[];
 }

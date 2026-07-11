@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreatePositionDto } from './dto/create-position.dto';
 import { UpdatePositionDto } from './dto/update-position.dto';
 import { AuditLogsService } from '../audit-logs/audit-logs.service'; // <-- 1. Import Audit Logs
+import { PermissionsService } from '../auth/permissions.service';
 import { ActiveUserPayload } from '../common/types/active-user.type';
 
 @Injectable()
@@ -18,6 +19,7 @@ export class PositionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService, // <-- 3. Inject Audit Logs
+    private readonly permissions: PermissionsService,
   ) {}
 
   // 4. Added activeUser parameter
@@ -102,6 +104,12 @@ export class PositionsService {
       data: dto,
     });
 
+    // A permissions edit changes what every current holder of this position
+    // may do — drop cached resolutions so it applies on their next request.
+    if (dto.permissions) {
+      this.permissions.invalidate();
+    }
+
     // 5. Fire Audit Log
     void this.auditLogs
       .createLog(
@@ -133,6 +141,8 @@ export class PositionsService {
     const deletedPosition = await this.prisma.position.delete({
       where: { id: position.id },
     });
+
+    this.permissions.invalidate();
 
     // 5. Fire Audit Log
     void this.auditLogs

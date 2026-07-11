@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { PermissionsService } from './permissions.service';
 import { RegisterDto } from './dto/register.dto';
 import { AuthUser } from './interfaces/auth-user.interface';
 
@@ -15,6 +16,7 @@ describe('AuthController', () => {
     updatePassword: jest.Mock;
   };
   let auditLogs: { createLog: jest.Mock };
+  let permissions: { getEffectiveAccess: jest.Mock };
   let res: { cookie: jest.Mock; clearCookie: jest.Mock };
 
   const user = {
@@ -32,10 +34,16 @@ describe('AuthController', () => {
       updatePassword: jest.fn(),
     };
     auditLogs = { createLog: jest.fn().mockResolvedValue(undefined) };
+    permissions = {
+      getEffectiveAccess: jest
+        .fn()
+        .mockResolvedValue({ permissions: [], positions: [] }),
+    };
     res = { cookie: jest.fn(), clearCookie: jest.fn() };
     controller = new AuthController(
       authService as unknown as AuthService,
       auditLogs as unknown as AuditLogsService,
+      permissions as unknown as PermissionsService,
     );
   });
 

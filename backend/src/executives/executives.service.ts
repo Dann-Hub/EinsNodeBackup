@@ -4,8 +4,11 @@ import {
   NotFoundException,
   ConflictException,
 } from '@nestjs/common';
-// import { Executive } from '@prisma/client';
+import type { Request } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { PermissionsService } from '../auth/permissions.service';
+import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { CreateExecutiveDto } from './dto/create-executive.dto';
 import { UpdateExecutiveDto } from './dto/update-executive.dto';
 
@@ -13,9 +16,15 @@ import { UpdateExecutiveDto } from './dto/update-executive.dto';
 export class ExecutivesService {
   private readonly logger = new Logger(ExecutivesService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLogs: AuditLogsService,
+    private readonly permissions: PermissionsService,
+  ) {}
 
   // --- SMART HELPER: Resolves an executive via their student ID ---
+  // Members now keep a full term history, so prefer the current term and
+  // fall back to the most recent one.
   private async getExecutiveByIdentifier(identifier: string) {
     const executive = await this.prisma.executive.findFirst({
       where: {
@@ -23,8 +32,10 @@ export class ExecutivesService {
           OR: [{ indexNumber: identifier }, { referenceNumber: identifier }],
         },
       },
+      orderBy: [{ isCurrent: 'desc' }, { startDate: 'desc' }],
       include: {
         member: true, // Return member details alongside executive details
+        position: true,
       },
     });
 
@@ -37,7 +48,7 @@ export class ExecutivesService {
     return executive;
   }
 
-  async create(dto: CreateExecutiveDto) {
+  async create(dto: CreateExecutiveDto, actor?: AuthUser, req?: Request) {
     // 1. Resolve the member
     const member = await this.prisma.member.findFirst({
       where: {
@@ -54,32 +65,58 @@ export class ExecutivesService {
       );
     }
 
-    // 2. Prevent duplicate active roles (Optional: depending on your logic)
+    // 2. Past terms and concurrent positions are both legitimate (handovers,
+    // acting roles during a vacancy) — only a duplicate *current* term in the
+    // same position is a conflict.
     const existing = await this.prisma.executive.findFirst({
-      where: { memberId: member.id },
+      where: {
+        memberId: member.id,
+        positionId: dto.positionId,
+        isCurrent: true,
+      },
     });
 
     if (existing) {
       throw new ConflictException(
-        `This member is already registered as an executive.`,
+        `This member already holds a current term in this position.`,
       );
     }
 
-    // 3. Extract the identifier out of the DTO so Prisma doesn't trip on it
-    const executiveData = { ...dto };
-    Reflect.deleteProperty(executiveData, 'memberIdentifier');
-
+    // 3. Extract the identifier out of the DTO so Prisma doesn't trip on it.
+    // Dates arrive as ISO strings (sometimes date-only, which Prisma 7
+    // rejects for DateTime) — normalize to Date objects.
     const executive = await this.prisma.executive.create({
       data: {
-        ...executiveData,
+        positionId: dto.positionId,
+        startDate: new Date(dto.startDate),
+        endDate: dto.endDate ? new Date(dto.endDate) : undefined,
+        isCurrent: dto.isCurrent,
         memberId: member.id,
       },
-      include: { member: true },
+      include: { member: true, position: true },
     });
 
     this.logger.log(
       `Executive role created for member ${member.indexNumber || member.referenceNumber}`,
     );
+
+    // Appointment changes who holds which permissions — drop cached
+    // resolutions so it takes effect on the appointee's next request.
+    this.permissions.invalidate();
+
+    void this.auditLogs
+      .createLog(
+        'CREATE',
+        'EXECUTIVE',
+        actor,
+        executive.id,
+        `Appointed ${member.firstName} ${member.lastName} as ${executive.position.title}`,
+        { after: executive },
+        req,
+      )
+      .catch((err: unknown) =>
+        this.logger.error('Audit Log failed', String(err)),
+      );
 
     return executive;
   }
@@ -97,27 +134,58 @@ export class ExecutivesService {
     return this.getExecutiveByIdentifier(identifier);
   }
 
-  async update(identifier: string, dto: UpdateExecutiveDto) {
+  async update(
+    identifier: string,
+    dto: UpdateExecutiveDto,
+    actor?: AuthUser,
+    req?: Request,
+  ) {
     // 1. Find the actual internal database ID
     const executive = await this.getExecutiveByIdentifier(identifier);
 
-    // 2. Clone the DTO and use Reflect to safely remove the identifier
-    const updateData = { ...dto };
-    Reflect.deleteProperty(updateData, 'memberIdentifier');
+    // 2. Clone the DTO, drop the identifier, and normalize date strings
+    // (Prisma 7 rejects date-only strings for DateTime fields)
+    const updateData: {
+      positionId?: string;
+      startDate?: Date;
+      endDate?: Date;
+      isCurrent?: boolean;
+    } = {
+      positionId: dto.positionId,
+      isCurrent: dto.isCurrent,
+    };
+    if (dto.startDate) updateData.startDate = new Date(dto.startDate);
+    if (dto.endDate) updateData.endDate = new Date(dto.endDate);
 
     // 3. Update using the secure UUID
     const updated = await this.prisma.executive.update({
       where: { id: executive.id },
       data: updateData,
-      include: { member: true },
+      include: { member: true, position: true },
     });
 
     this.logger.log(`Executive role updated: ${identifier}`);
 
+    this.permissions.invalidate();
+
+    void this.auditLogs
+      .createLog(
+        'UPDATE',
+        'EXECUTIVE',
+        actor,
+        updated.id,
+        `Updated executive term of ${updated.member.firstName} ${updated.member.lastName} (${updated.position.title})`,
+        { before: executive, after: updated },
+        req,
+      )
+      .catch((err: unknown) =>
+        this.logger.error('Audit Log failed', String(err)),
+      );
+
     return updated;
   }
 
-  async remove(identifier: string) {
+  async remove(identifier: string, actor?: AuthUser, req?: Request) {
     const executive = await this.getExecutiveByIdentifier(identifier);
 
     await this.prisma.executive.delete({
@@ -126,6 +194,63 @@ export class ExecutivesService {
 
     this.logger.log(`Executive role removed: ${identifier}`);
 
+    this.permissions.invalidate();
+
+    void this.auditLogs
+      .createLog(
+        'DELETE',
+        'EXECUTIVE',
+        actor,
+        executive.id,
+        `Removed executive term of ${executive.member.firstName} ${executive.member.lastName} (${executive.position.title})`,
+        { before: executive },
+        req,
+      )
+      .catch((err: unknown) =>
+        this.logger.error('Audit Log failed', String(err)),
+      );
+
     return { message: `Executive role removed successfully.` };
+  }
+
+  /**
+   * Handover: explicitly end every current executive term. Deliberately a
+   * standalone human-triggered action — neither academic-year activation nor
+   * the September cron ever ends terms as a side effect.
+   */
+  async endAllCurrentTerms(actor?: AuthUser, req?: Request) {
+    const now = new Date();
+
+    const currentTerms = await this.prisma.executive.findMany({
+      where: { isCurrent: true },
+      include: { member: true, position: true },
+    });
+
+    if (currentTerms.length > 0) {
+      await this.prisma.executive.updateMany({
+        where: { isCurrent: true },
+        data: { isCurrent: false, endDate: now },
+      });
+    }
+
+    this.logger.log(`Ended ${currentTerms.length} current executive terms`);
+
+    this.permissions.invalidate();
+
+    void this.auditLogs
+      .createLog(
+        'END_ALL_TERMS',
+        'EXECUTIVE',
+        actor,
+        undefined,
+        `Ended all current executive terms (${currentTerms.length}) for handover`,
+        { before: currentTerms },
+        req,
+      )
+      .catch((err: unknown) =>
+        this.logger.error('Audit Log failed', String(err)),
+      );
+
+    return { ended: currentTerms.length };
   }
 }

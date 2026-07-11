@@ -1,5 +1,17 @@
 import { AnnouncementsController } from './announcements.controller';
 import { AnnouncementsService } from './announcements.service';
+import { UserRole } from '@prisma/client';
+import type { Request } from 'express';
+import type { AuthUser } from '../auth/interfaces/auth-user.interface';
+
+const user: AuthUser = {
+  id: 'u-1',
+  email: 'admin@eins.org',
+  role: UserRole.ADMIN,
+  permissions: ['announcements.create', 'announcements.publish'],
+  positions: [],
+};
+const req = {} as Request;
 
 describe('AnnouncementsController', () => {
   let controller: AnnouncementsController;
@@ -37,9 +49,9 @@ describe('AnnouncementsController', () => {
     const dto = { title: 'Welcome Week', content: 'Details inside' };
     service.create.mockResolvedValue(announcement);
 
-    const result = await controller.create(dto);
+    const result = await controller.create(dto, user, req);
 
-    expect(service.create).toHaveBeenCalledWith(dto);
+    expect(service.create).toHaveBeenCalledWith(dto, user, req);
     expect(result).toBe(announcement);
   });
 
@@ -69,18 +81,18 @@ describe('AnnouncementsController', () => {
     const updated = { ...announcement, ...dto };
     service.update.mockResolvedValue(updated);
 
-    const result = await controller.update('ann-1', dto);
+    const result = await controller.update('ann-1', dto, user, req);
 
-    expect(service.update).toHaveBeenCalledWith('ann-1', dto);
+    expect(service.update).toHaveBeenCalledWith('ann-1', dto, user, req);
     expect(result).toBe(updated);
   });
 
   it('remove delegates to the service', async () => {
     service.remove.mockResolvedValue(announcement);
 
-    const result = await controller.remove('ann-1');
+    const result = await controller.remove('ann-1', user, req);
 
-    expect(service.remove).toHaveBeenCalledWith('ann-1');
+    expect(service.remove).toHaveBeenCalledWith('ann-1', user, req);
     expect(result).toBe(announcement);
   });
 
@@ -88,7 +100,7 @@ describe('AnnouncementsController', () => {
     service.create.mockRejectedValue(new Error('boom'));
 
     await expect(
-      controller.create({ title: 'x', content: 'y' }),
+      controller.create({ title: 'x', content: 'y' }, user, req),
     ).rejects.toThrow('boom');
   });
 });

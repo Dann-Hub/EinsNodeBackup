@@ -12,9 +12,13 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 - **Guards**:
   - `JwtAuthGuard` (`auth/jwt-auth.guard.ts`) — extends Passport's `AuthGuard('jwt')`. **Registered globally via `APP_GUARD` in `app.module.ts`** (together with `RolesGuard`), so every route requires a valid JWT by default. Routes that must stay reachable anonymously opt out with the `@Public()` decorator (`auth/public.decorator.ts`, which sets the `isPublic` reflector key the guard checks). Many controllers additionally apply `@UseGuards(JwtAuthGuard, RolesGuard)` per-route; that is now redundant-but-harmless belt-and-braces on top of the global guards.
   - `OptionalJwtAuthGuard` (`auth/optional-jwt-auth.guard.ts`) — runs the JWT strategy if a cookie is present but never rejects the request; used where a route must stay reachable anonymously but should recognize a logged-in caller when there is one (e.g. `GET /members/:identifier`).
-  - `RolesGuard` (`auth/roles.guard.ts`) — reads roles set via `@Roles(...)` (`auth/roles.decorator.ts`, metadata key `roles`) and checks `request.user.role` against them. No `@Roles` metadata = allow any authenticated caller. Registered globally via `APP_GUARD` after `JwtAuthGuard`; also still paired per-route in `@UseGuards(JwtAuthGuard, RolesGuard)`.
+  - `RolesGuard` (`auth/roles.guard.ts`) — reads roles set via `@Roles(...)` (`auth/roles.decorator.ts`, metadata key `roles`) and checks `request.user.role` against them. No `@Roles` metadata = allow any authenticated caller. Registered globally via `APP_GUARD` after `JwtAuthGuard`. After the permission-system rework, `@Roles` marks the **role-gated surface only**: `@Roles(ADMIN)` for the admin-only-forever modules, `@Roles(ADMIN, PATRON)` for executive appointment.
+  - `PermissionsGuard` (`auth/permissions.guard.ts`) — enforces `@Can(...)` metadata (`auth/can.decorator.ts`). Listing several permissions means ANY of them grants access. Registered globally via `APP_GUARD` after `RolesGuard`. It resolves the caller's effective permissions through `PermissionsService` and attaches `permissions`/`positions` to `request.user` for downstream ownership checks and audit logging.
+  - `PermissionsService` (`auth/permissions.service.ts`, provided by the `@Global()` `PermissionsModule`) — per-request resolution, **never baked into the JWT** so revocation works on live sessions: `ADMIN` and `PATRON` implicitly hold the entire catalog; a `MEMBER`'s permissions are the union of `Position.permissions` across all their *current* executive terms (`isCurrent`, `startDate <= now`, `endDate` null or future), traversed via `User.memberId → Member.executiveTerms → Position`. Results are cached in-memory for 30s per user; executive/position writes call `invalidate()`. Unknown permission names stored on a Position are filtered against the code-defined catalog.
   - `ThrottlerGuard` (`@nestjs/throttler`) — registered globally in `app.module.ts` as `ThrottlerModule.forRoot([{ ttl: 60000, limit: 20 }])`, but **only enforced on routes that explicitly opt in** with `@UseGuards(ThrottlerGuard)` + `@Throttle(...)` (currently just `GET /payments/verify/:receiptNumber`, limited to 5 req/min). It is not applied globally.
-- **Roles enum** (`UserRole` in `schema.prisma`): `SUPER_ADMIN`, `ADMIN`, `PATRON`, `MEMBER`.
+- **Roles enum** (`UserRole` in `schema.prisma`): `ADMIN`, `PATRON`, `MEMBER`. `SUPER_ADMIN` was collapsed into `ADMIN` (migration `20260711120000_permission_system`); `JwtStrategy.validate()` maps a legacy `SUPER_ADMIN` claim in a pre-migration cookie to `ADMIN` so those sessions keep working until they expire.
+- **Permission catalog** (`auth/permissions.ts`, code-defined; assignment is data-driven via `Position.permissions`): `members.view`, `members.manage`, `payments.record`, `payments.view`, `payments.export`, `bills.manage`, `announcements.create`, `announcements.publish`, `events.manage`, `reports.view`, `audit.view`. "Executive" is **not a stored role** — it is derived per request from current Executive terms, so access drops automatically the moment a term ends.
+- **Hierarchy**: `ADMIN` can do everything. `PATRON` (staff advisor) holds the whole catalog implicitly and is the one who appoints/removes executives, but can never touch the admin-only surface. `MEMBER` gets whatever their current positions grant, plus self-service. **Admin-only forever (never grantable to a position)**: `users`, `settings`, `payment-accounts`, academic-year create/activate, all `Position` writes (including `permissions`), member hard-delete, hero-image upload.
 - **`@CurrentUser()`** (`auth/current-user.decorator.ts`) — param decorator that pulls `request.user` (optionally a single field via `@CurrentUser('id')`); returns `null` if used on a route without `JwtAuthGuard`.
 - **Global guards**: `app.module.ts` registers `JwtAuthGuard` and `RolesGuard` as `APP_GUARD` providers (deny-by-default; `@Public()` opts a route out). `main.ts` registers:
   - `helmet()` middleware
@@ -36,7 +40,7 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 | POST | `/auth/register` | none (public) | Creates or claims a `Member` + `User` in one transaction. |
 | POST | `/auth/login` | none (public) | Verifies credentials, sets the `access_token` cookie, returns `{ user }`. |
 | POST | `/auth/logout` | `JwtAuthGuard` | Clears the cookie, audit-logs the logout. |
-| GET | `/auth/me` | `JwtAuthGuard` | Returns the decoded `AuthUser` from the JWT (no DB round-trip). |
+| GET | `/auth/me` | `JwtAuthGuard` | Returns the decoded `AuthUser` **plus `permissions` and `positions`** resolved from the DB via `PermissionsService` (this route now does a DB round-trip) — the frontend uses this to gate its UI. |
 | POST | `/auth/forgot-password` | none (public) | Generates a reset token; always returns a generic success message (anti-enumeration). Token is currently only `console.log`'d, not emailed. |
 | POST | `/auth/reset-password` | none (public) | Consumes a valid, non-expired `resetToken`. |
 | PATCH | `/auth/update-password` | `JwtAuthGuard` | Changes password for the logged-in user; requires current password. |
@@ -55,21 +59,21 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 
 | Method | Path | Guard/Roles | Purpose |
 |---|---|---|---|
-| POST | `/members` | `JwtAuthGuard, RolesGuard` — SUPER_ADMIN, ADMIN | Create a member. |
-| GET | `/members` | SUPER_ADMIN, ADMIN | Paginated/filterable list (`page`, `limit`, `search`, `programme`, `department`, `level`, `membershipStatus`). |
+| POST | `/members` | `@Can('members.manage')` | Create a member. |
+| GET | `/members` | `@Can('members.view')` | Paginated/filterable list (`page`, `limit`, `search`, `programme`, `department`, `level`, `membershipStatus`). |
 | GET | `/members/:identifier` | `OptionalJwtAuthGuard` (public-reachable) | Look up by index/reference number. See redaction note below. |
-| PATCH | `/members/:identifier` | SUPER_ADMIN, ADMIN | Partial update (`UpdateMemberDto` = `PartialType(CreateMemberDto)`). |
-| DELETE | `/members/:identifier` | SUPER_ADMIN, ADMIN | Hard delete. |
-| GET | `/members/:identifier/payments` | SUPER_ADMIN, ADMIN | Payment history + totals summary for one member. |
+| PATCH | `/members/:identifier` | `@Can('members.manage')` | Partial update (`UpdateMemberDto` = `PartialType(CreateMemberDto)`). |
+| DELETE | `/members/:identifier` | `@Roles(ADMIN)` — admin-only forever | Hard delete (destructive; no cascade to payments). |
+| GET | `/members/:identifier/payments` | `@Can('payments.view')` | Payment history + totals summary for one member. |
 | GET | `/members/me/profile` | `JwtAuthGuard` (any role) | Returns the calling user's own linked `Member` record. |
-| POST | `/members/bulk-upload` | SUPER_ADMIN, ADMIN | Excel (`.xlsx`/`.xls`) import via `FileInterceptor('file')`. |
-| POST | `/members/:identifier/photo` | SUPER_ADMIN, ADMIN, **MEMBER** | Uploads a photo to GCS under `member-photos/`. |
+| POST | `/members/bulk-upload` | `@Can('members.manage')` | Excel (`.xlsx`/`.xls`) import via `FileInterceptor('file')`. |
+| POST | `/members/:identifier/photo` | any authenticated | Uploads a photo to GCS under `member-photos/`; plain members (no `members.manage`) may only target their own record. |
 
 **CreateMemberDto**: `firstName`, `lastName` (2-50 chars), `otherNames?`, `email?`, `phone?`/`whatsappNumber?` (`IsPhoneNumber('GH')`), `indexNumber?`/`referenceNumber?` (5-20 chars), `department?`, `programme?`, `level?`, `memberCategory?` (enum `FRESHER|CONTINUING|ALUMNI`, otherwise auto-derived from `level` — levels containing 200-600 become `CONTINUING`, else `FRESHER`).
 
-**`GET /members/:identifier` redaction logic** (`findOneForRequest`): the underlying `findOne()` always returns the full record. This wrapper cuts it down to `{ id, firstName, lastName, otherNames, indexNumber, referenceNumber, programme, level, hasUserAccount }` **unless** the caller is `SUPER_ADMIN`/`ADMIN`, or the member hasn't yet claimed a user account — this keeps the endpoint usable by the public payment portal and self-registration flow while hiding DOB/phone/address/etc. from anyone looking up a member who already has an account.
+**`GET /members/:identifier` redaction logic** (`findOneForRequest`): the underlying `findOne()` always returns the full record. This wrapper cuts it down to `{ id, firstName, lastName, otherNames, indexNumber, referenceNumber, programme, level, hasUserAccount }` **unless** the caller is `ADMIN`/`PATRON`, a member whose current positions grant `members.view`, or the member hasn't yet claimed a user account — this keeps the endpoint usable by the public payment portal and self-registration flow while hiding DOB/phone/address/etc. from anyone looking up a member who already has an account.
 
-**Ownership check**: `POST /members/:identifier/photo` allows role `MEMBER`, and `MembersService.uploadPhoto()` verifies a MEMBER caller only targets their own record (resolved via `User.memberId`; admins can update anyone's photo).
+**Ownership check**: `MembersService.uploadPhoto()` verifies a MEMBER caller without `members.manage` only targets their own record (resolved via `User.memberId`; admins, patrons, and `members.manage` holders can update anyone's photo).
 
 **Bulk upload**: reads column headers dynamically (order-independent) via ExcelJS; per-row `firstName`/`lastName` required; auto-derives `memberCategory`; returns `{ message, results: { totalAttempted, successful, failed }, errors: [{ rowNumber, student, reason }] }`.
 
@@ -81,20 +85,20 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 
 | Method | Path | Guard/Roles | Purpose |
 |---|---|---|---|
-| POST | `/payments` | SUPER_ADMIN, ADMIN, MEMBER | Record a manual/offline payment. |
-| GET | `/payments` | SUPER_ADMIN, ADMIN | Filtered, paginated list. |
-| GET | `/payments/summary` | SUPER_ADMIN, ADMIN | Revenue totals for the current academic year + optional date-range filter. |
-| GET | `/payments/:identifier/receipt` | SUPER_ADMIN, ADMIN, **MEMBER** | Streams a PDF receipt (see quirk below). |
+| POST | `/payments` | `@Can('payments.record')` | Record a manual/offline payment (staff work — members pay online via initialize/webhook). |
+| GET | `/payments` | `@Can('payments.view')` | Filtered, paginated list. |
+| GET | `/payments/summary` | `@Can('payments.view')` | Revenue totals for the current academic year + optional date-range filter. |
+| GET | `/payments/:identifier/receipt` | any authenticated | Streams a PDF receipt; plain members (no `payments.view`) only for their own payments. |
 | GET | `/payments/verify/:receiptNumber` | **none** — `ThrottlerGuard`, 5 req/min | Public receipt verification (this is what the QR code on the PDF links to). |
-| GET | `/payments/export` | SUPER_ADMIN, ADMIN | Excel export, password-protected, of payments/debtors by `exportType`. |
-| GET | `/payments/bulk-template` | SUPER_ADMIN, ADMIN | Downloads the Excel template for bulk payment upload. |
-| POST | `/payments/bulk-upload` | SUPER_ADMIN, ADMIN | Bulk-creates payments from an uploaded Excel file; each row is its own transaction. |
-| GET | `/payments/debtors` | SUPER_ADMIN, ADMIN | Members owing on a given `academicYear`/`paymentType`. |
-| GET | `/payments/history/:identifier` | SUPER_ADMIN, ADMIN, MEMBER | A member's payment history — **MEMBER callers are restricted to their own record** (`member.userId !== user.id` → 403). |
+| GET | `/payments/export` | `@Can('payments.export')` | Excel export, password-protected, of payments/debtors by `exportType`. |
+| GET | `/payments/bulk-template` | `@Can('payments.record')` | Downloads the Excel template for bulk payment upload. |
+| POST | `/payments/bulk-upload` | `@Can('payments.record')` | Bulk-creates payments from an uploaded Excel file; each row is its own transaction. |
+| GET | `/payments/debtors` | `@Can('payments.view')` | Members owing on a given `academicYear`/`paymentType`. |
+| GET | `/payments/history/:identifier` | any authenticated | A member's payment history — plain members (no `payments.view`) are restricted to their own record. |
 | POST | `/payments/initialize` | **none** (public) | Starts a Paystack checkout session; usable by anonymous public-portal payers. |
 | POST | `/payments/webhook` | **none** (public, HMAC-verified) | Paystack `charge.success` webhook; records the payment server-side. |
 
-**Ownership checks**: both `findMemberHistoryByIdentifier` (`GET /payments/history/:identifier`) and `generateReceipt` (`GET /payments/:identifier/receipt`) restrict `MEMBER` callers to their own payments. Ownership resolves through `User.memberId` (the real FK for the User↔Member link) via a private `getCallerMemberId()` helper — not `Member.userId`, which is never written.
+**Ownership checks**: both `findMemberHistoryByIdentifier` (`GET /payments/history/:identifier`) and `generateReceipt` (`GET /payments/:identifier/receipt`) restrict `MEMBER`-role callers **without `payments.view`** to their own payments (executives holding `payments.view` see anyone's; the check consults `PermissionsService`). Ownership resolves through `User.memberId` (the real FK for the User↔Member link) via a private `getCallerMemberId()` helper — not `Member.userId`, which is never written.
 
 **CreatePaymentDto**: `memberIdentifier`, `academicYear`, `amount` (positive number), `paymentType` (free string, e.g. `"DUES"`, `"DONATION"`), `paymentMethod` (free string), `paymentChannel?`, `purpose?`, `transactionReference?`, `notes?`.
 
@@ -106,22 +110,20 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 
 **Receipt PDF** (`generateReceipt`): built with PDFKit, A5 page size, watermarked with the org name, owner-password-protected (`process.env.FILE_PASSWORD`) with printing allowed but copy/edit/annotate disabled, includes a QR code (via the `qrcode` package) linking to the verify endpoint, and a decorative "vector security mesh" of near-invisible strokes plus invisible masking rectangles over each field to deter copy-paste/OCR tampering.
 
-**Paystack flow**: `POST /payments/initialize` calls `PaystackService.initialize()` (Paystack's `/transaction/initialize` REST API), embedding `memberIdentifier`, `paymentType`, `academicYear`, `purpose`, `userId` in `metadata`, and returns Paystack's `{ authorization_url, access_code, reference }`. `POST /payments/webhook` verifies `x-paystack-signature` via HMAC-SHA512 over the **raw** request body (`req.rawBody`, enabled by `rawBody: true` in `main.ts` — required because re-serializing the parsed JSON body would not reliably reproduce the exact bytes Paystack signed) using `crypto.timingSafeEqual`, then on `charge.success` creates the `Payment` row. The webhook resolves which `User` "owns" the payment in priority order: the `User` linked to the `Member`, else a `User` matching the payer's email, else falls back to the first `SUPER_ADMIN` user — and throws if none of those exist.
+**Paystack flow**: `POST /payments/initialize` calls `PaystackService.initialize()` (Paystack's `/transaction/initialize` REST API), embedding `memberIdentifier`, `paymentType`, `academicYear`, `purpose`, `userId` in `metadata`, and returns Paystack's `{ authorization_url, access_code, reference }`. `POST /payments/webhook` verifies `x-paystack-signature` via HMAC-SHA512 over the **raw** request body (`req.rawBody`, enabled by `rawBody: true` in `main.ts` — required because re-serializing the parsed JSON body would not reliably reproduce the exact bytes Paystack signed) using `crypto.timingSafeEqual`, then on `charge.success` creates the `Payment` row. The webhook resolves which `User` "owns" the payment in priority order: the `User` linked to the `Member`, else a `User` matching the payer's email, else falls back to the first `ADMIN` user — and throws if none of those exist.
 
 ---
 
 ## dashboard
 
-`dashboard/dashboard.controller.ts` + `dashboard.service.ts`. Aggregated admin statistics. Entire REST controller is `SUPER_ADMIN`/`ADMIN` only.
+`dashboard/dashboard.controller.ts` + `dashboard.service.ts`. Aggregated admin statistics. Entire controller is gated `@Can('reports.view')` at class level (revenue-heavy aggregates — admin/patron implicitly, executives via their position).
 
-| Method | Path | Roles | Purpose |
+| Method | Path | Guard | Purpose |
 |---|---|---|---|
-| GET | `/dashboard/statistics` | SUPER_ADMIN, ADMIN | Member counts, revenue totals, dues status breakdown, top donors, recent transactions, breakdowns by level/department/programme/category. |
-| GET | `/dashboard/revenue-by-month` | ADMIN | 12-month revenue array. |
-| GET | `/dashboard/member-growth` | ADMIN | 12-month new-member-count array. |
-| GET | `/dashboard/payment-breakdown` | ADMIN | Dues vs. donation payment counts. |
-
-Controller-level guard: `@UseGuards(JwtAuthGuard, RolesGuard)` on the class; `statistics` is open to both SUPER_ADMIN and ADMIN, the other three are ADMIN-only (comment in source notes this could be relaxed per-method).
+| GET | `/dashboard/statistics` | `@Can('reports.view')` | Member counts, revenue totals, dues status breakdown, top donors, recent transactions, breakdowns by level/department/programme/category. |
+| GET | `/dashboard/revenue-by-month` | `@Can('reports.view')` | 12-month revenue array. |
+| GET | `/dashboard/member-growth` | `@Can('reports.view')` | 12-month new-member-count array. |
+| GET | `/dashboard/payment-breakdown` | `@Can('reports.view')` | Dues vs. donation payment counts. |
 
 ## home
 
@@ -131,7 +133,7 @@ Controller-level guard: `@UseGuards(JwtAuthGuard, RolesGuard)` on the class; `st
 |---|---|---|---|
 | GET | `/home/stats` | none (public) | `{ memberCount, chapterCount, foundingYear }` — `chapterCount`/`foundingYear` come from `SystemSetting` keys `CHAPTER_COUNT`/`FOUNDING_YEAR`, `memberCount` is a live `Member` count. |
 | GET | `/home/hero-image` | none (public) | `{ url }` from `SystemSetting` key `HERO_IMAGE_URL`. |
-| POST | `/home/hero-image` | `JwtAuthGuard, RolesGuard` — SUPER_ADMIN, ADMIN | Uploads a new hero image (`FileInterceptor('image', imageUploadOptions)`) to GCS `hero-images/` and updates the setting. |
+| POST | `/home/hero-image` | `@Roles(ADMIN)` — admin-only forever | Uploads a new hero image (`FileInterceptor('image', imageUploadOptions)`) to GCS `hero-images/` and updates the setting. |
 
 ---
 
@@ -141,11 +143,11 @@ Controller-level guard: `@UseGuards(JwtAuthGuard, RolesGuard)` on the class; `st
 
 | Method | Path | Roles | Purpose |
 |---|---|---|---|
-| GET | `/audit-logs` | SUPER_ADMIN, ADMIN | Paginated, filterable (`action`, `entity`, free-text `search` over description/userEmail/userName) log listing, newest first. |
+| GET | `/audit-logs` | `@Can('audit.view')` | Paginated, filterable (`action`, `entity`, free-text `search` over description/userEmail/userName) log listing, newest first. |
 
-Controller-level guard: `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(SUPER_ADMIN, ADMIN)`.
+Controller-level guard: `@Can('audit.view')` (no seeded position carries it — patron/admin only by default, grantable later).
 
-`AuditLogsService.createLog()` records `action`, `entity`, `entityId?`, `description?`, IP (`x-forwarded-for` first hop, else socket address), user agent, `beforeState`/`afterState` JSON snapshots, and resolves the actor's identity with a fallback chain: authenticated `user` → `fallbackMember` (used for anonymous/public-portal actions like Paystack payments) → `'SYSTEM/PUBLIC'` / `'Anonymous Web User'`.
+`AuditLogsService.createLog()` records `action`, `entity`, `entityId?`, `description?`, IP (`x-forwarded-for` first hop, else socket address), user agent, `beforeState`/`afterState` JSON snapshots, and resolves the actor's identity with a fallback chain: authenticated `user` → `fallbackMember` (used for anonymous/public-portal actions like Paystack payments) → `'SYSTEM/PUBLIC'` / `'Anonymous Web User'`. When the actor is an executive on a `@Can()`-gated route, their current position title(s) are appended to `userName` (e.g. `"Ama Owusu (Treasurer)"`) and stored structurally in `metadata.actorPositions` — recording *what they were* at the time of the action.
 
 ---
 
@@ -155,12 +157,12 @@ Controller-level guard: `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(SUPER_A
 
 | Method | Path | Roles | Purpose |
 |---|---|---|---|
-| GET | `/users` | SUPER_ADMIN | Paginated list of users (safe projection). |
-| GET | `/users/:id` | SUPER_ADMIN | Single user. |
-| PATCH | `/users/:id` | SUPER_ADMIN | Update `email`/`role`/`memberId`. |
-| DELETE | `/users/:id` | SUPER_ADMIN | Delete a user. |
+| GET | `/users` | ADMIN | Paginated list of users (safe projection). |
+| GET | `/users/:id` | ADMIN | Single user. |
+| PATCH | `/users/:id` | ADMIN | Update `email`/`role`/`memberId` (this is how admin creates patron accounts: register, then set role `PATRON`). |
+| DELETE | `/users/:id` | ADMIN | Delete a user. |
 
-Entire controller is gated `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(SUPER_ADMIN)` — the most restrictive module in the API.
+Entire controller is gated `@Roles(ADMIN)` — admin-only forever, never grantable to a position.
 
 **Security note**: `findAll`/`findOne`/`update`/`remove` all use an explicit `SAFE_USER_SELECT` Prisma projection (`id, email, userName, role, memberId, photoUrl, createdAt, updatedAt`) — the bcrypt `password` hash is never selected into the response. A code comment notes this replaced an earlier version that returned the full row.
 
@@ -174,13 +176,15 @@ Entire controller is gated `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(SUPE
 
 | Method | Path | Guard | Purpose |
 |---|---|---|---|
-| POST | `/positions` | SUPER_ADMIN, ADMIN | Create (title must be unique). |
+| POST | `/positions` | `@Roles(ADMIN)` — admin-only forever | Create (title must be unique). |
 | GET | `/positions` | none (public) | List all, alphabetical. |
 | GET | `/positions/:title` | none (public) | Case-insensitive lookup by title. |
-| PATCH | `/positions/:title` | SUPER_ADMIN, ADMIN | Update. |
-| DELETE | `/positions/:title` | SUPER_ADMIN, ADMIN | Delete. |
+| PATCH | `/positions/:title` | `@Roles(ADMIN)` | Update (including `permissions`). |
+| DELETE | `/positions/:title` | `@Roles(ADMIN)` | Delete. |
 
-`CreatePositionDto`: `title` (2-100 chars, unique), `description?` (0-500 chars).
+`CreatePositionDto`: `title` (2-100 chars, unique), `description?` (0-500 chars), `permissions?` (array validated with `@IsIn` against the code-defined catalog; empty = display-only position, e.g. course reps).
+
+**Positions carry the permissions** (`Position.permissions`, seeded with sensible defaults per title in `prisma/seed.ts`); patrons assign people to positions via `executives` but only ADMIN can change what a position is allowed to do. Permission edits/deletes call `PermissionsService.invalidate()` so current holders pick up the change within a request.
 
 ---
 
@@ -190,13 +194,16 @@ Entire controller is gated `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(SUPE
 
 | Method | Path | Guard | Purpose |
 |---|---|---|---|
-| POST | `/executives` | SUPER_ADMIN, ADMIN | Create a term; resolves the member by index/reference number, rejects if that member already has an executive record (no multi-term support currently — one active `Executive` row per member, enforced at creation only). |
+| POST | `/executives` | ADMIN, **PATRON** | Create a term; resolves the member by index/reference number. Full term history and concurrent positions are supported — only a duplicate *current* term in the *same position* is rejected (409). |
+| POST | `/executives/end-current-terms` | ADMIN, **PATRON** | **Handover**: ends every current term (`isCurrent=false`, `endDate=now`) in one shot; returns `{ ended }`. Deliberately a standalone human action — academic-year activation and the September cron never end terms as a side effect. |
 | GET | `/executives?current=true` | none (public) | List all, or only `isCurrent: true` — used by the public homepage. |
-| GET | `/executives/:identifier` | none (public) | Lookup by the member's index/reference number. |
-| PATCH | `/executives/:identifier` | SUPER_ADMIN, ADMIN | Update. |
-| DELETE | `/executives/:identifier` | SUPER_ADMIN, ADMIN | Remove. |
+| GET | `/executives/:identifier` | none (public) | Lookup by the member's index/reference number (prefers the current term, falls back to the most recent). |
+| PATCH | `/executives/:identifier` | ADMIN, PATRON | Update (targets the current/most-recent term). |
+| DELETE | `/executives/:identifier` | ADMIN, PATRON | Remove. |
 
 `CreateExecutiveDto`: `memberIdentifier`, `positionId` (UUID), `startDate` (ISO date), `endDate?`, `isCurrent?`.
+
+Appointing/removing executives is the patron's job (staff advisor) with admin as the superset — it is never a position permission, so a sitting executive can't appoint anyone. All four mutations audit-log and call `PermissionsService.invalidate()` so access changes take effect on the next request.
 
 ---
 
@@ -206,14 +213,14 @@ Entire controller is gated `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(SUPE
 
 | Method | Path | Guard | Purpose |
 |---|---|---|---|
-| POST | `/events` | SUPER_ADMIN, ADMIN | Create. |
+| POST | `/events` | `@Can('events.manage')` | Create. |
 | GET | `/events` | none (public) | List all. |
 | GET | `/events/upcoming` | none (public) | `startDate >= now`. |
 | GET | `/events/past` | none (public) | `startDate < now`. |
-| GET | `/events/stats` | SUPER_ADMIN, ADMIN | `{ totalEvents, upcomingEvents, pastEvents, thisMonthEvents }`. |
+| GET | `/events/stats` | `@Can('events.manage')` | `{ totalEvents, upcomingEvents, pastEvents, thisMonthEvents }`. |
 | GET | `/events/:id` | none (public) | Single event (`ParseUUIDPipe` validates `id`). |
-| PATCH | `/events/:id` | SUPER_ADMIN, ADMIN | Update. |
-| DELETE | `/events/:id` | SUPER_ADMIN, ADMIN | Delete. |
+| PATCH | `/events/:id` | `@Can('events.manage')` | Update. |
+| DELETE | `/events/:id` | `@Can('events.manage')` | Delete. |
 
 `CreateEventDto`: `title` (3-100 chars), `description?` (0-500), `venue?`, `startDate` (ISO date, required), `endDate?`.
 
@@ -225,14 +232,14 @@ Entire controller is gated `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(SUPE
 
 | Method | Path | Guard | Purpose |
 |---|---|---|---|
-| POST | `/announcements` | SUPER_ADMIN, ADMIN | Create. |
-| GET | `/announcements` | SUPER_ADMIN, ADMIN | List **all**, including unpublished drafts. |
+| POST | `/announcements` | `@Can('announcements.create')` | Create. Without `announcements.publish` the row is **forced to `published: false`** (draft) whatever the request asked for. |
+| GET | `/announcements` | `@Can('announcements.create', 'announcements.publish')` (any-of) | List **all**, including unpublished drafts. |
 | GET | `/announcements/published` | none (public) | List only `published: true` — used by the homepage. |
-| GET | `/announcements/:id` | SUPER_ADMIN, ADMIN, MEMBER, PATRON (i.e. any authenticated role) | Single announcement, regardless of published state. |
-| PATCH | `/announcements/:id` | SUPER_ADMIN, ADMIN | Update. |
-| DELETE | `/announcements/:id` | SUPER_ADMIN, ADMIN | Delete. |
+| GET | `/announcements/:id` | any authenticated | Single announcement, regardless of published state. |
+| PATCH | `/announcements/:id` | `@Can('announcements.create', 'announcements.publish')` (any-of) | Update; the `published` flag is silently stripped for callers without `announcements.publish` (content-only edit). |
+| DELETE | `/announcements/:id` | `@Can('announcements.publish')` | Delete. |
 
-`CreateAnnouncementDto`: `title`, `content`, `published?` (defaults `true` at the DB level).
+`CreateAnnouncementDto`: `title`, `content`, `published?` (defaults `true` at the DB level). All three mutations now audit-log with the actor (and their position, if executive).
 
 ---
 
@@ -242,14 +249,14 @@ Entire controller is gated `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(SUPE
 
 | Method | Path | Roles | Purpose |
 |---|---|---|---|
-| POST | `/academic-years` | SUPER_ADMIN, ADMIN | Create (`name` must match `YYYY/YYYY`, unique). |
-| GET | `/academic-years` | SUPER_ADMIN, ADMIN | List all. |
-| GET | `/academic-years/active` | SUPER_ADMIN, ADMIN, MEMBER, PATRON | Currently active year. |
-| PATCH | `/academic-years/:id/activate` | SUPER_ADMIN, ADMIN | Activates one year and deactivates all others, inside a transaction. |
+| POST | `/academic-years` | `@Roles(ADMIN)` — admin-only forever | Create (`name` must match `YYYY/YYYY`, unique). |
+| GET | `/academic-years` | ADMIN, PATRON | List all. |
+| GET | `/academic-years/active` | any authenticated | Currently active year. |
+| PATCH | `/academic-years/:id/activate` | `@Roles(ADMIN)` | Activates one year and deactivates all others, inside a transaction. **Activation never touches executive terms** — handover is the explicit `POST /executives/end-current-terms` action. |
 
 Controller-level `@UseGuards(JwtAuthGuard, RolesGuard)` — **every route requires authentication**, even the "active" lookup (unlike most other reference-data GETs in this API, which tend to be public).
 
-**Scheduled job**: `AcademicYearsService.handleAutomatedAcademicYearRollover()` is a `@Cron('0 0 1 9 *')` job (`@nestjs/schedule`) — runs at midnight on September 1st each year. It auto-creates and activates the next `YYYY/YYYY` academic year if not already present.
+**Scheduled job**: `AcademicYearsService.handleAutomatedAcademicYearRollover()` is a `@Cron('0 0 1 9 *')` job (`@nestjs/schedule`) — runs at midnight on September 1st each year. It auto-creates and activates the next `YYYY/YYYY` academic year if not already present. Like manual activation, it **never ends executive terms** — real handovers lag the academic calendar (elections happen weeks into the new session), so ending terms is always a deliberate human action.
 
 ---
 
@@ -259,14 +266,14 @@ Controller-level `@UseGuards(JwtAuthGuard, RolesGuard)` — **every route requir
 
 | Method | Path | Guard | Purpose |
 |---|---|---|---|
-| POST | `/dues-config` | `JwtAuthGuard, RolesGuard` — SUPER_ADMIN, ADMIN | Create a fee item for the **currently active** academic year. |
-| GET | `/dues-config` | **none** | List/search/filter (`search`, `year`, `isActive`). |
-| GET | `/dues-config/active` | **none** | The currently active config row. |
-| GET | `/dues-config/:year` | **none** | All configs for a given year. |
-| PATCH | `/dues-config/:year/:itemName` | SUPER_ADMIN, ADMIN | Update amount/name — composite key via two path params. |
-| DELETE | `/dues-config/:year/:itemName` | SUPER_ADMIN, ADMIN | Delete. |
+| POST | `/dues-config` | `@Can('bills.manage')` | Create a fee item for the **currently active** academic year. |
+| GET | `/dues-config` | **none** (public by design — the anonymous `/pay` page fetches pricing here) | List/search/filter (`search`, `year`, `isActive`). |
+| GET | `/dues-config/active` | any authenticated | The currently active config row (member portal bill list). |
+| GET | `/dues-config/:year` | `@Can('bills.manage')` | All configs for a given year. |
+| PATCH | `/dues-config/:year/:itemName` | `@Can('bills.manage')` | Update amount/name — composite key via two path params. |
+| DELETE | `/dues-config/:year/:itemName` | `@Can('bills.manage')` | Delete. |
 
-**Quirk**: all three GET routes are commented out (`// @Roles(...)`) with **no `@UseGuards` on those methods and no controller-level guard** — meaning fee amounts for every academic year (`GET /dues-config`, `/dues-config/active`, `/dues-config/:year`) are fully public/unauthenticated, unlike most other admin-configuration reads in this API.
+**Note**: `GET /dues-config` stays fully public on purpose — the anonymous public payment portal reads active pricing from it pre-auth (it is load-bearing, not an oversight).
 
 **Business rule**: `update`/`remove` call `validateIsCurrentYear()`, which throws `ForbiddenException` if the target config's `year` isn't the currently active `AcademicYear.name` — dues configs for past years are effectively locked. `findAll`/`create` also call `syncDatabaseActiveStatus()`, which flips `BillConfiguration.isActive` to match whichever year is currently active, self-healing if the active academic year changed since the row was created.
 
@@ -280,11 +287,11 @@ Controller-level `@UseGuards(JwtAuthGuard, RolesGuard)` — **every route requir
 
 | Method | Path | Roles | Purpose |
 |---|---|---|---|
-| GET | `/settings` | SUPER_ADMIN, ADMIN | All settings. |
-| GET | `/settings/:key` | SUPER_ADMIN, ADMIN | One setting (404 if absent). |
-| PUT | `/settings` | SUPER_ADMIN, ADMIN | Upsert by `key`. |
+| GET | `/settings` | ADMIN | All settings. |
+| GET | `/settings/:key` | ADMIN | One setting (404 if absent). |
+| PUT | `/settings` | ADMIN | Upsert by `key`. |
 
-Controller-level `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(SUPER_ADMIN, ADMIN)` — no public reads, even though `HomeService`/`PaymentsService` read individual values (`getValue()`) internally via direct service injection, bypassing the controller's guard entirely (which is expected — internal service calls don't go through HTTP guards).
+Controller-level `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(ADMIN)` — admin-only forever — no public reads, even though `HomeService`/`PaymentsService` read individual values (`getValue()`) internally via direct service injection, bypassing the controller's guard entirely (which is expected — internal service calls don't go through HTTP guards).
 
 `UpdateSettingDto`: `key`, `value` (both trimmed strings).
 
@@ -296,13 +303,13 @@ Controller-level `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(SUPER_ADMIN, A
 
 | Method | Path | Roles | Purpose |
 |---|---|---|---|
-| GET | `/reports/members` | SUPER_ADMIN, ADMIN | All members incl. `guardian` relation, JSON. |
-| GET | `/reports/payments` | SUPER_ADMIN, ADMIN | All payments incl. `member`/`recordedBy`, JSON. |
-| GET | `/reports/summary` | SUPER_ADMIN, ADMIN | Org-wide counts: members/active/alumni/payments/events/announcements. |
-| GET | `/reports/members/export` | SUPER_ADMIN, ADMIN | `.xlsx` download, optional `type`/`value` filter (`CATEGORY`\|`DEPARTMENT`\|`LEVEL`\|`PROGRAMME`) and `filename`. |
-| GET | `/reports/export/payments` | SUPER_ADMIN, ADMIN | `.xlsx` download of all payments. |
+| GET | `/reports/members` | `@Can('reports.view')` | All members incl. `guardian` relation, JSON. |
+| GET | `/reports/payments` | `@Can('reports.view')` | All payments incl. `member`/`recordedBy`, JSON. |
+| GET | `/reports/summary` | `@Can('reports.view')` | Org-wide counts: members/active/alumni/payments/events/announcements. |
+| GET | `/reports/members/export` | `@Can('reports.view')` | `.xlsx` download, optional `type`/`value` filter (`CATEGORY`\|`DEPARTMENT`\|`LEVEL`\|`PROGRAMME`) and `filename`. |
+| GET | `/reports/export/payments` | `@Can('reports.view')` | `.xlsx` download of all payments. |
 
-Controller-level `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(SUPER_ADMIN, ADMIN)` — entire module admin-only.
+Entire module gated `@Can('reports.view')` at class level.
 
 ---
 
@@ -331,4 +338,4 @@ Controller-level `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(SUPER_ADMIN, A
 - `GET /executives`, `GET /executives/:identifier` — public reference data.
 - `GET /events`, `GET /events/upcoming`, `GET /events/past`, `GET /events/:id` — public reference data.
 - `GET /announcements/published` — public feed.
-- `GET /dues-config`, `GET /dues-config/active`, `GET /dues-config/:year` — **appears to be an oversight** (guards commented out); exposes fee amounts per year without authentication, inconsistent with every other admin-configuration module (`settings`, `academic-years` even gate their "active" GET).
+- `GET /dues-config` — public by design: the anonymous `/pay` portal fetches active pricing from it pre-auth. (`/dues-config/active` now requires authentication; `/dues-config/:year` requires `bills.manage`.)

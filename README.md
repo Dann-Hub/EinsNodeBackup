@@ -106,10 +106,10 @@ EinsNode/
 ## 🗃️ Database Schema Summary
 
 The database uses PostgreSQL managed by Prisma ORM. Key tables include:
-- **`User`**: Account logins containing emails, encrypted passwords, roles (`SUPER_ADMIN`, `ADMIN`, `MEMBER`, `PATRON`), and connections to the member profile.
+- **`User`**: Account logins containing emails, encrypted passwords, roles (`ADMIN`, `PATRON`, `MEMBER`), and connections to the member profile.
 - **`Member`**: Core demographic details, indices/references, levels, WhatsApp status, and relation to their guardian/employer.
 - **`Guardian`**: Contact parameters and relationship details for student members.
-- **`Executive` & `Position`**: Designates leadership structure.
+- **`Executive` & `Position`**: Designates leadership structure. Positions also carry the permission grants (`Position.permissions`, from the catalog in `backend/src/auth/permissions.ts`); a member with a current `Executive` term inherits their position's permissions until the term ends.
 - **`Payment`**: Records individual money collections, types (`DUES`, `DONATION`, `T_SHIRT`, etc.), methods, and audit trails of who logged the payment.
 - **`DuesConfiguration`**: Configured fees applied to specific academic years.
 - **`Announcement` & `Event`**: Public informational entities.
@@ -177,10 +177,14 @@ pnpm prisma db seed
 cd ..
 ```
 
-> 💡 **Default Seed Account Created:**
-> - **Email:** `admin@einsnode.com`
-> - **Password:** `Admin123!`
-> - **Role:** `SUPER_ADMIN`
+> 💡 **Default Seed Accounts Created** (one per permission tier):
+>
+> | Email | Password | Access level |
+> |---|---|---|
+> | `admin@einsnode.com` | `Admin123!` | `ADMIN` — everything, including the admin-only surface (users, system settings, payment accounts, academic years, position permissions) |
+> | `testpatron@example.com` | `TestPat1!` | `PATRON` — the whole permission catalog + appoints/removes executives, but none of the admin-only surface |
+> | `testexec@example.com` | `TestExec1!` | Executive — plain `MEMBER` holding a current **Treasurer** term (`payments.record`, `payments.view`, `reports.view`); end the term and the access disappears |
+> | `testmember@example.com` | `TestMem1!` | `MEMBER` — self-service only (own profile, payments, history) |
 
 ### 4. Start Development Servers
 From the root workspace directory, run:

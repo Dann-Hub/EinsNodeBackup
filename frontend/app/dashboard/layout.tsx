@@ -3,38 +3,22 @@
 import { useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import {
+    canAccessPath,
+    usesAdminShell,
+    isExecutive,
+    MEMBER_ONLY_PATHS,
+} from '@/utils/permissions';
 import AdminSidebar from './components/AdminSidebar';
 import AdminTopbar from './components/AdminTopbar';
 import Sidebar from './views/member/components/SideBarTab';
-
-// Nested/admin-only sections (prefix match; trailing slash keeps these
-// distinct from the member's plural /dashboard/payments route)
-const ADMIN_ONLY_PREFIXES = [
-    '/dashboard/members',
-    '/dashboard/payment/',
-    '/dashboard/announcement',
-    '/dashboard/events',
-    '/dashboard/report',
-    '/dashboard/audit',
-    '/dashboard/users',
-    '/dashboard/settings/',
-];
-
-// Member-only sections (exact match; member routes never nest further)
-const MEMBER_ONLY_PATHS = [
-    '/dashboard/profile',
-    '/dashboard/payments',
-    '/dashboard/history',
-    '/dashboard/settings',
-];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const { user, isLoading } = useAuth();
     const router = useRouter();
     const pathname = usePathname();
 
-    const role = user?.role?.toUpperCase();
-    const isAdmin = role === 'ADMIN' || role === 'SUPER_ADMIN';
+    const adminShell = usesAdminShell(user);
 
     // 1. If loading is done, but NO user exists, push back to login
     useEffect(() => {
@@ -43,19 +27,24 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         }
     }, [isLoading, user, router]);
 
-    // 2. Keep members out of admin-only routes and vice versa
+    // 2. Permission-aware route gating (cosmetic — the backend re-checks
+    // every API call). Executives keep their personal member pages; staff
+    // (admin/patron) have no member record, so those still bounce.
     useEffect(() => {
         if (isLoading || !user?.id) return;
 
-        const isAdminOnlyRoute = ADMIN_ONLY_PREFIXES.some((prefix) => pathname.startsWith(prefix));
         const isMemberOnlyRoute = MEMBER_ONLY_PATHS.includes(pathname);
 
-        if (!isAdmin && isAdminOnlyRoute) {
-            router.push('/dashboard');
-        } else if (isAdmin && isMemberOnlyRoute) {
+        if (isMemberOnlyRoute) {
+            const isMemberRole = user.role?.toUpperCase() === 'MEMBER';
+            if (!isMemberRole) router.push('/dashboard');
+            return;
+        }
+
+        if (!canAccessPath(user, pathname)) {
             router.push('/dashboard');
         }
-    }, [isLoading, user, isAdmin, pathname, router]);
+    }, [isLoading, user, pathname, router]);
 
     // 3. Wait for the AuthContext to finish its initial check
     if (isLoading) {
@@ -75,7 +64,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         );
     }
 
-    if (isAdmin) {
+    // Executives land in the navy admin shell (their menu is filtered to
+    // what their positions allow), but their personal pages render with the
+    // member sidebar so the self-service flow stays familiar.
+    if (adminShell && !(isExecutive(user) && MEMBER_ONLY_PATHS.includes(pathname))) {
         return (
             <div className="relative h-screen flex bg-panel text-ink overflow-hidden select-none">
                 <AdminSidebar />

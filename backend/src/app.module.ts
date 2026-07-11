@@ -4,6 +4,8 @@ import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
 import { RolesGuard } from './auth/roles.guard';
+import { PermissionsGuard } from './auth/permissions.guard';
+import { PermissionsModule } from './auth/permissions.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
@@ -37,6 +39,7 @@ import { ScheduleModule } from '@nestjs/schedule';
     PrismaModule,
     StorageModule,
     AuthModule,
+    PermissionsModule,
     AuditLogsModule,
     // Registers the rate-limiting service; only enforced on routes that
     // opt in with @UseGuards(ThrottlerGuard) + @Throttle(...) — nothing
@@ -64,9 +67,12 @@ import { ScheduleModule } from '@nestjs/schedule';
     AppService,
     // Deny-by-default: every route requires a valid JWT unless explicitly
     // marked @Public(). Registration order matters — JwtAuthGuard must run
-    // before RolesGuard so request.user is populated for the role check.
+    // first so request.user is populated for the role/permission checks.
+    // RolesGuard enforces the role-gated (admin-only) surface via @Roles();
+    // PermissionsGuard enforces the position-permission catalog via @Can().
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
 })
 export class AppModule {}
