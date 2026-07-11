@@ -16,7 +16,7 @@ import {
 } from "@/app/dashboard/views/admin/admin-tabs/icons";
 import { useAuth } from '@/context/AuthContext';
 import {
-    hasPermission, isAdmin, isExecutive, isPatron,
+    hasPermission, isAdmin, isExecutive,
     type PermissionedUser,
 } from '@/utils/permissions';
 
@@ -76,9 +76,9 @@ const menuItems: MenuItem[] = [
         visible: (u) => hasPermission(u, 'audit.view'),
     },
     {
-        // Appointing/removing executives is the patron's job (admin superset)
+        // Staff plus positions granted executives.appoint (e.g. President)
         id: 'Executives', label: 'Executives', icon: <Award size={18} />, href: '/dashboard/executives',
-        visible: (u) => isAdmin(u) || isPatron(u),
+        visible: (u) => hasPermission(u, 'executives.appoint'),
     },
     { id: 'Users', label: 'Users', icon: <UsersIcon />, href: '/dashboard/users', visible: isAdmin },
     {

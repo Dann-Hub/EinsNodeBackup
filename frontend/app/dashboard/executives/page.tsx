@@ -5,12 +5,16 @@ import { toast } from 'sonner';
 import {
     Award, Loader2, Plus, UserMinus, AlertTriangle, Inbox, History,
 } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { isAdmin, isPatron } from '@/utils/permissions';
 
-// Executive appointments (patron/admin only). Permissions live on POSITIONS —
+// Executive appointments (patron/admin, plus positions granted
+// executives.appoint — e.g. the President). Permissions live on POSITIONS —
 // appointing someone to a position is what grants them access, and ending the
 // term is what removes it. The "End all current terms" action below is the
-// handover step: it is deliberately explicit and never happens as a side
-// effect of activating a new academic year.
+// handover step: it is deliberately explicit, never happens as a side effect
+// of activating a new academic year, and stays staff-only (hidden from
+// permission-based appointers; the backend enforces the same).
 
 interface Position {
     id: string;
@@ -45,6 +49,14 @@ const fmtDate = (iso?: string | null) =>
     iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 
 export default function ExecutivesPage() {
+    const { user } = useAuth();
+    // Staff (admin/patron) vs. a permission-based appointer like the
+    // President. Cosmetic — the backend re-checks on every call: only staff
+    // may run the handover or touch terms of positions that themselves grant
+    // executives.appoint.
+    const isStaff = isAdmin(user) || isPatron(user);
+    const isAppointerPosition = (p: Position) => p.permissions.includes('executives.appoint');
+
     const [terms, setTerms] = useState<ExecutiveTerm[]>([]);
     const [positions, setPositions] = useState<Position[]>([]);
     const [loading, setLoading] = useState(true);
@@ -208,8 +220,10 @@ export default function ExecutivesPage() {
                         >
                             <option value="">Select position…</option>
                             {positions.map((p) => (
-                                <option key={p.id} value={p.id}>
-                                    {p.title}{p.permissions.length === 0 ? ' (display-only)' : ''}
+                                <option key={p.id} value={p.id} disabled={!isStaff && isAppointerPosition(p)}>
+                                    {p.title}
+                                    {p.permissions.length === 0 ? ' (display-only)' : ''}
+                                    {!isStaff && isAppointerPosition(p) ? ' (staff only — carries appointment power)' : ''}
                                 </option>
                             ))}
                         </select>
@@ -281,7 +295,10 @@ export default function ExecutivesPage() {
                                         <td className="px-6 py-4 text-right">
                                             <button
                                                 onClick={() => void endTerm(t)}
-                                                disabled={endingId === t.id}
+                                                disabled={endingId === t.id || (!isStaff && isAppointerPosition(t.position))}
+                                                title={!isStaff && isAppointerPosition(t.position)
+                                                    ? 'Only an admin or patron can end this term — the position carries appointment power.'
+                                                    : undefined}
                                                 className="inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-xs font-semibold text-ink-muted hover:border-danger hover:text-danger transition-all disabled:opacity-50"
                                             >
                                                 {endingId === t.id
@@ -298,7 +315,8 @@ export default function ExecutivesPage() {
                 )}
             </div>
 
-            {/* Handover */}
+            {/* Handover — staff only; the backend keeps this @Roles(ADMIN, PATRON) */}
+            {isStaff && (
             <div className="bg-card border border-line border-l-4 border-l-amber-accent rounded-md p-6">
                 <div className="flex items-start gap-3">
                     <AlertTriangle className="text-badge-amber-text shrink-0 mt-0.5" size={20} />
@@ -343,6 +361,7 @@ export default function ExecutivesPage() {
                     </div>
                 </div>
             </div>
+            )}
 
             {/* Past terms */}
             <div className="bg-card border border-line rounded-md overflow-hidden">
