@@ -28,6 +28,26 @@ import {
   UpdatePasswordDto,
 } from './dto/password.dto';
 
+// Shared options for the access_token cookie. SameSite is env-tunable:
+// 'none' is required while the frontend is served from a different site
+// than the API (the *.run.app setup), 'lax' once both live under one
+// registrable domain (gesauenr.com / api.gesauenr.com) — set
+// COOKIE_SAMESITE=lax there so the cookie regains CSRF protection.
+// Browsers reject SameSite=None cookies without Secure, hence the ||.
+function accessTokenCookieOptions() {
+  const isProd = process.env.NODE_ENV === 'production';
+  const sameSite =
+    (['lax', 'strict', 'none'] as const).find(
+      (v) => v === process.env.COOKIE_SAMESITE,
+    ) ?? (isProd ? 'none' : 'lax');
+  return {
+    httpOnly: true,
+    secure: isProd || sameSite === 'none',
+    sameSite,
+    path: '/',
+  };
+}
+
 @Controller('auth')
 export class AuthController {
   private readonly logger = new Logger(AuthController.name);
@@ -77,18 +97,10 @@ export class AuthController {
     const { token, user } = await this.authService.login(dto);
 
     res.cookie('access_token', token, {
-      httpOnly: true,
-      // Frontend and backend are deployed as separate Cloud Run services on
-      // different *.run.app subdomains, which the Public Suffix List treats
-      // as distinct sites. A `Lax` cookie is dropped by the browser on the
-      // frontend's cross-site fetch(..., { credentials: 'include' }) calls,
-      // so production needs `None` (which itself requires `secure: true`).
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+      ...accessTokenCookieOptions(),
       // Must match the JWT's expiresIn ('7d', see auth.module.ts) — a shorter
       // cookie silently logs users out while their token is still valid.
       maxAge: 7 * 24 * 60 * 60 * 1000,
-      path: '/',
     });
 
     // Log the login using the authenticated user as the actor
@@ -121,12 +133,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
     @CurrentUser() user: AuthUser,
   ) {
-    res.clearCookie('access_token', {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-      path: '/',
-    });
+    res.clearCookie('access_token', accessTokenCookieOptions());
 
     void this.auditLogs
       .createLog(

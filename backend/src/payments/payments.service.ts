@@ -1146,7 +1146,11 @@ export class PaymentsService {
     // ==========================
     doc.moveDown(2);
     const receiptNo = payment.receiptNumber ?? payment.id;
-    const verificationUrl = `${process.env.FRONTEND_URL}/verify-receipt-qrcode/${receiptNo}`;
+    // FRONTEND_URL must be set in production — without it the QR encodes a
+    // literal "undefined/..." URL. The frontend's verification page lives at
+    // /verify/[receiptNo] (frontend/app/verify/[receiptNo]/page.tsx).
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const verificationUrl = `${frontendUrl}/verify/${receiptNo}`;
     const qrBuffer = await QRCode.toBuffer(verificationUrl);
 
     const qrSize = 80;
