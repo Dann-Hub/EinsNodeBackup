@@ -42,8 +42,8 @@ interface AccountStats {
     settlements: {
         totalSettled: number;
         settledCount: number;
+        // Net received minus total settled — what the account is still owed.
         pendingSettlement: number;
-        pendingCount: number;
         lastSettlementDate: string | null;
     } | null;
 }
@@ -348,7 +348,7 @@ export default function PaymentAccountDetailPage() {
                         title="Pending Settlement"
                         value={stats?.settlements ? `GH₵${formatAmount(stats.settlements.pendingSettlement)}` : '—'}
                         hint={stats?.settlements
-                            ? `${stats.settlements.pendingCount} batch${stats.settlements.pendingCount === 1 ? '' : 'es'} awaiting payout`
+                            ? 'Net received not yet paid out'
                             : 'Unavailable'}
                     />
                     <StatTile
