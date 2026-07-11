@@ -230,9 +230,18 @@ const PublicPayments = () => {
 
             paystack.resumeTransaction(access_code, {
                 onSuccess: () => {
-                    setIsProcessing(false);
-                    setModalStep('CLOSED');
-                    setPaymentSuccess({ id: reference });
+                    // Confirm server-side right away instead of relying solely on
+                    // the webhook: the backend re-verifies the reference with
+                    // Paystack and records it idempotently, so this and the
+                    // webhook can race safely. If this call fails (network,
+                    // closed tab), the webhook still records the payment.
+                    void fetch(`${API_BASE}/payments/confirm/${reference}`, { method: 'POST' })
+                        .catch(() => { /* webhook remains the fallback */ })
+                        .finally(() => {
+                            setIsProcessing(false);
+                            setModalStep('CLOSED');
+                            setPaymentSuccess({ id: reference });
+                        });
                 },
                 onCancel: () => setIsProcessing(false)
             });

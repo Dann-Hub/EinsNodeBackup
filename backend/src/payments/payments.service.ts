@@ -34,6 +34,7 @@ import {
   ExcelPaymentRow,
   ExcelReportRow,
   ExcelValueObject,
+  PaystackTransactionData,
   PaystackWebhookEvent,
 } from './payments.types';
 
@@ -1421,7 +1422,42 @@ export class PaymentsService {
     }
   }
 
-  async recordVerifiedPayment(data: PaystackWebhookEvent['data']) {
+  /**
+   * Browser-callback fallback for webhook delivery failures: Paystack's
+   * onSuccess hands the frontend a reference, and this re-verifies it
+   * against Paystack's API before recording. Never trusts the caller —
+   * amount, status, and metadata all come from the verify response, and
+   * recordVerifiedPayment is idempotent, so racing the webhook is safe.
+   */
+  async confirmTransaction(reference: string) {
+    const transaction = await this.paystackService.verifyTransaction(reference);
+
+    if (transaction.status !== 'success') {
+      this.logger.warn(
+        `Refused to record Paystack ref ${reference}: status=${transaction.status}`,
+      );
+      throw new BadRequestException(
+        `Transaction has not completed successfully (status: ${transaction.status ?? 'unknown'}).`,
+      );
+    }
+
+    const payment = await this.recordVerifiedPayment(transaction);
+
+    return {
+      verified: true,
+      reference,
+      receiptNumber: payment.receiptNumber,
+      amount: Number(payment.amount),
+    };
+  }
+
+  /**
+   * Idempotent on the Paystack reference: the charge.success webhook, its
+   * retries, and the browser-callback confirmation all funnel through here,
+   * and any of them may race the others. First writer wins; everyone else
+   * gets the already-recorded payment back.
+   */
+  async recordVerifiedPayment(data: PaystackTransactionData) {
     this.logger.log(
       `Processing verified Paystack payment: ref=${data.reference}, amount=${data.amount / 100}, channel=${data.channel}`,
     );
@@ -1432,6 +1468,17 @@ export class PaymentsService {
     // const paymentMethod = data.authorization?.bank;
     const { memberIdentifier, paymentType, academicYear, purpose } =
       data.metadata;
+
+    // Cheap early exit for the common case (webhook already landed).
+    const alreadyRecorded = await this.prisma.payment.findUnique({
+      where: { transactionId },
+    });
+    if (alreadyRecorded) {
+      this.logger.log(
+        `Paystack ref ${transactionId} already recorded as ${alreadyRecorded.receiptNumber}; skipping duplicate.`,
+      );
+      return alreadyRecorded;
+    }
 
     if (!memberIdentifier) {
       throw new Error(
@@ -1497,26 +1544,49 @@ export class PaymentsService {
     // 3. Generate Receipt Number
     const receiptNumber = await this.generateReceiptNumber(this.prisma, 'ONL-');
 
-    // 4. Create Payment
-    const newPayment = await this.prisma.payment.create({
-      data: {
-        amount: rawAmount,
-        paymentType: paymentType,
-        academicYear: academicYear,
-        purpose: purpose,
-        paymentMethod: 'ONLINE',
-        paymentChannel: paymentChannel,
-        transactionId: transactionId,
-        receiptNumber: receiptNumber,
-        notes: 'Automated portal payment via Paystack',
-        member: {
-          connect: { id: memberProfile.id },
+    // 4. Create Payment. The unique index on transactionId is the real
+    // race guard: if the webhook and the callback confirmation both pass
+    // the findUnique check above, the loser's insert throws P2002 and we
+    // return the winner's row instead.
+    let newPayment: Awaited<ReturnType<typeof this.prisma.payment.create>>;
+    try {
+      newPayment = await this.prisma.payment.create({
+        data: {
+          amount: rawAmount,
+          paymentType: paymentType,
+          academicYear: academicYear,
+          purpose: purpose,
+          paymentMethod: 'ONLINE',
+          paymentChannel: paymentChannel,
+          transactionId: transactionId,
+          receiptNumber: receiptNumber,
+          notes: 'Automated portal payment via Paystack',
+          member: {
+            connect: { id: memberProfile.id },
+          },
+          recordedBy: {
+            connect: { id: realUserId },
+          },
         },
-        recordedBy: {
-          connect: { id: realUserId },
-        },
-      },
-    });
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002' &&
+        (error.meta?.target as string[] | undefined)?.includes('transactionId')
+      ) {
+        const winner = await this.prisma.payment.findUnique({
+          where: { transactionId },
+        });
+        if (winner) {
+          this.logger.log(
+            `Paystack ref ${transactionId} was recorded concurrently as ${winner.receiptNumber}; returning existing payment.`,
+          );
+          return winner;
+        }
+      }
+      throw error;
+    }
 
     this.logger.log(
       `Payment successfully recorded from Paystack webhook: ${newPayment.receiptNumber}`,

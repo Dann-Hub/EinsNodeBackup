@@ -187,15 +187,32 @@ const Payments = () => {
 
             paystack.resumeTransaction(access_code, {
                 onSuccess: () => {
-                    // Payment succeeded! Backend webhook will catch this and write to DB.
-                    setIsProcessing(false);
-                    setIsModalOpen(false);
+                    // Confirm server-side right away instead of relying solely
+                    // on the webhook: the backend re-verifies the reference
+                    // with Paystack and records it idempotently (racing the
+                    // webhook is safe), and returns the receipt number. If
+                    // this call fails, the webhook still records the payment.
+                    void (async () => {
+                        let receiptNumber = "Processing..."; // Webhook generates the actual number shortly after
+                        try {
+                            const confirmRes = await fetch(`${API_BASE}/payments/confirm/${reference}`, {
+                                method: 'POST',
+                                credentials: 'include'
+                            });
+                            if (confirmRes.ok) {
+                                const confirmed = await confirmRes.json() as { receiptNumber?: string };
+                                if (confirmed.receiptNumber) receiptNumber = confirmed.receiptNumber;
+                            }
+                        } catch {
+                            // Webhook remains the fallback.
+                        }
 
-                    // Show your existing success UI design
-                    setPaymentSuccess({
-                        id: reference,
-                        receiptNumber: "Processing...", // Webhook generates the actual number shortly after
-                    });
+                        setIsProcessing(false);
+                        setIsModalOpen(false);
+
+                        // Show your existing success UI design
+                        setPaymentSuccess({ id: reference, receiptNumber });
+                    })();
                 },
                 onCancel: () => {
                     // User closed the Paystack modal

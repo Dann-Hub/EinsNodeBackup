@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { PaymentStatus, UserRole } from '@prisma/client';
+import { PaymentStatus, Prisma, UserRole } from '@prisma/client';
 import { Workbook } from 'exceljs';
 import type { Request } from 'express';
 import { PaymentsService } from './payments.service';
@@ -23,11 +23,14 @@ describe('PaymentsService', () => {
       count: jest.Mock;
       aggregate: jest.Mock;
       groupBy: jest.Mock;
+      findUnique: jest.Mock;
+      create: jest.Mock;
     };
     member: { findFirst: jest.Mock };
-    user: { findUnique: jest.Mock };
+    user: { findUnique: jest.Mock; findFirst: jest.Mock };
     billConfiguration: { findMany: jest.Mock };
     $transaction: jest.Mock;
+    $queryRaw: jest.Mock;
   };
   let tx: {
     billConfiguration: { findFirst: jest.Mock };
@@ -41,6 +44,7 @@ describe('PaymentsService', () => {
   let membersService: { findOne: jest.Mock };
   let auditLogs: { createLog: jest.Mock };
   let duesConfigService: { getActive: jest.Mock };
+  let paystackService: { verifyTransaction: jest.Mock };
 
   const activeUser = {
     id: 'admin-1',
@@ -74,13 +78,21 @@ describe('PaymentsService', () => {
         count: jest.fn(),
         aggregate: jest.fn().mockResolvedValue({ _sum: { amount: null } }),
         groupBy: jest.fn().mockResolvedValue([]),
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockImplementation(({ data }) => ({
+          id: 'pay-online-1',
+          amount: data.amount,
+          receiptNumber: data.receiptNumber,
+          transactionId: data.transactionId,
+        })),
       },
       member: { findFirst: jest.fn() },
-      user: { findUnique: jest.fn() },
+      user: { findUnique: jest.fn(), findFirst: jest.fn() },
       billConfiguration: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest
         .fn()
         .mockImplementation((cb: (tx: unknown) => Promise<unknown>) => cb(tx)),
+      $queryRaw: jest.fn().mockResolvedValue([{ nextval: BigInt(43) }]),
     };
     membersService = {
       findOne: jest.fn().mockResolvedValue({
@@ -93,6 +105,7 @@ describe('PaymentsService', () => {
     duesConfigService = {
       getActive: jest.fn().mockResolvedValue({ year: '2025/2026' }),
     };
+    paystackService = { verifyTransaction: jest.fn() };
 
     service = new PaymentsService(
       prisma as unknown as PrismaService,
@@ -101,7 +114,7 @@ describe('PaymentsService', () => {
       membersService as unknown as MembersService,
       duesConfigService as unknown as DuesConfigService,
       {} as AcademicYearsService,
-      {} as PaystackService,
+      paystackService as unknown as PaystackService,
       {
         getEffectiveAccess: jest
           .fn()
@@ -407,6 +420,136 @@ describe('PaymentsService', () => {
       const academicYearCall = prisma.payment.aggregate.mock.calls[1][0];
       expect(academicYearCall.where).not.toEqual(expectedWhere);
       expect(academicYearCall.where.paymentDate).toBeDefined();
+    });
+  });
+
+  describe('recordVerifiedPayment', () => {
+    const paystackTxn = {
+      reference: 'PSK_REF_1',
+      amount: 5000, // pesewas → GHS 50.00
+      channel: 'mobile_money',
+      customer: { email: 'payer@example.com' },
+      metadata: {
+        memberIdentifier: 'UE123456',
+        paymentType: 'DUES',
+        academicYear: '2025/2026',
+        purpose: 'Dues',
+        userId: 'u-1',
+      },
+    };
+
+    beforeEach(() => {
+      prisma.member.findFirst.mockResolvedValue({
+        id: 'member-1',
+        firstName: 'Ama',
+        lastName: 'Mensah',
+        email: 'payer@example.com',
+        user: { id: 'user-1' },
+      });
+    });
+
+    it('returns the already-recorded payment without creating a duplicate', async () => {
+      const existing = { id: 'pay-1', receiptNumber: 'ONL-1', amount: '50' };
+      prisma.payment.findUnique.mockResolvedValue(existing);
+
+      const result = await service.recordVerifiedPayment(paystackTxn);
+
+      expect(result).toBe(existing);
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('returns the concurrent winner when the insert loses the transactionId race', async () => {
+      const winner = { id: 'pay-2', receiptNumber: 'ONL-2', amount: '50' };
+      // Pre-insert check sees nothing; the re-fetch after P2002 sees the winner.
+      prisma.payment.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(winner);
+      prisma.payment.create.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: 'test',
+          meta: { target: ['transactionId'] },
+        }),
+      );
+
+      const result = await service.recordVerifiedPayment(paystackTxn);
+
+      expect(result).toBe(winner);
+    });
+
+    it('rethrows P2002 errors that are not about the transactionId', async () => {
+      prisma.payment.findUnique.mockResolvedValue(null);
+      prisma.payment.create.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: 'test',
+          meta: { target: ['receiptNumber'] },
+        }),
+      );
+
+      await expect(service.recordVerifiedPayment(paystackTxn)).rejects.toThrow(
+        'Unique constraint failed',
+      );
+    });
+
+    it('records a new payment with the Paystack reference as transactionId', async () => {
+      const result = await service.recordVerifiedPayment(paystackTxn);
+
+      const data = prisma.payment.create.mock.calls[0][0].data;
+      expect(data.transactionId).toBe('PSK_REF_1');
+      expect(data.amount).toBe(50);
+      expect(data.paymentMethod).toBe('ONLINE');
+      expect(result.id).toBe('pay-online-1');
+    });
+  });
+
+  describe('confirmTransaction', () => {
+    const verifiedTxn = {
+      reference: 'PSK_REF_1',
+      amount: 5000,
+      status: 'success',
+      channel: 'mobile_money',
+      customer: { email: 'payer@example.com' },
+      metadata: {
+        memberIdentifier: 'UE123456',
+        paymentType: 'DUES',
+        academicYear: '2025/2026',
+        purpose: 'Dues',
+        userId: 'u-1',
+      },
+    };
+
+    it('refuses to record a transaction Paystack does not report as success', async () => {
+      paystackService.verifyTransaction.mockResolvedValue({
+        ...verifiedTxn,
+        status: 'abandoned',
+      });
+
+      await expect(service.confirmTransaction('PSK_REF_1')).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('verifies with Paystack and records the payment idempotently', async () => {
+      paystackService.verifyTransaction.mockResolvedValue(verifiedTxn);
+      const existing = { id: 'pay-1', receiptNumber: 'ONL-1', amount: '50' };
+      prisma.payment.findUnique.mockResolvedValue(existing);
+
+      const result = await service.confirmTransaction('PSK_REF_1');
+
+      expect(paystackService.verifyTransaction).toHaveBeenCalledWith(
+        'PSK_REF_1',
+      );
+      // The webhook had already recorded it — no duplicate row, and the
+      // caller still gets the receipt number back.
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        verified: true,
+        reference: 'PSK_REF_1',
+        receiptNumber: 'ONL-1',
+        amount: 50,
+      });
     });
   });
 });
