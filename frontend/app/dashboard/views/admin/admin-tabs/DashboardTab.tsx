@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faDownload } from '@fortawesome/free-solid-svg-icons';
+import { faDownload, faChevronLeft, faChevronRight } from '@fortawesome/free-solid-svg-icons';
 import { toast } from 'sonner';
 
 function triggerDownload(url: string, filename?: string) {
@@ -24,6 +24,17 @@ interface Transaction {
     member: { firstName: string; lastName: string; department: string; level: string; };
 }
 
+interface BillStat {
+    id: string;
+    itemName: string;
+    year: string;
+    amount: number | null;
+    levels: string[];
+    revenue: number;
+    revenueThisMonth: number;
+    compliance: { applicableMembers: number; fullPaidMembers: number; partialPaidMembers: number; unpaidMembers: number; };
+}
+
 interface DashboardData {
     members: { total: number; active: number; alumni: number; inactive: number; byCategory: Record<string, number>; };
     payments: { totalRevenue: number; thisMonth: number; duesRevenue: number; donationRevenue: number; };
@@ -31,12 +42,14 @@ interface DashboardData {
     dues: { fullPaidMembers: number; partialPaidMembers: number; unpaidMembers: number; };
     activity: { newMembersThisMonth: number; newPaymentsThisMonth: number; };
     recentTransactions: Transaction[];
+    bills: BillStat[];
 }
 
 export default function DashboardTab() {
     const [data, setData] = useState<DashboardData | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [billSlide, setBillSlide] = useState(0);
 
     const fetchDashboardData = useCallback(() => {
         fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/dashboard/statistics`, {
@@ -86,6 +99,10 @@ export default function DashboardTab() {
     const totalDuesMembers = data.dues.fullPaidMembers + data.dues.partialPaidMembers + data.dues.unpaidMembers;
     const duesShare = (n: number) => totalDuesMembers > 0 ? (n / totalDuesMembers) * 100 : 0;
 
+    const bills = data.bills ?? [];
+    const slide = Math.min(billSlide, Math.max(bills.length - 1, 0));
+    const stepSlide = (delta: number) => setBillSlide((slide + delta + bills.length) % bills.length);
+
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-3 duration-500">
             <div className="flex flex-col gap-1.5 pb-2">
@@ -133,47 +150,78 @@ export default function DashboardTab() {
                     />
                 </div>
 
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 animate-in fade-in duration-500" style={{ animationDelay: '200ms' }}>
-                    <div className="rounded-md bg-navy-950 p-7">
-                        <p className="text-ink-inverse-faint text-[11.5px] uppercase tracking-wider font-bold">Aggregate Revenue</p>
-                        <p className="font-display mt-2 text-4xl font-bold text-ink-inverse">
-                            GH&#8373;{data.payments.totalRevenue.toLocaleString(undefined, { maximumFractionDigits: 0 })}
-                            <span className="text-xl text-amber-accent">
-                                .{data.payments.totalRevenue.toFixed(2).split('.')[1]}
-                            </span>
-                        </p>
-                        <div className="mt-5 pt-4 border-t border-navy-800 flex gap-7 text-[13px]">
-                            <div><span className="text-ink-inverse-faint">Dues </span><b className="text-ink-inverse">GH&#8373;{data.payments.duesRevenue.toLocaleString()}</b></div>
-                            <div><span className="text-ink-inverse-faint">Donations </span><b className="text-ink-inverse">GH&#8373;{data.payments.donationRevenue.toLocaleString()}</b></div>
+                {bills.length > 0 ? (
+                    <div className="animate-in fade-in duration-500" style={{ animationDelay: '200ms' }}>
+                        <div className="flex items-center justify-between mb-3">
+                            <p className="text-ink-faint text-[11.5px] uppercase tracking-wider font-bold">
+                                Bill Tracking &middot; {bills[slide].year}
+                            </p>
+                            <div className="flex items-center gap-3">
+                                <div className="flex items-center gap-1.5">
+                                    {bills.map((bill, i) => (
+                                        <button
+                                            key={bill.id}
+                                            onClick={() => setBillSlide(i)}
+                                            title={bill.itemName}
+                                            className={`h-1.5 rounded-full transition-all duration-300 ${i === slide ? 'w-5 bg-amber-accent' : 'w-1.5 bg-line hover:bg-ink-faint'}`}
+                                        />
+                                    ))}
+                                </div>
+                                {bills.length > 1 && (
+                                    <div className="flex items-center gap-1">
+                                        <button onClick={() => stepSlide(-1)} className="text-ink-faint hover:text-ink transition-colors p-1.5 rounded-md hover:bg-panel-alt" title="Previous bill">
+                                            <FontAwesomeIcon icon={faChevronLeft} className="w-3 h-3" />
+                                        </button>
+                                        <button onClick={() => stepSlide(1)} className="text-ink-faint hover:text-ink transition-colors p-1.5 rounded-md hover:bg-panel-alt" title="Next bill">
+                                            <FontAwesomeIcon icon={faChevronRight} className="w-3 h-3" />
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                        <div className="overflow-hidden">
+                            <div
+                                className="flex transition-transform duration-500 ease-out"
+                                style={{ transform: `translateX(-${slide * 100}%)` }}
+                            >
+                                {bills.map((bill) => (
+                                    <BillSlide key={bill.id} bill={bill} />
+                                ))}
+                            </div>
                         </div>
                     </div>
+                ) : (
+                    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 animate-in fade-in duration-500" style={{ animationDelay: '200ms' }}>
+                        <div className="rounded-md bg-navy-950 p-7">
+                            <p className="text-ink-inverse-faint text-[11.5px] uppercase tracking-wider font-bold">Aggregate Revenue</p>
+                            <RevenueFigure amount={data.payments.totalRevenue} />
+                            <div className="mt-5 pt-4 border-t border-navy-800 flex gap-7 text-[13px]">
+                                <div><span className="text-ink-inverse-faint">Dues </span><b className="text-ink-inverse">GH&#8373;{data.payments.duesRevenue.toLocaleString()}</b></div>
+                                <div><span className="text-ink-inverse-faint">Donations </span><b className="text-ink-inverse">GH&#8373;{data.payments.donationRevenue.toLocaleString()}</b></div>
+                            </div>
+                        </div>
 
-                    <div className="rounded-md bg-card border border-line p-6">
-                        <p className="text-ink-faint text-[11.5px] uppercase tracking-wider font-bold mb-4">
-                            Dues Compliance &middot; {totalDuesMembers} members
-                        </p>
-                        <div className="flex flex-col gap-3">
-                            <ComplianceRow
-                                label="Full payment" value={data.dues.fullPaidMembers} percent={duesShare(data.dues.fullPaidMembers)}
-                                barClassName="bg-success"
-                                onDownload={() => {
-                                    toast.success('Downloading Fully Paid ledger...');
-                                    triggerDownload(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/reports/members/export?type=CATEGORY&value=FRESHER&filename=Full_Payment_Members.xlsx`);
-                                }}
-                            />
-                            <ComplianceRow
-                                label="Partial payment" value={data.dues.partialPaidMembers} percent={duesShare(data.dues.partialPaidMembers)}
-                                barClassName="bg-amber-accent"
-                                onDownload={() => toast.success('Downloading Partial Payments list...')}
-                            />
-                            <ComplianceRow
-                                label="No payment" value={data.dues.unpaidMembers} percent={duesShare(data.dues.unpaidMembers)}
-                                barClassName="bg-danger"
-                                onDownload={() => toast.success('Downloading Unpaid Balance records...')}
-                            />
+                        <div className="rounded-md bg-card border border-line p-6">
+                            <p className="text-ink-faint text-[11.5px] uppercase tracking-wider font-bold mb-4">
+                                Dues Compliance &middot; {totalDuesMembers} members
+                            </p>
+                            <div className="flex flex-col gap-3">
+                                <ComplianceRow
+                                    label="Full payment" value={data.dues.fullPaidMembers} percent={duesShare(data.dues.fullPaidMembers)}
+                                    barClassName="bg-success"
+                                />
+                                <ComplianceRow
+                                    label="Partial payment" value={data.dues.partialPaidMembers} percent={duesShare(data.dues.partialPaidMembers)}
+                                    barClassName="bg-amber-accent"
+                                />
+                                <ComplianceRow
+                                    label="No payment" value={data.dues.unpaidMembers} percent={duesShare(data.dues.unpaidMembers)}
+                                    barClassName="bg-danger"
+                                />
+                            </div>
                         </div>
                     </div>
-                </div>
+                )}
 
                 <div className="animate-in fade-in duration-500" style={{ animationDelay: '300ms' }}>
                     <p className="text-ink-faint text-[11.5px] uppercase tracking-wider font-bold mb-3">Recent Transactions</p>
@@ -201,6 +249,76 @@ export default function DashboardTab() {
                             <div className="p-8 text-center text-ink-muted font-semibold bg-card">No transactions compiled.</div>
                         )}
                     </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// Shared big-money figure for the dark revenue cards
+function RevenueFigure({ amount }: { amount: number }) {
+    return (
+        <p className="font-display mt-2 text-4xl font-bold text-ink-inverse">
+            GH&#8373;{amount.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+            <span className="text-xl text-amber-accent">
+                .{amount.toFixed(2).split('.')[1]}
+            </span>
+        </p>
+    );
+}
+
+// One carousel slide: a bill's revenue card + its compliance card
+function BillSlide({ bill }: { bill: BillStat }) {
+    const { applicableMembers, fullPaidMembers, partialPaidMembers, unpaidMembers } = bill.compliance;
+    const share = (n: number) => applicableMembers > 0 ? (n / applicableMembers) * 100 : 0;
+    const exportUrl = (exportType: 'full' | 'partial' | 'none') =>
+        `${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payments/export?exportType=${exportType}&paymentType=${encodeURIComponent(bill.itemName)}&academicYear=${encodeURIComponent(bill.year)}`;
+
+    return (
+        <div className="w-full shrink-0 grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <div className="rounded-md bg-navy-950 p-7">
+                <p className="text-ink-inverse-faint text-[11.5px] uppercase tracking-wider font-bold">{bill.itemName} Revenue</p>
+                <RevenueFigure amount={bill.revenue} />
+                <div className="mt-5 pt-4 border-t border-navy-800 flex gap-7 text-[13px]">
+                    <div><span className="text-ink-inverse-faint">This month </span><b className="text-ink-inverse">GH&#8373;{bill.revenueThisMonth.toLocaleString()}</b></div>
+                    {bill.amount !== null && (
+                        <div><span className="text-ink-inverse-faint">Billed </span><b className="text-ink-inverse">GH&#8373;{bill.amount.toLocaleString()}/member</b></div>
+                    )}
+                    {bill.levels.length > 0 && (
+                        <div><span className="text-ink-inverse-faint">Levels </span><b className="text-ink-inverse">{bill.levels.join(', ')}</b></div>
+                    )}
+                </div>
+            </div>
+
+            <div className="rounded-md bg-card border border-line p-6">
+                <p className="text-ink-faint text-[11.5px] uppercase tracking-wider font-bold mb-4">
+                    {bill.itemName} Compliance &middot; {applicableMembers} members
+                </p>
+                <div className="flex flex-col gap-3">
+                    <ComplianceRow
+                        label="Full payment" value={fullPaidMembers} percent={share(fullPaidMembers)}
+                        barClassName="bg-success"
+                        onDownload={() => {
+                            toast.success(`Downloading ${bill.itemName} full-payment ledger...`);
+                            triggerDownload(exportUrl('full'));
+                        }}
+                    />
+                    <ComplianceRow
+                        label="Partial payment" value={partialPaidMembers} percent={share(partialPaidMembers)}
+                        barClassName="bg-amber-accent"
+                        onDownload={() => {
+                            toast.success(`Downloading ${bill.itemName} partial-payment list...`);
+                            triggerDownload(exportUrl('partial'));
+                        }}
+                    />
+                    <ComplianceRow
+                        label="No payment" value={unpaidMembers} percent={share(unpaidMembers)}
+                        barClassName="bg-danger"
+                        onDownload={() => {
+                            toast.success(`Downloading ${bill.itemName} unpaid list...`);
+                            triggerDownload(exportUrl('none'));
+                        }}
+                    />
                 </div>
             </div>
         </div>

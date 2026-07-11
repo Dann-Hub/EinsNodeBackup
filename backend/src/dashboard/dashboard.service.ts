@@ -159,6 +159,8 @@ export class DashboardService {
       total: Number(entry._sum.amount) || 0,
     }));
 
+    const bills = await this.getBillStatistics(startOfMonth);
+
     return {
       members: {
         total: totalMembers,
@@ -191,7 +193,92 @@ export class DashboardService {
       topDonors,
       recentTransactions,
       paymentsByType,
+      bills,
     };
+  }
+
+  /**
+   * Per-bill revenue and compliance for the active academic year's bills.
+   * Payment.paymentType carries the bill's itemName (see the /pay flow), so
+   * each bill is matched by (itemName, year) case-insensitively. Bills with a
+   * non-empty `levels` list only apply to members at those levels, so member
+   * counts are scoped accordingly.
+   */
+  private async getBillStatistics(startOfMonth: Date) {
+    const activeYear = await this.prisma.academicYear.findFirst({
+      where: { isActive: true },
+    });
+
+    const billConfigs = await this.prisma.billConfiguration.findMany({
+      where: activeYear ? { year: activeYear.name } : { isActive: true },
+      orderBy: [{ amount: 'desc' }, { itemName: 'asc' }],
+    });
+
+    return Promise.all(
+      billConfigs.map(async (bill) => {
+        const billPaymentWhere = {
+          paymentType: { equals: bill.itemName, mode: 'insensitive' as const },
+          academicYear: bill.year,
+        };
+        const memberScope =
+          bill.levels.length > 0 ? { level: { in: bill.levels } } : {};
+
+        const [
+          revenueAgg,
+          monthRevenueAgg,
+          applicableMembers,
+          fullPaidMembers,
+          partialPaidMembers,
+          unpaidMembers,
+        ] = await Promise.all([
+          this.prisma.payment.aggregate({
+            _sum: { amount: true },
+            where: billPaymentWhere,
+          }),
+          this.prisma.payment.aggregate({
+            _sum: { amount: true },
+            where: { ...billPaymentWhere, paymentDate: { gte: startOfMonth } },
+          }),
+          this.prisma.member.count({ where: memberScope }),
+          this.prisma.member.count({
+            where: {
+              ...memberScope,
+              payments: {
+                some: { ...billPaymentWhere, paymentStatus: 'FULL' },
+              },
+            },
+          }),
+          this.prisma.member.count({
+            where: {
+              ...memberScope,
+              payments: {
+                some: { ...billPaymentWhere, paymentStatus: 'PARTIAL' },
+                none: { ...billPaymentWhere, paymentStatus: 'FULL' },
+              },
+            },
+          }),
+          this.prisma.member.count({
+            where: { ...memberScope, payments: { none: billPaymentWhere } },
+          }),
+        ]);
+
+        return {
+          id: bill.id,
+          itemName: bill.itemName,
+          year: bill.year,
+          amount: bill.amount !== null ? Number(bill.amount) : null,
+          levels: bill.levels,
+          revenue: Number(revenueAgg._sum.amount) || 0,
+          revenueThisMonth: Number(monthRevenueAgg._sum.amount) || 0,
+          compliance: {
+            applicableMembers,
+            fullPaidMembers,
+            partialPaidMembers,
+            unpaidMembers,
+          },
+        };
+      }),
+    );
   }
 
   async getRevenueByMonth() {
