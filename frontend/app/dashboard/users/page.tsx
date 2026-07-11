@@ -64,9 +64,9 @@ const TABS: { id: Tab; label: string; countKey: keyof UsersResponse['meta']['cou
 ];
 
 const ROLE_BADGE: Record<UserRow['role'], string> = {
-    ADMIN: 'bg-red-50 text-red-700 border-red-200',
-    PATRON: 'bg-purple-50 text-purple-700 border-purple-200',
-    MEMBER: 'bg-slate-50 text-slate-600 border-slate-200',
+    ADMIN: 'bg-navy-950 text-ink-inverse border-navy-950',
+    PATRON: 'bg-badge-blue-bg text-badge-blue-text border-line',
+    MEMBER: 'bg-panel-alt text-ink-muted border-line',
 };
 
 const fmtDate = (iso: string) =>
@@ -199,8 +199,8 @@ export default function UsersPage() {
     const headerButton = (field: SortField, label: string) => (
         <button
             onClick={() => toggleSort(field)}
-            className={`inline-flex items-center gap-1 uppercase tracking-wider text-xs font-bold ${
-                sortBy === field ? 'text-indigo-600' : 'text-slate-400 hover:text-slate-600'
+            className={`inline-flex items-center gap-1 uppercase tracking-wider text-[11px] font-bold transition-colors ${
+                sortBy === field ? 'text-ink' : 'text-ink-faint hover:text-ink'
             }`}
         >
             {label} {sortIndicator(field)}
@@ -210,30 +210,32 @@ export default function UsersPage() {
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-3 duration-400">
             <div className="flex items-center gap-3">
-                <UsersIcon className="text-indigo-600" size={28} />
+                <div className="h-11 w-11 bg-navy-950 rounded-md flex items-center justify-center text-amber-accent shrink-0">
+                    <UsersIcon size={20} />
+                </div>
                 <div>
-                    <h1 className="text-3xl font-extrabold text-[#091530] tracking-tight">User Accounts</h1>
-                    <p className="text-slate-500 text-sm">
+                    <h1 className="font-display text-3xl font-bold text-ink tracking-tight">User Accounts</h1>
+                    <p className="text-[13px] text-ink-muted mt-0.5">
                         Login accounts and their access level. Executive access comes from positions — manage that on the Executives page.
                     </p>
                 </div>
             </div>
 
             {/* Quick tabs */}
-            <div className="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-xl w-fit">
+            <div className="flex flex-wrap gap-1 bg-card border border-line p-1 rounded-md w-fit">
                 {TABS.map((t) => (
                     <button
                         key={t.id}
                         onClick={() => changeTab(t.id)}
-                        className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${
+                        className={`flex items-center gap-2 px-4 py-2 rounded text-[11px] font-bold uppercase tracking-wider transition-all ${
                             tab === t.id
-                                ? 'bg-white text-indigo-600 shadow-sm'
-                                : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50'
+                                ? 'bg-navy-950 text-ink-inverse'
+                                : 'text-ink-muted hover:bg-panel-alt hover:text-ink'
                         }`}
                     >
                         {t.label}
-                        <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${
-                            tab === t.id ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-200 text-slate-500'
+                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                            tab === t.id ? 'bg-navy-900 text-ink-inverse' : 'bg-panel-alt text-ink-faint'
                         }`}>
                             {meta?.counts[t.countKey] ?? '–'}
                         </span>
@@ -244,44 +246,47 @@ export default function UsersPage() {
             {/* Search + filters */}
             <div className="flex flex-wrap items-center gap-3">
                 <div className="relative flex-1 min-w-[240px] max-w-md">
-                    <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint" />
                     <input
                         value={searchInput}
                         onChange={(e) => setSearchInput(e.target.value)}
                         placeholder="Search email, name, or index number…"
-                        className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 py-2.5 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full bg-card border border-line rounded-md pl-9 pr-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all"
                     />
                 </div>
                 <select
                     value={linked}
                     onChange={(e) => { setLinked(e.target.value as typeof linked); setPage(1); }}
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="bg-card border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all appearance-none cursor-pointer"
                 >
                     <option value="any">Member link: any</option>
                     <option value="linked">Linked to a member</option>
                     <option value="unlinked">No member record</option>
                 </select>
-                {loading && <Loader2 size={18} className="animate-spin text-slate-400" />}
+                {loading && <Loader2 size={18} className="animate-spin text-ink-faint" />}
             </div>
 
             {/* Table */}
-            <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+            <div className="bg-card border border-line rounded-md overflow-hidden">
                 {rows.length === 0 && !loading ? (
-                    <div className="flex flex-col items-center py-16 text-slate-400">
-                        <Inbox size={32} />
-                        <p className="mt-2 text-sm">No accounts match this view.</p>
+                    <div className="flex flex-col items-center py-20 text-ink-muted">
+                        <div className="bg-panel-alt w-16 h-16 rounded-full flex items-center justify-center mb-4">
+                            <Inbox size={24} className="text-ink-faint" />
+                        </div>
+                        <p className="font-bold text-sm text-ink">No accounts match this view.</p>
+                        <p className="text-xs mt-1">Adjust your search, filters, or tab.</p>
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
+                        <table className="w-full text-left">
                             <thead>
-                                <tr className="text-left border-b border-slate-100">
-                                    <th className="px-6 py-3">{headerButton('userName', 'User')}</th>
-                                    <th className="px-6 py-3">{headerButton('email', 'Email')}</th>
-                                    <th className="px-6 py-3">{headerButton('role', 'Role')}</th>
-                                    <th className="px-6 py-3 text-xs font-bold uppercase tracking-wider text-slate-400">Member record</th>
-                                    <th className="px-6 py-3">{headerButton('createdAt', 'Joined')}</th>
-                                    <th className="px-6 py-3 text-right text-xs font-bold uppercase tracking-wider text-slate-400">Actions</th>
+                                <tr className="bg-panel-alt">
+                                    <th className="px-6 py-3.5">{headerButton('userName', 'User')}</th>
+                                    <th className="px-6 py-3.5">{headerButton('email', 'Email')}</th>
+                                    <th className="px-6 py-3.5">{headerButton('role', 'Role')}</th>
+                                    <th className="px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider text-ink-faint">Member record</th>
+                                    <th className="px-6 py-3.5">{headerButton('createdAt', 'Joined')}</th>
+                                    <th className="px-6 py-3.5 text-right text-[11px] font-bold uppercase tracking-wider text-ink-faint">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -289,66 +294,66 @@ export default function UsersPage() {
                                     const isSelf = row.id === me?.id;
                                     const positions = row.member?.executiveTerms.map((t) => t.position.title) ?? [];
                                     return (
-                                        <tr key={row.id} className="border-b border-slate-50 hover:bg-slate-50/60 align-top">
-                                            <td className="px-6 py-3">
-                                                <div className="font-semibold text-slate-800">
+                                        <tr key={row.id} className="border-t border-line-soft hover:bg-panel-alt/60 transition-colors align-top">
+                                            <td className="px-6 py-4">
+                                                <div className="text-sm font-semibold text-ink">
                                                     {row.userName || '—'}
-                                                    {isSelf && <span className="ml-2 text-[10px] font-black uppercase text-indigo-500">you</span>}
+                                                    {isSelf && <span className="ml-2 text-[10px] font-bold uppercase tracking-wider text-badge-blue-text">you</span>}
                                                 </div>
                                                 {positions.length > 0 && (
-                                                    <div className="mt-1 flex flex-wrap gap-1">
+                                                    <div className="mt-1.5 flex flex-wrap gap-1">
                                                         {positions.map((p) => (
-                                                            <span key={p} className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                                                            <span key={p} className="inline-flex items-center gap-1 rounded bg-badge-amber-bg px-2 py-0.5 text-[10px] font-bold uppercase text-badge-amber-text">
                                                                 <Award size={10} /> {p}
                                                             </span>
                                                         ))}
                                                     </div>
                                                 )}
                                             </td>
-                                            <td className="px-6 py-3 text-slate-500">{row.email}</td>
-                                            <td className="px-6 py-3">
+                                            <td className="px-6 py-4 text-[13px] text-ink-muted">{row.email}</td>
+                                            <td className="px-6 py-4">
                                                 <select
                                                     value={row.role}
                                                     disabled={isSelf || savingId === row.id}
                                                     onChange={(e) => void changeRole(row, e.target.value as UserRow['role'])}
                                                     title={isSelf ? 'You cannot change your own role' : 'Change role'}
-                                                    className={`rounded-full border px-2.5 py-1 text-xs font-bold ${ROLE_BADGE[row.role]} disabled:opacity-60 disabled:cursor-not-allowed`}
+                                                    className={`rounded border px-2.5 py-1 text-[11px] font-bold uppercase cursor-pointer ${ROLE_BADGE[row.role]} disabled:opacity-60 disabled:cursor-not-allowed`}
                                                 >
                                                     <option value="ADMIN">ADMIN</option>
                                                     <option value="PATRON">PATRON</option>
                                                     <option value="MEMBER">MEMBER</option>
                                                 </select>
                                             </td>
-                                            <td className="px-6 py-3">
+                                            <td className="px-6 py-4">
                                                 {row.member ? (
-                                                    <span className="inline-flex items-center gap-1.5 text-slate-600">
-                                                        <Link2 size={13} className="text-emerald-500" />
+                                                    <span className="inline-flex items-center gap-1.5 text-[13px] text-ink">
+                                                        <Link2 size={13} className="text-badge-green-text" />
                                                         {row.member.firstName} {row.member.lastName}
-                                                        <span className="text-slate-400 text-xs">
+                                                        <span className="text-xs text-ink-faint">
                                                             ({row.member.indexNumber || row.member.referenceNumber || 'no ID'})
                                                         </span>
                                                     </span>
                                                 ) : (
-                                                    <span className="inline-flex items-center gap-1.5 text-slate-400">
+                                                    <span className="inline-flex items-center gap-1.5 text-[13px] text-ink-faint">
                                                         <Link2Off size={13} /> not linked
                                                     </span>
                                                 )}
                                             </td>
-                                            <td className="px-6 py-3 text-slate-500">{fmtDate(row.createdAt)}</td>
-                                            <td className="px-6 py-3 text-right">
+                                            <td className="px-6 py-4 text-[13px] text-ink-muted">{fmtDate(row.createdAt)}</td>
+                                            <td className="px-6 py-4 text-right">
                                                 {confirmDeleteId === row.id ? (
                                                     <span className="inline-flex items-center gap-2">
-                                                        <span className="text-xs font-semibold text-red-600">Delete account?</span>
+                                                        <span className="text-xs font-semibold text-danger">Delete account?</span>
                                                         <button
                                                             onClick={() => void deleteUser(row)}
                                                             disabled={savingId === row.id}
-                                                            className="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50"
+                                                            className="rounded-md bg-danger px-2.5 py-1 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
                                                         >
                                                             {savingId === row.id ? <Loader2 size={12} className="animate-spin" /> : 'Yes'}
                                                         </button>
                                                         <button
                                                             onClick={() => setConfirmDeleteId(null)}
-                                                            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-bold text-slate-500 hover:bg-slate-50"
+                                                            className="rounded-md bg-card border border-line px-2.5 py-1 text-xs font-semibold text-ink-muted hover:border-navy-900 hover:text-ink"
                                                         >
                                                             No
                                                         </button>
@@ -358,7 +363,7 @@ export default function UsersPage() {
                                                         onClick={() => setConfirmDeleteId(row.id)}
                                                         disabled={isSelf}
                                                         title={isSelf ? 'You cannot delete your own account' : 'Delete account'}
-                                                        className="rounded-lg border border-slate-200 p-1.5 text-slate-400 hover:border-red-300 hover:text-red-600 disabled:opacity-40 disabled:cursor-not-allowed"
+                                                        className="rounded-md border border-line p-2 text-ink-faint hover:border-danger hover:text-danger transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                                                     >
                                                         <Trash2 size={14} />
                                                     </button>
@@ -374,31 +379,31 @@ export default function UsersPage() {
 
                 {/* Pagination */}
                 {meta && meta.totalPages > 0 && (
-                    <div className="flex items-center justify-between border-t border-slate-100 px-6 py-3 text-xs text-slate-500">
-                        <span>
+                    <div className="flex items-center justify-between border-t border-line-soft px-6 py-4">
+                        <span className="text-[13px] text-ink-muted">
                             {meta.total} account{meta.total === 1 ? '' : 's'} · page {meta.page} of {Math.max(meta.totalPages, 1)}
                         </span>
-                        <span className="inline-flex items-center gap-1">
+                        <span className="inline-flex items-center gap-3">
                             <button
                                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                                 disabled={page <= 1 || loading}
-                                className="rounded-lg border border-slate-200 p-1.5 hover:bg-slate-50 disabled:opacity-40"
+                                className="px-4 py-2 bg-card border border-line rounded-md text-[13px] font-semibold text-ink-muted hover:border-navy-900 hover:text-ink transition-all disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
                             >
-                                <ChevronLeft size={14} />
+                                <ChevronLeft size={14} /> Prev
                             </button>
                             <button
                                 onClick={() => setPage((p) => p + 1)}
                                 disabled={loading || (meta ? page >= meta.totalPages : true)}
-                                className="rounded-lg border border-slate-200 p-1.5 hover:bg-slate-50 disabled:opacity-40"
+                                className="px-4 py-2 bg-navy-950 border border-navy-950 rounded-md text-[13px] font-semibold text-ink-inverse hover:bg-navy-900 transition-all disabled:bg-card disabled:border-line disabled:text-ink-faint disabled:cursor-not-allowed inline-flex items-center gap-1"
                             >
-                                <ChevronRight size={14} />
+                                Next <ChevronRight size={14} />
                             </button>
                         </span>
                     </div>
                 )}
             </div>
 
-            <p className="flex items-center gap-1.5 text-xs text-slate-400">
+            <p className="flex items-center gap-1.5 text-xs text-ink-faint">
                 <ShieldAlert size={13} />
                 Role changes take effect on the user&apos;s next request. You cannot change your own role or delete your own account.
             </p>

@@ -163,8 +163,9 @@ export default function ExecutivesPage() {
 
     if (loading) {
         return (
-            <div className="flex items-center justify-center py-24 text-slate-400">
-                <Loader2 className="animate-spin mr-2" size={20} /> Loading executives…
+            <div className="text-center py-24">
+                <Loader2 className="animate-spin mx-auto mb-4 text-ink-faint" size={28} />
+                <p className="text-[13px] font-semibold text-ink-muted">Loading executives…</p>
             </div>
         );
     }
@@ -172,36 +173,38 @@ export default function ExecutivesPage() {
     return (
         <div className="space-y-8">
             <div className="flex items-center gap-3">
-                <Award className="text-amber-500" size={28} />
+                <div className="h-11 w-11 bg-navy-950 rounded-md flex items-center justify-center text-amber-accent shrink-0">
+                    <Award size={20} />
+                </div>
                 <div>
-                    <h1 className="text-2xl font-bold text-slate-900">Executives</h1>
-                    <p className="text-sm text-slate-500">
+                    <h1 className="font-display text-3xl font-bold text-ink tracking-tight">Executives</h1>
+                    <p className="text-[13px] text-ink-muted mt-0.5">
                         Appointments grant the position&apos;s permissions; ending a term removes them automatically.
                     </p>
                 </div>
             </div>
 
             {/* Appoint */}
-            <form onSubmit={appoint} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
-                <h2 className="text-sm font-black uppercase tracking-widest text-slate-400 mb-4">Appoint executive</h2>
+            <form onSubmit={appoint} className="bg-card border border-line rounded-md p-6">
+                <h2 className="text-[11px] font-bold uppercase tracking-wider text-ink-faint mb-4">Appoint executive</h2>
                 <div className="grid gap-4 md:grid-cols-[1fr_1fr_auto_auto] items-end">
                     <label className="block">
-                        <span className="text-xs font-semibold text-slate-600">Member index / reference no.</span>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Member index / reference no.</span>
                         <input
                             value={identifier}
                             onChange={(e) => setIdentifier(e.target.value)}
                             placeholder="e.g. UEB0912321"
                             required
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            className="mt-1.5 w-full bg-card border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all"
                         />
                     </label>
                     <label className="block">
-                        <span className="text-xs font-semibold text-slate-600">Position</span>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Position</span>
                         <select
                             value={positionId}
                             onChange={(e) => setPositionId(e.target.value)}
                             required
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            className="mt-1.5 w-full bg-card border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all appearance-none cursor-pointer"
                         >
                             <option value="">Select position…</option>
                             {positions.map((p) => (
@@ -212,26 +215,26 @@ export default function ExecutivesPage() {
                         </select>
                     </label>
                     <label className="block">
-                        <span className="text-xs font-semibold text-slate-600">Start date</span>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Start date</span>
                         <input
                             type="date"
                             value={startDate}
                             onChange={(e) => setStartDate(e.target.value)}
                             required
-                            className="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            className="mt-1.5 bg-card border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all"
                         />
                     </label>
                     <button
                         type="submit"
                         disabled={appointing}
-                        className="flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                        className="flex items-center gap-2 bg-navy-950 border border-navy-950 rounded-md px-5 py-2.5 text-[13px] font-semibold text-ink-inverse hover:bg-navy-900 transition-all active:scale-95 disabled:opacity-50"
                     >
                         {appointing ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
                         Appoint
                     </button>
                 </div>
                 {positionId && (
-                    <p className="mt-3 text-xs text-slate-500">
+                    <p className="mt-3 text-xs text-ink-muted">
                         Grants:{' '}
                         {positions.find((p) => p.id === positionId)?.permissions.join(', ') || 'no permissions (display-only)'}
                     </p>
@@ -239,45 +242,47 @@ export default function ExecutivesPage() {
             </form>
 
             {/* Current executives */}
-            <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-                    <h2 className="text-sm font-black uppercase tracking-widest text-slate-400">
+            <div className="bg-card border border-line rounded-md overflow-hidden">
+                <div className="px-6 py-4 border-b border-line-soft flex items-center justify-between">
+                    <h2 className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">
                         Current executives ({current.length})
                     </h2>
                 </div>
                 {current.length === 0 ? (
-                    <div className="flex flex-col items-center py-12 text-slate-400">
-                        <Inbox size={32} />
-                        <p className="mt-2 text-sm">No current executive terms.</p>
+                    <div className="flex flex-col items-center py-16 text-ink-muted">
+                        <div className="bg-panel-alt w-16 h-16 rounded-full flex items-center justify-center mb-4">
+                            <Inbox size={24} className="text-ink-faint" />
+                        </div>
+                        <p className="font-bold text-sm text-ink">No current executive terms.</p>
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
+                        <table className="w-full text-left">
                             <thead>
-                                <tr className="text-left text-xs uppercase tracking-wider text-slate-400 border-b border-slate-100">
-                                    <th className="px-6 py-3">Member</th>
-                                    <th className="px-6 py-3">Identifier</th>
-                                    <th className="px-6 py-3">Position</th>
-                                    <th className="px-6 py-3">Since</th>
-                                    <th className="px-6 py-3 text-right">Actions</th>
+                                <tr className="bg-panel-alt text-[11px] font-bold text-ink-faint uppercase tracking-wider">
+                                    <th className="px-6 py-3.5">Member</th>
+                                    <th className="px-6 py-3.5">Identifier</th>
+                                    <th className="px-6 py-3.5">Position</th>
+                                    <th className="px-6 py-3.5">Since</th>
+                                    <th className="px-6 py-3.5 text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {current.map((t) => (
-                                    <tr key={t.id} className="border-b border-slate-50 hover:bg-slate-50/60">
-                                        <td className="px-6 py-3 font-semibold text-slate-800">{memberName(t)}</td>
-                                        <td className="px-6 py-3 text-slate-500">{memberIdent(t)}</td>
-                                        <td className="px-6 py-3">
-                                            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">
+                                    <tr key={t.id} className="border-t border-line-soft hover:bg-panel-alt/60 transition-colors">
+                                        <td className="px-6 py-4 text-sm font-semibold text-ink">{memberName(t)}</td>
+                                        <td className="px-6 py-4 text-[13px] text-ink-muted">{memberIdent(t)}</td>
+                                        <td className="px-6 py-4">
+                                            <span className="inline-flex items-center gap-1.5 rounded bg-badge-amber-bg px-2.5 py-1 text-[11px] font-bold uppercase text-badge-amber-text">
                                                 <Award size={12} /> {t.position.title}
                                             </span>
                                         </td>
-                                        <td className="px-6 py-3 text-slate-500">{fmtDate(t.startDate)}</td>
-                                        <td className="px-6 py-3 text-right">
+                                        <td className="px-6 py-4 text-[13px] text-ink-muted">{fmtDate(t.startDate)}</td>
+                                        <td className="px-6 py-4 text-right">
                                             <button
                                                 onClick={() => void endTerm(t)}
                                                 disabled={endingId === t.id}
-                                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 hover:border-red-300 hover:text-red-600 disabled:opacity-50"
+                                                className="inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-xs font-semibold text-ink-muted hover:border-danger hover:text-danger transition-all disabled:opacity-50"
                                             >
                                                 {endingId === t.id
                                                     ? <Loader2 size={12} className="animate-spin" />
@@ -294,12 +299,12 @@ export default function ExecutivesPage() {
             </div>
 
             {/* Handover */}
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
+            <div className="bg-card border border-line border-l-4 border-l-amber-accent rounded-md p-6">
                 <div className="flex items-start gap-3">
-                    <AlertTriangle className="text-amber-600 shrink-0 mt-0.5" size={20} />
+                    <AlertTriangle className="text-badge-amber-text shrink-0 mt-0.5" size={20} />
                     <div className="flex-1">
-                        <h2 className="font-bold text-slate-900">Handover: end all current terms</h2>
-                        <p className="mt-1 text-sm text-slate-600">
+                        <h2 className="font-display text-lg font-bold text-ink">Handover: end all current terms</h2>
+                        <p className="mt-1 text-[13px] text-ink-muted">
                             Ends every current executive term at once — access drops immediately for all of them.
                             Activating a new academic year does <strong>not</strong> do this automatically;
                             handover is always this explicit action, taken when the new executives are actually elected.
@@ -309,19 +314,19 @@ export default function ExecutivesPage() {
                             <button
                                 onClick={() => setConfirmHandover(true)}
                                 disabled={current.length === 0}
-                                className="mt-4 rounded-lg bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700 disabled:opacity-40"
+                                className="mt-4 bg-navy-950 border border-navy-950 rounded-md px-5 py-2.5 text-[13px] font-semibold text-ink-inverse hover:bg-navy-900 transition-all active:scale-95 disabled:opacity-40"
                             >
                                 End all {current.length} current term{current.length === 1 ? '' : 's'}…
                             </button>
                         ) : (
                             <div className="mt-4 flex items-center gap-3">
-                                <span className="text-sm font-semibold text-slate-800">
+                                <span className="text-[13px] font-semibold text-ink">
                                     This ends {current.length} term{current.length === 1 ? '' : 's'}. Are you sure?
                                 </span>
                                 <button
                                     onClick={() => void endAllTerms()}
                                     disabled={handoverLoading}
-                                    className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50"
+                                    className="bg-danger rounded-md px-4 py-2 text-[13px] font-bold text-white hover:opacity-90 transition-all disabled:opacity-50"
                                 >
                                     {handoverLoading ? <Loader2 size={14} className="animate-spin inline" /> : null}
                                     {' '}Yes, end all terms
@@ -329,7 +334,7 @@ export default function ExecutivesPage() {
                                 <button
                                     onClick={() => setConfirmHandover(false)}
                                     disabled={handoverLoading}
-                                    className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-white"
+                                    className="bg-card border border-line rounded-md px-4 py-2 text-[13px] font-semibold text-ink-muted hover:border-navy-900 hover:text-ink transition-all"
                                 >
                                     Cancel
                                 </button>
@@ -340,22 +345,22 @@ export default function ExecutivesPage() {
             </div>
 
             {/* Past terms */}
-            <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+            <div className="bg-card border border-line rounded-md overflow-hidden">
                 <button
                     onClick={() => setShowPast((v) => !v)}
-                    className="w-full px-6 py-4 flex items-center gap-2 text-sm font-black uppercase tracking-widest text-slate-400 hover:text-slate-600"
+                    className="w-full px-6 py-4 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-ink-faint hover:text-ink transition-colors"
                 >
                     <History size={14} /> Past terms ({past.length}) {showPast ? '▾' : '▸'}
                 </button>
                 {showPast && past.length > 0 && (
-                    <div className="overflow-x-auto border-t border-slate-100">
-                        <table className="w-full text-sm">
+                    <div className="overflow-x-auto border-t border-line-soft">
+                        <table className="w-full text-left">
                             <tbody>
                                 {past.map((t) => (
-                                    <tr key={t.id} className="border-b border-slate-50 text-slate-500">
-                                        <td className="px-6 py-2.5">{memberName(t)}</td>
-                                        <td className="px-6 py-2.5">{t.position.title}</td>
-                                        <td className="px-6 py-2.5">{fmtDate(t.startDate)} – {fmtDate(t.endDate)}</td>
+                                    <tr key={t.id} className="border-t border-line-soft first:border-t-0 text-[13px] text-ink-muted">
+                                        <td className="px-6 py-3">{memberName(t)}</td>
+                                        <td className="px-6 py-3">{t.position.title}</td>
+                                        <td className="px-6 py-3">{fmtDate(t.startDate)} – {fmtDate(t.endDate)}</td>
                                     </tr>
                                 ))}
                             </tbody>
