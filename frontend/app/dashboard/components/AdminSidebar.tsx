@@ -30,7 +30,6 @@ const menuItems: MenuItem[] = [
         subItems: [
             { id: 'Summary', label: 'Summary', href: '/dashboard/payment/summary' },
             { id: 'Payment List', label: 'Payment List', href: '/dashboard/payment/list' },
-            { id: 'Verify Receipt', label: 'Verify Receipt', href: '/verify', external: true },
             { id: 'Bill Management', label: 'Bill Management', href: '/dashboard/payment/bill-management' },
             { id: 'Payment Accounts', label: 'Payment Accounts', href: '/dashboard/payment/payment-accounts' },
         ]
