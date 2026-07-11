@@ -122,32 +122,32 @@ const AuditLogDashboard = () => {
     };
 
     return (
-        <div className="min-h-screen bg-[#F8FAFC] p-4 md:p-8 text-slate-900">
-            <div className="max-w-7xl mx-auto">
+        <div className="text-ink">
+            <div>
 
                 {/* HEADER */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
+                <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
                     <div>
-                        <h1 className="text-3xl font-bold tracking-tight text-slate-900">Audit Logs</h1>
-                        <p className="text-slate-500 mt-1">Track every action across the system.</p>
+                        <h1 className="font-display text-3xl font-bold tracking-tight text-ink">Audit Logs</h1>
+                        <p className="text-ink-muted mt-1 text-sm">Track every action across the system.</p>
                     </div>
-                    <div className="flex items-center gap-3">
-                        <div className="h-2 w-2 bg-emerald-500 rounded-full animate-pulse" />
-                        <span className="text-sm font-medium text-slate-600">System Live</span>
+                    <div className="flex items-center gap-2">
+                        <div className="h-2 w-2 bg-success rounded-full animate-pulse" />
+                        <span className="text-sm text-ink-muted">System Live</span>
                     </div>
                 </div>
 
                 {/* FILTERS */}
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 mb-6">
+                <div className="bg-card rounded-md border border-line p-5 mb-5">
                     <form onSubmit={handleApplyFilters} className="flex flex-wrap gap-4 items-end">
                         <div className="flex-1 min-w-[280px]">
-                            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 block">Search Details</label>
+                            <label className="text-[11px] font-bold text-ink-faint uppercase tracking-wider mb-2 block">Search Details</label>
                             <div className="relative">
-                                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                                <Search className="absolute left-3 top-2.5 h-4 w-4 text-ink-faint" />
                                 <input
                                     type="text"
                                     placeholder="Search by user email, name, or description..."
-                                    className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all text-sm"
+                                    className="w-full pl-10 pr-4 py-2 bg-panel border border-line rounded-md outline-none focus:border-navy-900 transition-all text-sm"
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                 />
@@ -155,9 +155,9 @@ const AuditLogDashboard = () => {
                         </div>
 
                         <div className="w-full md:w-48">
-                            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 block">Entity Type</label>
+                            <label className="text-[11px] font-bold text-ink-faint uppercase tracking-wider mb-2 block">Entity Type</label>
                             <select
-                                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                                className="w-full px-4 py-2 bg-panel border border-line rounded-md outline-none focus:border-navy-900 text-sm"
                                 value={entity}
                                 onChange={(e) => setEntity(e.target.value)}
                             >
@@ -170,7 +170,7 @@ const AuditLogDashboard = () => {
 
                         <button
                             type="submit"
-                            className="bg-slate-900 text-white px-6 py-2 rounded-xl font-semibold text-sm hover:bg-slate-800 transition-all flex items-center gap-2 shadow-lg shadow-slate-200"
+                            className="bg-navy-950 text-ink-inverse px-6 py-2 rounded-md font-bold text-sm hover:bg-navy-900 transition-all flex items-center gap-2"
                         >
                             <Filter className="h-4 w-4" /> Filter Logs
                         </button>
@@ -179,60 +179,60 @@ const AuditLogDashboard = () => {
 
                 {/* ERROR STATE */}
                 {error && (
-                    <div className="bg-rose-50 border border-rose-200 text-rose-700 p-4 rounded-xl mb-6 flex items-center gap-3">
+                    <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-md mb-5 flex items-center gap-3">
                         <AlertCircle className="h-5 w-5" />
                         <span className="text-sm font-medium">{error}</span>
                     </div>
                 )}
 
                 {/* TABLE */}
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div className="bg-card rounded-md border border-line overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse">
                             <thead>
-                            <tr className="bg-slate-50/50 border-b border-slate-200">
-                                <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase">Timestamp</th>
-                                <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase">Action</th>
-                                <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase">Entity</th>
-                                <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase">COMMITTED BY</th>
-                                <th className="px-6 py-4 text-right"></th>
+                            <tr className="bg-panel-alt">
+                                <th className="px-6 py-3.5 text-[11px] font-bold text-ink-faint uppercase tracking-wider">Timestamp</th>
+                                <th className="px-6 py-3.5 text-[11px] font-bold text-ink-faint uppercase tracking-wider">Action</th>
+                                <th className="px-6 py-3.5 text-[11px] font-bold text-ink-faint uppercase tracking-wider">Entity</th>
+                                <th className="px-6 py-3.5 text-[11px] font-bold text-ink-faint uppercase tracking-wider">Committed By</th>
+                                <th className="px-6 py-3.5 text-right"></th>
                             </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100">
+                            <tbody>
                             {loading ? (
                                 [...Array(5)].map((_, i) => (
-                                    <tr key={i} className="animate-pulse">
-                                        <td colSpan={5} className="px-6 py-6"><div className="h-4 bg-slate-100 rounded w-full" /></td>
+                                    <tr key={i} className="animate-pulse border-t border-line-soft">
+                                        <td colSpan={5} className="px-6 py-6"><div className="h-4 bg-panel-alt rounded w-full" /></td>
                                     </tr>
                                 ))
                             ) : logs.length === 0 ? (
                                 <tr>
-                                    <td colSpan={5} className="px-6 py-20 text-center text-slate-400">No logs found matching your criteria.</td>
+                                    <td colSpan={5} className="px-6 py-20 text-center text-ink-muted">No logs found matching your criteria.</td>
                                 </tr>
                             ) : logs.map((log) => (
-                                <tr key={log.id} className="hover:bg-slate-50/80 transition-colors group">
+                                <tr key={log.id} className="border-t border-line-soft hover:bg-panel-alt/60 transition-colors group">
                                     <td className="px-6 py-4">
-                                        <div className="text-sm font-medium text-slate-700">{format(new Date(log.createdAt), 'MMM dd, yyyy')}</div>
-                                        <div className="text-[11px] text-slate-400 font-mono">{format(new Date(log.createdAt), 'HH:mm:ss')}</div>
+                                        <div className="text-sm font-semibold text-ink">{format(new Date(log.createdAt), 'MMM dd, yyyy')}</div>
+                                        <div className="text-xs text-ink-faint mt-0.5">{format(new Date(log.createdAt), 'HH:mm:ss')}</div>
                                     </td>
                                     <td className="px-6 py-4">
-                      <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-tight
-                        ${log.action.includes('CREATE') || log.action === 'REGISTER' ? 'bg-emerald-100 text-emerald-700' :
-                          log.action.includes('DELETE') ? 'bg-rose-100 text-rose-700' : 'bg-blue-100 text-blue-700'}`}>
+                      <span className={`px-2.5 py-1 rounded text-[11px] font-bold uppercase
+                        ${log.action.includes('CREATE') || log.action === 'REGISTER' ? 'bg-badge-green-bg text-badge-green-text' :
+                          log.action.includes('DELETE') ? 'bg-red-100 text-red-700' : 'bg-badge-blue-bg text-badge-blue-text'}`}>
                         {log.action}
                       </span>
                                     </td>
                                     <td className="px-6 py-4">
-                                        <div className="text-sm font-semibold text-slate-700">{log.entity}</div>
+                                        <div className="text-[13px] font-semibold text-ink">{log.entity}</div>
                                     </td>
                                     <td className="px-6 py-4">
-                                        <div className="text-sm font-medium text-slate-900">{log.userName || 'System'}</div>
-                                        <div className="text-xs text-slate-400">{log.userEmail}</div>
+                                        <div className="text-sm font-semibold text-ink">{log.userName || 'System'}</div>
+                                        <div className="text-xs text-ink-faint mt-0.5">{log.userEmail}</div>
                                     </td>
                                     <td className="px-6 py-4 text-right">
                                         <button
                                             onClick={() => setSelectedLog(log)}
-                                            className="p-2 hover:bg-white hover:shadow-md border border-transparent hover:border-slate-200 rounded-xl transition-all text-slate-400 hover:text-blue-600"
+                                            className="p-2 border border-transparent hover:border-line rounded-md transition-all text-ink-faint hover:text-ink"
                                         >
                                             <Eye className="h-4 w-4" />
                                         </button>
@@ -245,22 +245,22 @@ const AuditLogDashboard = () => {
 
                     {/* PAGINATION */}
                     {meta && (
-                        <div className="px-6 py-4 bg-slate-50/50 border-t border-slate-200 flex items-center justify-between">
-                            <p className="text-xs font-medium text-slate-500">
-                                Showing <span className="text-slate-900">{logs.length}</span> of <span className="text-slate-900">{meta.total}</span> records
+                        <div className="px-6 py-4 bg-panel-alt border-t border-line-soft flex items-center justify-between">
+                            <p className="text-xs text-ink-muted">
+                                Showing <span className="text-ink font-semibold">{logs.length}</span> of <span className="text-ink font-semibold">{meta.total}</span> records
                             </p>
                             <div className="flex gap-2">
                                 <button
                                     disabled={page === 1}
                                     onClick={() => handlePageChange(page - 1)}
-                                    className="p-2 bg-white border border-slate-200 rounded-lg disabled:opacity-30 hover:bg-slate-50 transition-colors"
+                                    className="p-2 bg-card border border-line rounded-md disabled:opacity-30 hover:bg-panel-alt transition-colors"
                                 >
                                     <ChevronLeft className="h-4 w-4" />
                                 </button>
                                 <button
                                     disabled={page >= meta.totalPages}
                                     onClick={() => handlePageChange(page + 1)}
-                                    className="p-2 bg-white border border-slate-200 rounded-lg disabled:opacity-30 hover:bg-slate-50 transition-colors"
+                                    className="p-2 bg-card border border-line rounded-md disabled:opacity-30 hover:bg-panel-alt transition-colors"
                                 >
                                     <ChevronRight className="h-4 w-4" />
                                 </button>

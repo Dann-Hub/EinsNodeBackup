@@ -3,6 +3,31 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+
+  /* Modern Navy admin theme */
+  --navy-950: oklch(24% 0.045 260);
+  --navy-900: oklch(30% 0.05 260);
+  --navy-800: oklch(34% 0.05 260);
+  --amber-accent: oklch(78% 0.14 85);
+  --ink: oklch(20% 0.01 260);
+  --ink-muted: oklch(48% 0.01 260);
+  --ink-faint: oklch(52% 0.01 260);
+  --ink-inverse: oklch(97% 0.005 260);
+  --ink-inverse-muted: oklch(70% 0.015 260);
+  --ink-inverse-faint: oklch(60% 0.015 260);
+  --line: oklch(90% 0.01 260);
+  --line-soft: oklch(92% 0.008 260);
+  --panel: oklch(98% 0.004 260);
+  --panel-alt: oklch(96% 0.006 260);
+  --card: oklch(99% 0.004 260);
+  --badge-green-bg: oklch(93% 0.05 145);
+  --badge-green-text: oklch(38% 0.1 145);
+  --badge-blue-bg: oklch(92% 0.03 260);
+  --badge-blue-text: oklch(40% 0.06 260);
+  --badge-amber-bg: oklch(93% 0.03 85);
+  --badge-amber-text: oklch(38% 0.06 70);
+  --danger: oklch(55% 0.16 25);
+  --success: oklch(58% 0.15 145);
 }
 
 @theme inline {
@@ -10,13 +35,31 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
+  --font-display: var(--font-space-grotesk);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-navy-950: var(--navy-950);
+  --color-navy-900: var(--navy-900);
+  --color-navy-800: var(--navy-800);
+  --color-amber-accent: var(--amber-accent);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+  --color-ink-inverse: var(--ink-inverse);
+  --color-ink-inverse-muted: var(--ink-inverse-muted);
+  --color-ink-inverse-faint: var(--ink-inverse-faint);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-panel: var(--panel);
+  --color-panel-alt: var(--panel-alt);
+  --color-card: var(--card);
+  --color-badge-green-bg: var(--badge-green-bg);
+  --color-badge-green-text: var(--badge-green-text);
+  --color-badge-blue-bg: var(--badge-blue-bg);
+  --color-badge-blue-text: var(--badge-blue-text);
+  --color-badge-amber-bg: var(--badge-amber-bg);
+  --color-badge-amber-text: var(--badge-amber-text);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
 }
 
 body {

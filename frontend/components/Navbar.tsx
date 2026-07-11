@@ -83,9 +83,11 @@ export default function Navbar() {
                                     <p className="text-sm font-bold text-slate-900 truncate">
                                         {name || 'Authenticated User'}
                                     </p>
-                                    <p className="text-xs text-slate-500 font-mono truncate mt-1">
-                                        Email: {email || 'N/A'}
-                                    </p>
+                                    {email && email !== name && (
+                                        <p className="text-xs text-slate-500 font-mono truncate mt-1">
+                                            Email: {email}
+                                        </p>
+                                    )}
                                 </div>
 
                                 {/* Dropdown Links */}

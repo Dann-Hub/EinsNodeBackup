@@ -8,7 +8,7 @@ import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {
     faPlus, faTrash, faInfoCircle, faEdit,
     faCalendarAlt, faTag, faLock,
-    faCoins, faClock, faCircleNotch, faTimes, faFileInvoiceDollar, faSearch
+    faCoins, faClock, faCircleNotch, faTimes, faSearch
 } from '@fortawesome/free-solid-svg-icons';
 import {duesApi} from './services/duesApi';
 import {IconProp, IconLookup} from '@fortawesome/fontawesome-svg-core';
@@ -175,9 +175,9 @@ const DuesConfigDashboard = () => {
 
     if (loading && configs.length === 0) {
         return (
-            <div className="h-screen w-full flex flex-col items-center justify-center bg-slate-50">
-                <FontAwesomeIcon icon={faCircleNotch} spin className="text-indigo-600 text-4xl mb-4"/>
-                <span className="text-slate-400 font-bold tracking-widest text-[10px] uppercase text-center">
+            <div className="py-20 w-full flex flex-col items-center justify-center">
+                <FontAwesomeIcon icon={faCircleNotch} spin className="text-amber-accent text-4xl mb-4"/>
+                <span className="text-ink-muted font-bold tracking-widest text-[10px] uppercase text-center">
                     Syncing Financial Records...
                 </span>
             </div>
@@ -185,28 +185,16 @@ const DuesConfigDashboard = () => {
     }
 
     return (
-        <div className="min-h-screen bg-[#F8FAFC] text-slate-900 relative overflow-hidden font-sans pb-20">
-            {/* Background Decorations */}
-            <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none z-0">
-                <div className="absolute top-[-5%] right-[-2%] w-100 h-100 bg-indigo-100/40 blur-[100px] rounded-full"/>
-                <div className="absolute bottom-[-5%] left-[-2%] w-100 h-100 bg-sky-100/40 blur-[100px] rounded-full"/>
-            </div>
-
-            <div className="relative z-10 max-w-5xl mx-auto px-6 py-10">
+        <div className="text-ink">
+            <div>
                 {/* Header */}
-                <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-10 gap-6">
+                <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
                     <motion.div initial={{opacity: 0, x: -10}} animate={{opacity: 1, x: 0}}>
-                        <div className="flex items-center gap-2.5 mb-1">
-                            <div
-                                className="bg-indigo-600 h-9 w-9 rounded-lg text-white flex items-center justify-center shadow-md">
-                                <FontAwesomeIcon icon={faFileInvoiceDollar} size="sm"/>
-                            </div>
-                            <h1 className="text-2xl font-black text-slate-900 tracking-tight">Bill Management</h1>
-                        </div>
+                        <h1 className="font-display text-3xl font-bold text-ink tracking-tight">Bill Management</h1>
                         <div
-                            className="flex items-center gap-2 mt-2 bg-white/60 border border-slate-200 py-1 px-3 rounded-full w-fit">
-                            <span className="text-[9px] uppercase font-black tracking-widest text-slate-400">Current Session:</span>
-                            <span className="text-[11px] font-bold text-slate-700">{activeSession}</span>
+                            className="flex items-center gap-2 mt-2 bg-card border border-line py-1 px-3 rounded-full w-fit">
+                            <span className="text-[9px] uppercase font-bold tracking-widest text-ink-faint">Current Session:</span>
+                            <span className="text-[11px] font-bold text-ink">{activeSession}</span>
                         </div>
                     </motion.div>
 
@@ -214,7 +202,7 @@ const DuesConfigDashboard = () => {
                         whileHover={{scale: 1.02}}
                         whileTap={{scale: 0.98}}
                         onClick={openCreateModal}
-                        className="px-6 py-3 bg-indigo-600 text-white rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all"
+                        className="px-6 py-2.5 bg-navy-950 text-ink-inverse rounded-md font-bold text-sm hover:bg-navy-900 transition-all"
                     >
                         <FontAwesomeIcon icon={faPlus} className="mr-2"/>
                         Add New Bill Item
@@ -223,21 +211,21 @@ const DuesConfigDashboard = () => {
 
                 {/* Filters */}
                 <div
-                    className="flex flex-wrap gap-4 mb-8 bg-white/80 backdrop-blur-sm p-4 rounded-2xl border border-slate-100 shadow-sm">
+                    className="flex flex-wrap gap-4 mb-5 bg-card p-5 rounded-md border border-line">
                     <div className="flex-1 min-w-60 relative">
                         <FontAwesomeIcon icon={faSearch}
-                                         className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300"/>
+                                         className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint"/>
                         <input
                             type="text"
                             placeholder="Search bill items (e.g. Dues, Shirt...)"
-                            className="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500/20 text-sm font-medium"
+                            className="w-full pl-11 pr-4 py-2.5 bg-panel border border-line rounded-md outline-none focus:border-navy-900 transition-all text-sm font-medium"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                         />
                     </div>
 
                     <select
-                        className="px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none text-sm font-bold text-slate-600"
+                        className="px-4 py-2.5 bg-panel border border-line rounded-md outline-none focus:border-navy-900 text-sm font-semibold text-ink-muted"
                         value={yearFilter}
                         onChange={(e) => setYearFilter(e.target.value)}
                     >
@@ -250,7 +238,7 @@ const DuesConfigDashboard = () => {
 
                 {/* List View */}
                 <div
-                    className="space-y-10 border border-slate-200/80 rounded-2xl shadow-sm animate-in fade-in duration-500"
+                    className="space-y-6 animate-in fade-in duration-500"
                     style={{animationDelay: '75ms'}}>
                     {Object.entries(filteredAndGroupedConfigs).length > 0 ? (
                         Object.entries(filteredAndGroupedConfigs).map(([year, items], index) => (
@@ -259,33 +247,33 @@ const DuesConfigDashboard = () => {
                                 initial={{opacity: 0, y: 15}}
                                 animate={{opacity: 1, y: 0}}
                                 transition={{delay: index * 0.05}}
-                                className={`bg-white/80 backdrop-blur-md border border-white rounded-3xl shadow-xl shadow-slate-200/40 overflow-hidden ${!items[0].isActive ? 'grayscale-[0.4] opacity-90' : ''}`}
+                                className={`bg-card border border-line rounded-md overflow-hidden ${!items[0].isActive ? 'opacity-80' : ''}`}
                             >
                                 {/* Group Header */}
                                 <div
-                                    className="px-6 py-4 border-b border-slate-50 flex justify-between items-center bg-slate-100">
+                                    className="px-6 py-4 border-b border-line-soft flex justify-between items-center bg-panel-alt">
                                     <div className="flex items-center gap-3">
                                         <div
-                                            className={`h-10 w-10 rounded-xl flex items-center justify-center ${items[0].isActive ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-100 text-slate-400'}`}>
+                                            className={`h-10 w-10 rounded-md flex items-center justify-center ${items[0].isActive ? 'bg-navy-950 text-amber-accent' : 'bg-line-soft text-ink-faint'}`}>
                                             <FontAwesomeIcon icon={items[0].isActive ? faCalendarAlt : faLock}/>
                                         </div>
                                         <div>
-                                            <h2 className="text-lg font-black text-slate-800">{year}</h2>
+                                            <h2 className="font-display text-lg font-bold text-ink">{year}</h2>
                                             {!items[0].isActive &&
-                                                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter">Archived
+                                                <p className="text-[9px] font-bold text-ink-faint uppercase tracking-tighter">Archived
                                                     / Read-Only</p>}
                                         </div>
                                     </div>
 
                                     {items[0].isActive ? (
                                         <div
-                                            className="px-3 py-1 bg-emerald-50 text-emerald-600 border border-emerald-100 rounded-lg text-[9px] font-black tracking-widest flex items-center gap-1.5">
-                                            <div className="h-1 w-1 bg-emerald-500 rounded-full animate-pulse"/>
+                                            className="px-3 py-1 bg-badge-green-bg text-badge-green-text rounded text-[9px] font-bold tracking-widest flex items-center gap-1.5">
+                                            <div className="h-1 w-1 bg-success rounded-full animate-pulse"/>
                                             ACTIVE SESSION
                                         </div>
                                     ) : (
                                         <div
-                                            className="px-3 py-1 bg-slate-100 text-slate-400 border border-slate-200 rounded-lg text-[9px] font-black tracking-widest">
+                                            className="px-3 py-1 bg-panel-alt text-ink-muted border border-line rounded text-[9px] font-bold tracking-widest">
                                             LOCKED
                                         </div>
                                     )}
@@ -295,24 +283,24 @@ const DuesConfigDashboard = () => {
                                 <div className="overflow-x-auto">
                                     <table className="w-full">
                                         <thead>
-                                        <tr className="text-slate-400 text-[10px] uppercase font-black tracking-[0.15em] border-b border-slate-200">
-                                            <th className="px-6 py-4 text-left">Bill Item</th>
-                                            <th className="px-6 py-4 text-right pr-28">Set Amount <br/>(GH¢)</th>
-                                            <th className="px-6 py-4 text-right">Actions</th>
+                                        <tr className="text-ink-faint text-[11px] uppercase font-bold tracking-wider border-b border-line-soft">
+                                            <th className="px-6 py-3.5 text-left">Bill Item</th>
+                                            <th className="px-6 py-3.5 text-right pr-28">Set Amount <br/>(GH¢)</th>
+                                            <th className="px-6 py-3.5 text-right">Actions</th>
                                         </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-slate-200">
+                                        <tbody className="divide-y divide-line-soft">
                                             {items.map((item) => (
                                             <tr key={item.id}
-                                                className={`group transition-colors ${item.isActive ? 'hover:bg-indigo-50/30' : 'bg-slate-50/20'}`}>
+                                                className={`group transition-colors ${item.isActive ? 'hover:bg-panel-alt/60' : 'bg-panel/40'}`}>
                                                 <td className="px-6 py-4">
                                                         <span
-                                                            className={`text-sm font-bold ${item.isActive ? 'text-slate-700' : 'text-slate-500'}`}>
+                                                            className={`text-sm font-semibold ${item.isActive ? 'text-ink' : 'text-ink-muted'}`}>
                                                             {item.itemName}
                                                         </span>
                                                 </td>
                                                     <td className="px-6 py-4 text-right pr-28">
-                                                        <span className={`font-mono text-xs font-black ${item.isActive ? 'text-indigo-600' : 'text-slate-400'}`}>
+                                                        <span className={`font-display text-[15px] font-bold ${item.isActive ? 'text-ink' : 'text-ink-faint'}`}>
                                                             {new Intl.NumberFormat('en-GH', {
                                                                 minimumFractionDigits: 2,
                                                                 maximumFractionDigits: 2
@@ -323,7 +311,7 @@ const DuesConfigDashboard = () => {
                                                     <div className="flex justify-end gap-1.5">
                                                         <ActionBtn
                                                             icon={faInfoCircle}
-                                                            color="text-slate-400 hover:text-blue-500"
+                                                            color="text-ink-faint hover:text-ink"
                                                             onClick={() => {
                                                                 setSelectedConfig(item);
                                                                 setIsDetailsOpen(true);
@@ -332,13 +320,13 @@ const DuesConfigDashboard = () => {
                                                         <ActionBtn
                                                             icon={faEdit}
                                                             disabled={!item.isActive}
-                                                            color="text-slate-400 hover:text-amber-500"
+                                                            color="text-ink-faint hover:text-ink"
                                                             onClick={() => openEditModal(item)}
                                                         />
                                                         <ActionBtn
                                                             icon={faTrash}
                                                             disabled={!item.isActive}
-                                                            color="text-slate-400 hover:text-red-500"
+                                                            color="text-ink-faint hover:text-danger"
                                                             onClick={() => handleDelete(year, item.itemName)}
                                                         />
                                                     </div>
@@ -351,9 +339,9 @@ const DuesConfigDashboard = () => {
                             </motion.div>
                         ))
                     ) : (
-                        <div className="py-20 text-center bg-white rounded-4xl border border-dashed border-slate-200">
-                            <FontAwesomeIcon icon={faSearch} className="text-slate-200 text-4xl mb-4"/>
-                            <p className="text-slate-400 font-bold text-sm">No billing configurations found.</p>
+                        <div className="py-20 text-center bg-card rounded-md border border-dashed border-line">
+                            <FontAwesomeIcon icon={faSearch} className="text-ink-faint/30 text-4xl mb-4"/>
+                            <p className="text-ink-muted font-bold text-sm">No billing configurations found.</p>
                         </div>
                     )}
                 </div>
@@ -365,28 +353,28 @@ const DuesConfigDashboard = () => {
                     <ModalWrapper onClose={() => setIsFormOpen(false)}>
                         <div className="flex items-center gap-3 mb-6">
                             <div
-                                className="h-10 w-10 bg-indigo-600 text-white flex items-center justify-center rounded-xl shadow-md">
+                                className="h-10 w-10 bg-navy-950 text-amber-accent flex items-center justify-center rounded-md">
                                 <FontAwesomeIcon icon={isEditMode ? faEdit : faPlus} size="sm"/>
                             </div>
                             <div>
-                                <h3 className="text-xl font-black text-slate-900">{isEditMode ? 'Modify Bill Item' : 'Create New Bill'}</h3>
-                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Financial
+                                <h3 className="font-display text-xl font-bold text-ink">{isEditMode ? 'Modify Bill Item' : 'Create New Bill'}</h3>
+                                <p className="text-[10px] font-bold text-ink-faint uppercase tracking-widest">Financial
                                     Policy Setup</p>
                             </div>
                         </div>
 
                         {/* Lock Indicator */}
                         <div
-                            className="mb-6 p-4 bg-indigo-50/50 border border-indigo-100 rounded-2xl flex items-center justify-between">
+                            className="mb-6 p-4 bg-panel border border-line rounded-md flex items-center justify-between">
                             <div className="flex items-center gap-3">
                                 <div
-                                    className="h-8 w-8 bg-white rounded-lg flex items-center justify-center text-indigo-600 shadow-sm">
+                                    className="h-8 w-8 bg-card border border-line rounded-md flex items-center justify-center text-ink-muted">
                                     <FontAwesomeIcon icon={faCalendarAlt} size="sm"/>
                                 </div>
                                 <div>
-                                    <p className="text-[10px] font-black uppercase text-indigo-400 tracking-widest leading-none mb-1">Target
+                                    <p className="text-[10px] font-bold uppercase text-ink-faint tracking-widest leading-none mb-1">Target
                                         Academic Session</p>
-                                    <p className="text-sm font-black text-slate-800">
+                                    <p className="text-sm font-bold text-ink">
                                         {isEditMode ? selectedConfig?.year : activeSession}
                                     </p>
                                 </div>
@@ -395,15 +383,15 @@ const DuesConfigDashboard = () => {
 
                         <form onSubmit={handleSubmit} className="space-y-5">
                             <div className="space-y-1.5">
-                                <label className="text-[11px] font-black uppercase text-slate-400 ml-1">Item
+                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Item
                                     Description</label>
                                 <div className="relative">
                                     <FontAwesomeIcon icon={faTag}
-                                                     className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 text-xs"/>
+                                                     className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint text-xs"/>
                                     <input
                                         required
                                         autoFocus
-                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-3.5 focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all outline-none text-sm font-bold"
+                                        className="w-full bg-panel border border-line rounded-md pl-10 pr-4 py-3.5 focus:border-navy-900 transition-all outline-none text-sm font-semibold"
                                         placeholder="e.g. Annual Dues"
                                         value={formData.itemName}
                                         onChange={e => setFormData({...formData, itemName: e.target.value})}
@@ -412,16 +400,16 @@ const DuesConfigDashboard = () => {
                             </div>
 
                             <div className="space-y-1.5">
-                                <label className="text-[11px] font-black uppercase text-slate-400 ml-1">Bill Amount
+                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Bill Amount
                                     (GHS)</label>
                                 <div className="relative">
                                     <FontAwesomeIcon icon={faCoins}
-                                                     className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 text-xs"/>
+                                                     className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint text-xs"/>
                                     <input
                                         required
                                         type="number"
                                         step="0.01"
-                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-3.5 focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all outline-none text-sm font-mono font-black"
+                                        className="w-full bg-panel border border-line rounded-md pl-10 pr-4 py-3.5 focus:border-navy-900 transition-all outline-none text-sm font-mono font-bold"
                                         placeholder="0.00"
                                         value={formData.amount}
                                         onChange={e => setFormData({...formData, amount: e.target.value})}
@@ -432,14 +420,14 @@ const DuesConfigDashboard = () => {
                             <div className="pt-2">
                                 <button
                                     type="submit"
-                                    className="w-full py-4 bg-indigo-600 text-white rounded-xl font-black text-[12px] uppercase tracking-widest hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-100 active:scale-95"
+                                    className="w-full py-4 bg-navy-950 text-ink-inverse rounded-md font-bold text-[12px] uppercase tracking-widest hover:bg-navy-900 transition-all"
                                 >
                                     {isEditMode ? 'Authorize Update' : 'Generate Bill Item'}
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setIsFormOpen(false)}
-                                    className="w-full mt-2 py-2 text-[10px] font-black text-slate-400 uppercase tracking-widest hover:text-slate-600 transition-colors"
+                                    className="w-full mt-2 py-2 text-[10px] font-bold text-ink-faint uppercase tracking-widest hover:text-ink-muted transition-colors"
                                 >
                                     Discard Changes
                                 </button>
@@ -450,11 +438,10 @@ const DuesConfigDashboard = () => {
 
                 {isDetailsOpen && selectedConfig && (
                     <ModalWrapper onClose={() => setIsDetailsOpen(false)}>
-                        <h3 className="text-xl font-black text-slate-900 mb-6 tracking-tight">Configuration
+                        <h3 className="font-display text-xl font-bold text-ink mb-6 tracking-tight">Configuration
                             Metadata</h3>
                         <div className="space-y-3">
-                            <DetailItem icon={faTag} label="Description" value={selectedConfig.itemName}
-                                        color="text-indigo-600"/>
+                            <DetailItem icon={faTag} label="Description" value={selectedConfig.itemName}/>
                             <DetailItem icon={faCoins} label="Current Valuation"
                                         value={`GHS ${selectedConfig.amount.toFixed(2)}`}/>
                             <DetailItem icon={faCalendarAlt} label="Assigned Session" value={selectedConfig.year}/>
@@ -464,7 +451,7 @@ const DuesConfigDashboard = () => {
                                 icon={selectedConfig.isActive ? faCheckCircle : faLock}
                                 label="Status"
                                 value={selectedConfig.isActive ? 'Active & Editable' : 'Locked (Historical)'}
-                                color={selectedConfig.isActive ? 'text-emerald-600' : 'text-slate-400'}
+                                color={selectedConfig.isActive ? 'text-badge-green-text' : 'text-ink-faint'}
                             />
                         </div>
                     </ModalWrapper>
@@ -479,10 +466,10 @@ const ActionBtn = ({icon, color = '', onClick, disabled = false}: ActionBtnProps
     <button
         disabled={disabled}
         onClick={disabled ? undefined : onClick}
-        className={`h-8 w-8 rounded-lg transition-all flex items-center justify-center text-xs 
+        className={`h-8 w-8 rounded-md transition-all flex items-center justify-center text-xs border border-transparent
             ${disabled
-            ? 'opacity-20 cursor-not-allowed text-slate-300'
-            : `hover:bg-white hover:shadow-sm ${color}`
+            ? 'opacity-20 cursor-not-allowed text-ink-faint'
+            : `hover:border-line ${color}`
         }`}
     >
         <FontAwesomeIcon icon={icon}/>
@@ -490,13 +477,13 @@ const ActionBtn = ({icon, color = '', onClick, disabled = false}: ActionBtnProps
 );
 
 const DetailItem = ({icon, label, value, color}: DetailItemProps) => (
-    <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-100/50">
-        <div className="h-9 w-9 rounded-xl bg-white flex items-center justify-center text-slate-300 text-xs shadow-sm">
+    <div className="flex items-center gap-3 p-3.5 rounded-md bg-panel border border-line">
+        <div className="h-9 w-9 rounded-md bg-card border border-line flex items-center justify-center text-ink-faint text-xs">
             <FontAwesomeIcon icon={icon}/>
         </div>
         <div>
-            <p className="text-[8px] font-black uppercase text-slate-400 tracking-widest leading-none mb-1">{label}</p>
-            <p className={`text-xs font-black ${color || 'text-slate-700'}`}>{value}</p>
+            <p className="text-[8px] font-bold uppercase text-ink-faint tracking-widest leading-none mb-1">{label}</p>
+            <p className={`text-xs font-bold ${color || 'text-ink'}`}>{value}</p>
         </div>
     </div>
 );
@@ -510,10 +497,10 @@ const ModalWrapper = ({children, onClose}: ModalWrapperProps) => (
             initial={{scale: 0.95, opacity: 0, y: 20}}
             animate={{scale: 1, opacity: 1, y: 0}}
             exit={{scale: 0.95, opacity: 0, y: 20}}
-            className="bg-white border border-white p-8 rounded-[2.5rem] w-full max-w-sm shadow-2xl relative"
+            className="bg-card border border-line p-8 rounded-lg w-full max-w-sm shadow-2xl relative"
         >
             <button onClick={onClose}
-                    className="absolute top-8 right-8 text-slate-300 hover:text-slate-900 transition-colors">
+                    className="absolute top-8 right-8 text-ink-faint hover:text-ink transition-colors">
                 <FontAwesomeIcon icon={faTimes}/>
             </button>
             {children}

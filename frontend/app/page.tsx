@@ -14,7 +14,13 @@ const newsreader = Newsreader({
 
 const maroon = 'oklch(32% 0.13 20)';
 
-const API_URL = process.env.NEXT_PUBLIC_BACKEND_API_URL || 'http://localhost:3001/api';
+// This file fetches on the server, where a relative /api base (used by the
+// browser via the same-origin rewrite proxy) is not a valid fetch URL — talk
+// to the backend directly instead.
+const API_URL = process.env.BACKEND_INTERNAL_API_URL
+    || (process.env.NEXT_PUBLIC_BACKEND_API_URL?.startsWith('http')
+        ? process.env.NEXT_PUBLIC_BACKEND_API_URL
+        : 'http://localhost:3001/api');
 const REVALIDATE_SECONDS = 60;
 
 interface AnnouncementDto {
