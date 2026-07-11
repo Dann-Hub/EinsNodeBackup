@@ -173,6 +173,8 @@ export class PaystackService {
     code: string,
     payload: Partial<{
       business_name: string;
+      settlement_bank: string;
+      account_number: string;
       percentage_charge: number;
       description: string;
       active: boolean;
