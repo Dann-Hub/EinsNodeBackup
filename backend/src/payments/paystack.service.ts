@@ -7,6 +7,7 @@ import {
   PaystackResolveAccountResponse,
   PaystackSubaccount,
   PaystackListResponse,
+  PaystackSettlement,
   PaystackSingleResponse,
   PaystackTransactionData,
 } from './payments.types';
@@ -196,6 +197,40 @@ export class PaystackService {
     const responseData =
       (await response.json()) as PaystackSingleResponse<PaystackSubaccount>;
     return responseData.data;
+  }
+
+  /**
+   * Payout batches, optionally scoped to one subaccount (Paystack's
+   * `subaccount` filter takes the ACCT_xxx code). Returns the page plus
+   * Paystack's pagination meta so callers can walk all batches.
+   */
+  async listSettlements(params: {
+    subaccount?: string;
+    page?: number;
+    perPage?: number;
+  }): Promise<PaystackListResponse<PaystackSettlement>> {
+    const query = new URLSearchParams();
+    if (params.subaccount) query.set('subaccount', params.subaccount);
+    if (params.page) query.set('page', String(params.page));
+    if (params.perPage) query.set('perPage', String(params.perPage));
+
+    const response = await fetch(
+      `https://api.paystack.co/settlement?${query.toString()}`,
+      {
+        headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
+      },
+    );
+
+    if (!response.ok) {
+      this.logger.error(
+        `Paystack settlement list failed: HTTP ${response.status}${
+          params.subaccount ? ` for ${params.subaccount}` : ''
+        }`,
+      );
+      throw new Error('Failed to fetch Paystack settlements');
+    }
+
+    return (await response.json()) as PaystackListResponse<PaystackSettlement>;
   }
 
   async getSubaccount(code: string): Promise<PaystackSubaccount> {

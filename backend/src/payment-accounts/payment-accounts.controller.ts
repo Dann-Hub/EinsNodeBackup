@@ -20,6 +20,7 @@ import { CreatePaymentAccountDto } from './dto/create-payment-account.dto';
 import { UpdatePaymentAccountDto } from './dto/update-payment-account.dto';
 import { ResolveAccountQueryDto } from './dto/resolve-account.dto';
 import { ListBanksQueryDto } from './dto/list-banks-query.dto';
+import { PaginatedQueryDto } from './dto/paginated-query.dto';
 
 // Writes are admin-only forever: Paystack subaccounts move real money, so
 // creating/updating them (and the banks/resolve helpers that only serve the
@@ -72,6 +73,34 @@ export class PaymentAccountsController {
   @Can('payment-accounts.view')
   findOne(@Param('id') id: string) {
     return this.paymentAccountsService.findOne(id);
+  }
+
+  // Detail-page dashboard: gross received (local payments) vs settled /
+  // pending payout (Paystack settlement API).
+  @Get(':id/stats')
+  @Can('payment-accounts.view')
+  getStats(@Param('id') id: string) {
+    return this.paymentAccountsService.getStats(id);
+  }
+
+  @Get(':id/settlements')
+  @Can('payment-accounts.view')
+  listSettlements(@Param('id') id: string, @Query() query: PaginatedQueryDto) {
+    return this.paymentAccountsService.listSettlements(
+      id,
+      query.page,
+      query.perPage,
+    );
+  }
+
+  @Get(':id/transactions')
+  @Can('payment-accounts.view')
+  listTransactions(@Param('id') id: string, @Query() query: PaginatedQueryDto) {
+    return this.paymentAccountsService.listTransactions(
+      id,
+      query.page,
+      query.perPage,
+    );
   }
 
   @Post()

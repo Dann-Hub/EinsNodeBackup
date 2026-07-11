@@ -84,6 +84,36 @@ export interface PaystackListResponse<T> {
   status: boolean;
   message: string;
   data: T[];
+  // Present on paginated endpoints (e.g. GET /settlement).
+  meta?: PaystackListMeta;
+}
+
+export interface PaystackListMeta {
+  total: number;
+  skipped: number;
+  perPage: number;
+  page: number;
+  pageCount: number;
+  [key: string]: unknown;
+}
+
+// A payout batch as returned by GET /settlement. Amounts are in the
+// currency's subunit (pesewas for GHS), like every other Paystack amount.
+export interface PaystackSettlement {
+  id: number;
+  domain: string;
+  status: string; // 'success' | 'processing' | 'pending' | 'failed'
+  currency: string;
+  integration: number;
+  total_amount: number; // gross value of the transactions in the batch
+  effective_amount: number; // what actually hits the bank: total_amount - total_fees
+  total_fees: number;
+  total_processed: number;
+  settlement_date: string | null;
+  settled_by: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+  [key: string]: unknown;
 }
 
 export interface PaystackSingleResponse<T> {
@@ -109,6 +139,9 @@ export interface PaystackTransactionData {
     purpose?: string;
     userId: string;
   };
+  // Present when the charge was split into a subaccount; both the
+  // charge.success webhook payload and the verify response carry it.
+  subaccount?: { subaccount_code?: string } | null;
   // Include this so TS doesn't complain about other Paystack fields
   [key: string]: unknown;
 }

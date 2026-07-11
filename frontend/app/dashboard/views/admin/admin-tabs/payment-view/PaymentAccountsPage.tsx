@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
     Banknote,
     CheckCircle2,
+    ChevronRight,
     Landmark,
     Loader2,
     PlusCircle,
@@ -69,6 +71,7 @@ async function errorFromResponse(res: Response) {
 
 export default function PaymentAccountsPage() {
     const { user } = useAuth();
+    const router = useRouter();
     // payment-accounts.view holders (e.g. the President) get a read-only
     // page: creating accounts and toggling their status stay admin-only, and
     // the backend enforces the same on POST/PATCH.
@@ -314,7 +317,11 @@ export default function PaymentAccountsPage() {
                         </tr>
                     ) : accounts.length > 0 ? (
                         accounts.map((account) => (
-                            <tr key={account.id} className="border-t border-line-soft hover:bg-panel-alt/60 transition-colors group">
+                            <tr
+                                key={account.id}
+                                onClick={() => router.push(`/dashboard/payment/payment-accounts/${account.id}`)}
+                                className="border-t border-line-soft hover:bg-panel-alt/60 transition-colors group cursor-pointer"
+                            >
                                 <td className="px-6 py-4">
                                     <div className="flex items-center gap-3">
                                         <div className="h-9 w-9 bg-panel-alt rounded-md flex items-center justify-center text-ink-faint shrink-0">
@@ -354,22 +361,29 @@ export default function PaymentAccountsPage() {
                                     </div>
                                 </td>
                                 <td className="px-6 py-4 text-right">
-                                    {canManage ? (
-                                        <button
-                                            onClick={() => handleToggleActive(account)}
-                                            disabled={togglingId === account.id}
-                                            className="p-2.5 border border-line rounded-md text-ink-faint hover:text-ink hover:border-navy-900 transition-all disabled:opacity-40"
-                                            title={account.isActive ? 'Deactivate' : 'Activate'}
-                                        >
-                                            {togglingId === account.id ? (
-                                                <Loader2 size={18} className="animate-spin" />
-                                            ) : (
-                                                <Power size={18} />
-                                            )}
-                                        </button>
-                                    ) : (
-                                        <span className="text-xs text-ink-faint">View only</span>
-                                    )}
+                                    <div className="flex items-center justify-end gap-2">
+                                        {canManage ? (
+                                            <button
+                                                onClick={(e) => {
+                                                    // The row itself navigates to the detail page.
+                                                    e.stopPropagation();
+                                                    handleToggleActive(account);
+                                                }}
+                                                disabled={togglingId === account.id}
+                                                className="p-2.5 border border-line rounded-md text-ink-faint hover:text-ink hover:border-navy-900 transition-all disabled:opacity-40"
+                                                title={account.isActive ? 'Deactivate' : 'Activate'}
+                                            >
+                                                {togglingId === account.id ? (
+                                                    <Loader2 size={18} className="animate-spin" />
+                                                ) : (
+                                                    <Power size={18} />
+                                                )}
+                                            </button>
+                                        ) : (
+                                            <span className="text-xs text-ink-faint">View only</span>
+                                        )}
+                                        <ChevronRight size={16} className="text-ink-faint group-hover:text-ink transition-colors" />
+                                    </div>
                                 </td>
                             </tr>
                         ))

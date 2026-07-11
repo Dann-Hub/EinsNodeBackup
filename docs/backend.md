@@ -114,6 +114,25 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 
 ---
 
+## payment-accounts
+
+`payment-accounts/payment-accounts.controller.ts` + `payment-accounts.service.ts`. Paystack subaccounts ("payment accounts") that split online payments to an external settlement destination (mobile-money wallet or GhIPSS bank account). Writes are admin-only forever (they move real money); reads are grantable via `payment-accounts.view` (seeded on President).
+
+| Method | Path | Guard/Roles | Purpose |
+|---|---|---|---|
+| GET | `/payment-accounts/options` | `@Can('bills.manage')` | Slim `{id, businessName, bankName, accountNumber}` picker feed for the bill form's collection-account select; no subaccount codes exposed. |
+| GET | `/payment-accounts/banks` | `ADMIN` | Ghana bank/mobile-money channel list (Paystack `/bank`, `channel=mobile_money\|bank`). |
+| GET | `/payment-accounts/resolve` | `ADMIN` | Account-name resolve proxy (same shape as Paystack `GET /bank/resolve`), so the secret key never reaches the browser. |
+| GET | `/payment-accounts` | `@Can('payment-accounts.view')` | All accounts; reconciles each row's `isVerified` against Paystack on read (no webhook exists for it). |
+| GET | `/payment-accounts/:id` | `@Can('payment-accounts.view')` | One account, same verification sync. |
+| GET | `/payment-accounts/:id/stats` | `@Can('payment-accounts.view')` | Detail-page dashboard: gross received + transaction count (local `Payment` rows attributed to the account) alongside settled/pending payout totals summed from Paystack's settlement API (walks pagination, capped at 10×100 batches). `settlements` is `null` when Paystack is unreachable so the UI can distinguish "no payouts" from "couldn't ask". Settled amounts are net of fees/platform share, so they intentionally don't reconcile against gross receipts. |
+| GET | `/payment-accounts/:id/settlements` | `@Can('payment-accounts.view')` | One page of Paystack payout batches (`GET /settlement?subaccount=ACCT_…`), amounts mapped from pesewas to GHS; `page`/`perPage` (max 100). |
+| GET | `/payment-accounts/:id/transactions` | `@Can('payment-accounts.view')` | Paginated local payments charged into the account, newest first, with member name/identifier. New rows match via `Payment.paymentAccountId` (stamped at record time from Paystack's `subaccount` payload); legacy pre-column rows fall back to "online payment for a bill currently pointing at this account". |
+| POST | `/payment-accounts` | `ADMIN` | Resolves the account name, creates the Paystack subaccount (fixed 5% platform `percentage_charge`, GHS), persists the row; duplicate bank account → 409. |
+| PATCH | `/payment-accounts/:id` | `ADMIN` | Updates the Paystack-updatable fields (`businessName`, `description`, `isActive`); settlement bank/number can't change in place. |
+
+---
+
 ## dashboard
 
 `dashboard/dashboard.controller.ts` + `dashboard.service.ts`. Aggregated admin statistics. Entire controller is gated `@Can('reports.view')` at class level (revenue-heavy aggregates — admin/patron implicitly, executives via their position).
