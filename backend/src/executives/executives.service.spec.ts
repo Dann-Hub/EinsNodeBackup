@@ -1,4 +1,8 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { ExecutivesService } from './executives.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -10,6 +14,7 @@ describe('ExecutivesService', () => {
   let service: ExecutivesService;
   let prisma: {
     member: { findFirst: jest.Mock };
+    position: { findUnique: jest.Mock };
     executive: {
       findFirst: jest.Mock;
       findMany: jest.Mock;
@@ -28,6 +33,13 @@ describe('ExecutivesService', () => {
     role: UserRole.PATRON,
   };
 
+  // A sitting president: MEMBER role whose position grants executives.appoint
+  const president: AuthUser = {
+    id: 'u-president',
+    email: 'president@eins.org',
+    role: UserRole.MEMBER,
+  };
+
   const member = {
     id: 'm1',
     indexNumber: 'UE123456',
@@ -39,6 +51,7 @@ describe('ExecutivesService', () => {
   beforeEach(() => {
     prisma = {
       member: { findFirst: jest.fn() },
+      position: { findUnique: jest.fn() },
       executive: {
         findFirst: jest.fn(),
         findMany: jest.fn(),
@@ -66,6 +79,10 @@ describe('ExecutivesService', () => {
 
     it('rejects only a duplicate CURRENT term in the same position', async () => {
       prisma.member.findFirst.mockResolvedValue(member);
+      prisma.position.findUnique.mockResolvedValue({
+        title: 'President',
+        permissions: ['executives.appoint'],
+      });
       prisma.executive.findFirst.mockResolvedValue({ id: 'ex-existing' });
 
       await expect(service.create(dto, patron)).rejects.toBeInstanceOf(
@@ -82,6 +99,10 @@ describe('ExecutivesService', () => {
 
     it('allows re-appointment after past terms (term history is legal)', async () => {
       prisma.member.findFirst.mockResolvedValue(member);
+      prisma.position.findUnique.mockResolvedValue({
+        title: 'President',
+        permissions: ['executives.appoint'],
+      });
       // No CURRENT term in this position — past terms don't block
       prisma.executive.findFirst.mockResolvedValue(null);
       const created = {
@@ -112,6 +133,110 @@ describe('ExecutivesService', () => {
       await expect(service.create(dto, patron)).rejects.toBeInstanceOf(
         NotFoundException,
       );
+    });
+
+    it('404s for an unknown position', async () => {
+      prisma.member.findFirst.mockResolvedValue(member);
+      prisma.position.findUnique.mockResolvedValue(null);
+
+      await expect(service.create(dto, patron)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+  });
+
+  // A position holding executives.appoint (the president) can manage
+  // appointments, but never for positions that themselves carry appointment
+  // power — that stays staff-only.
+  describe('appointment-power escalation guard', () => {
+    const organizer = { title: 'Organizer', permissions: ['events.manage'] };
+    const presidency = {
+      title: 'President',
+      permissions: ['executives.appoint', 'reports.view'],
+    };
+
+    it('lets a MEMBER-role appointer appoint into a normal position', async () => {
+      prisma.member.findFirst.mockResolvedValue(member);
+      prisma.position.findUnique.mockResolvedValue(organizer);
+      prisma.executive.findFirst.mockResolvedValue(null);
+      prisma.executive.create.mockResolvedValue({
+        id: 'ex-1',
+        member,
+        position: organizer,
+      });
+
+      await expect(
+        service.create(
+          {
+            memberIdentifier: 'UE123456',
+            positionId: 'pos-org',
+            startDate: '2026-09-01',
+          },
+          president,
+        ),
+      ).resolves.toBeDefined();
+    });
+
+    it('blocks a MEMBER-role appointer from appointing into an appointer position', async () => {
+      prisma.member.findFirst.mockResolvedValue(member);
+      prisma.position.findUnique.mockResolvedValue(presidency);
+
+      await expect(
+        service.create(
+          {
+            memberIdentifier: 'UE123456',
+            positionId: 'pos-president',
+            startDate: '2026-09-01',
+          },
+          president,
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(prisma.executive.create).not.toHaveBeenCalled();
+    });
+
+    it('blocks a MEMBER-role appointer from editing or moving a term into an appointer position', async () => {
+      // Existing term is in an appointer position — untouchable
+      prisma.executive.findFirst.mockResolvedValue({
+        id: 'ex-1',
+        positionId: 'pos-president',
+        member,
+        position: presidency,
+      });
+
+      await expect(
+        service.update('UE123456', { isCurrent: false }, president),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      // Existing term is normal, but the move targets an appointer position
+      prisma.executive.findFirst.mockResolvedValue({
+        id: 'ex-2',
+        positionId: 'pos-org',
+        member,
+        position: organizer,
+      });
+      prisma.position.findUnique.mockResolvedValue(presidency);
+
+      await expect(
+        service.update('UE123456', { positionId: 'pos-president' }, president),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(prisma.executive.update).not.toHaveBeenCalled();
+    });
+
+    it('blocks a MEMBER-role appointer from deleting an appointer term, but staff may', async () => {
+      prisma.executive.findFirst.mockResolvedValue({
+        id: 'ex-1',
+        positionId: 'pos-president',
+        member,
+        position: presidency,
+      });
+
+      await expect(
+        service.remove('UE123456', president),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(prisma.executive.delete).not.toHaveBeenCalled();
+
+      prisma.executive.delete.mockResolvedValue({});
+      await expect(service.remove('UE123456', patron)).resolves.toBeDefined();
     });
   });
 
