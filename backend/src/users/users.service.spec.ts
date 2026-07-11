@@ -156,35 +156,44 @@ describe('UsersService', () => {
     });
   });
 
-  describe('patron/member exclusivity', () => {
-    it('refuses to promote a member-linked account to PATRON', async () => {
-      prisma.user.findUnique.mockResolvedValue({
-        id: 'u1',
-        email: 'member@y.z',
-        role: 'MEMBER',
-        memberId: 'm1',
-      });
+  describe('staff/member exclusivity', () => {
+    it.each(['PATRON', 'ADMIN'] as const)(
+      'refuses to promote a member-linked account to %s',
+      async (role) => {
+        prisma.user.findUnique.mockResolvedValue({
+          id: 'u1',
+          email: 'member@y.z',
+          role: 'MEMBER',
+          memberId: 'm1',
+        });
 
-      await expect(
-        service.update('u1', { role: 'PATRON' } as never, activeUser, req),
-      ).rejects.toThrow(/Patrons are staff advisors, not members/);
-      expect(prisma.user.update).not.toHaveBeenCalled();
-    });
+        await expect(
+          service.update('u1', { role }, activeUser, req),
+        ).rejects.toThrow(/staff roles/);
+        expect(prisma.user.update).not.toHaveBeenCalled();
+      },
+    );
 
-    it('refuses to attach a member record to a PATRON account', async () => {
-      prisma.user.findUnique.mockResolvedValue({
-        id: 'p1',
-        email: 'patron@y.z',
-        role: 'PATRON',
-        memberId: null,
-      });
+    it.each([
+      ['PATRON', 'p1', 'patron@y.z'],
+      ['ADMIN', 'a1', 'admin2@y.z'],
+    ] as const)(
+      'refuses to attach a member record to a %s account',
+      async (role, id, email) => {
+        prisma.user.findUnique.mockResolvedValue({
+          id,
+          email,
+          role,
+          memberId: null,
+        });
 
-      await expect(
-        service.update('p1', { memberId: 'm1' }, activeUser, req),
-      ).rejects.toThrow(/Patrons are staff advisors, not members/);
-    });
+        await expect(
+          service.update(id, { memberId: 'm1' }, activeUser, req),
+        ).rejects.toThrow(/staff roles/);
+      },
+    );
 
-    it('still allows unlinking while promoting to PATRON in one call', async () => {
+    it('still allows unlinking while promoting to staff in one call', async () => {
       prisma.user.findUnique.mockResolvedValue({
         id: 'u1',
         email: 'member@y.z',
