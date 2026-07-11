@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import {
     Users as UsersIcon, Search, Loader2, Trash2, Inbox, Award,
     ChevronLeft, ChevronRight, ArrowUp, ArrowDown, Link2, Link2Off, ShieldAlert,
+    UserPlus, Copy, X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 
@@ -91,6 +92,13 @@ export default function UsersPage() {
     // Row action state
     const [savingId, setSavingId] = useState<string | null>(null);
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+    // New staff account modal — patrons are staff advisors, not members,
+    // so they're created here (no member record), never via registration.
+    const [staffModalOpen, setStaffModalOpen] = useState(false);
+    const [staffForm, setStaffForm] = useState({ userName: '', email: '', password: '', role: 'PATRON' as 'PATRON' | 'ADMIN' });
+    const [staffSaving, setStaffSaving] = useState(false);
+    const [issuedPassword, setIssuedPassword] = useState<string | null>(null);
 
     // Debounce the search box into the actual query param
     useEffect(() => {
@@ -193,6 +201,43 @@ export default function UsersPage() {
         }
     };
 
+    const closeStaffModal = () => {
+        setStaffModalOpen(false);
+        setStaffForm({ userName: '', email: '', password: '', role: 'PATRON' });
+        setIssuedPassword(null);
+    };
+
+    const createStaff = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setStaffSaving(true);
+        try {
+            const res = await fetch(API_BASE, {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    userName: staffForm.userName.trim(),
+                    email: staffForm.email.trim(),
+                    role: staffForm.role,
+                    ...(staffForm.password ? { password: staffForm.password } : {}),
+                }),
+            });
+            const body = await res.json().catch(() => null) as ({ generatedPassword?: string; message?: string | string[] } | null);
+            if (!res.ok) {
+                const msg = Array.isArray(body?.message) ? body.message.join('; ') : body?.message;
+                throw new Error(msg || `Error ${res.status}`);
+            }
+            toast.success(`${staffForm.role} account created for ${staffForm.email}`);
+            setIssuedPassword(body?.generatedPassword ?? null);
+            if (!body?.generatedPassword) closeStaffModal();
+            await fetchUsers();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Account creation failed');
+        } finally {
+            setStaffSaving(false);
+        }
+    };
+
     const sortIndicator = (field: SortField) =>
         sortBy === field ? (order === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />) : null;
 
@@ -219,6 +264,12 @@ export default function UsersPage() {
                         Login accounts and their access level. Executive access comes from positions — manage that on the Executives page.
                     </p>
                 </div>
+                <button
+                    onClick={() => setStaffModalOpen(true)}
+                    className="ml-auto flex items-center gap-2 bg-navy-950 border border-navy-950 rounded-md px-5 py-2.5 text-[13px] font-semibold text-ink-inverse hover:bg-navy-900 transition-all active:scale-95"
+                >
+                    <UserPlus size={15} /> New Staff Account
+                </button>
             </div>
 
             {/* Quick tabs */}
@@ -320,7 +371,10 @@ export default function UsersPage() {
                                                     className={`rounded border px-2.5 py-1 text-[11px] font-bold uppercase cursor-pointer ${ROLE_BADGE[row.role]} disabled:opacity-60 disabled:cursor-not-allowed`}
                                                 >
                                                     <option value="ADMIN">ADMIN</option>
-                                                    <option value="PATRON">PATRON</option>
+                                                    {/* Patrons are staff, not members — member-linked accounts can't become one */}
+                                                    <option value="PATRON" disabled={!!row.member}>
+                                                        PATRON{row.member ? ' (staff only)' : ''}
+                                                    </option>
                                                     <option value="MEMBER">MEMBER</option>
                                                 </select>
                                             </td>
@@ -402,6 +456,101 @@ export default function UsersPage() {
                     </div>
                 )}
             </div>
+
+            {/* New staff account modal */}
+            {staffModalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+                    <div className="bg-card border border-line rounded-md w-full max-w-md shadow-2xl">
+                        <div className="flex items-center justify-between px-6 py-4 border-b border-line-soft">
+                            <h3 className="font-display text-lg font-bold text-ink">New Staff Account</h3>
+                            <button onClick={closeStaffModal} className="text-ink-faint hover:text-ink transition-colors">
+                                <X size={18} />
+                            </button>
+                        </div>
+                        {issuedPassword ? (
+                            <div className="p-6 space-y-4">
+                                <p className="text-[13px] text-ink-muted">
+                                    Account created. This generated password is shown <strong className="text-ink">only once</strong> — hand it to the staff member securely; they can change it after logging in.
+                                </p>
+                                <div className="flex items-center gap-2 bg-panel-alt border border-line rounded-md px-4 py-3">
+                                    <code className="font-display text-sm font-bold text-ink flex-1 break-all select-text">{issuedPassword}</code>
+                                    <button
+                                        onClick={() => { void navigator.clipboard.writeText(issuedPassword); toast.success('Password copied'); }}
+                                        className="p-2 border border-line rounded-md text-ink-faint hover:text-ink hover:border-navy-900 transition-all"
+                                        title="Copy password"
+                                    >
+                                        <Copy size={14} />
+                                    </button>
+                                </div>
+                                <button
+                                    onClick={closeStaffModal}
+                                    className="w-full bg-navy-950 border border-navy-950 rounded-md px-5 py-2.5 text-[13px] font-semibold text-ink-inverse hover:bg-navy-900 transition-all"
+                                >
+                                    Done — I&apos;ve saved the password
+                                </button>
+                            </div>
+                        ) : (
+                            <form onSubmit={createStaff} className="p-6 space-y-4">
+                                <p className="text-xs text-ink-muted">
+                                    Patrons are staff advisors, not members — this account has no member record. Member accounts always come from self-registration.
+                                </p>
+                                <label className="block">
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Full name</span>
+                                    <input
+                                        value={staffForm.userName}
+                                        onChange={(e) => setStaffForm({ ...staffForm, userName: e.target.value })}
+                                        required
+                                        placeholder="e.g. Dr. Kwabena Asante"
+                                        className="mt-1.5 w-full bg-card border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all"
+                                    />
+                                </label>
+                                <label className="block">
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Email</span>
+                                    <input
+                                        type="email"
+                                        value={staffForm.email}
+                                        onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })}
+                                        required
+                                        placeholder="patron@school.edu"
+                                        className="mt-1.5 w-full bg-card border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all"
+                                    />
+                                </label>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <label className="block">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Role</span>
+                                        <select
+                                            value={staffForm.role}
+                                            onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value as 'PATRON' | 'ADMIN' })}
+                                            className="mt-1.5 w-full bg-card border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all appearance-none cursor-pointer"
+                                        >
+                                            <option value="PATRON">PATRON</option>
+                                            <option value="ADMIN">ADMIN</option>
+                                        </select>
+                                    </label>
+                                    <label className="block">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Password (optional)</span>
+                                        <input
+                                            type="password"
+                                            value={staffForm.password}
+                                            onChange={(e) => setStaffForm({ ...staffForm, password: e.target.value })}
+                                            placeholder="Blank = generate"
+                                            className="mt-1.5 w-full bg-card border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all"
+                                        />
+                                    </label>
+                                </div>
+                                <button
+                                    type="submit"
+                                    disabled={staffSaving}
+                                    className="w-full flex items-center justify-center gap-2 bg-navy-950 border border-navy-950 rounded-md px-5 py-2.5 text-[13px] font-semibold text-ink-inverse hover:bg-navy-900 transition-all active:scale-95 disabled:opacity-50"
+                                >
+                                    {staffSaving ? <Loader2 size={15} className="animate-spin" /> : <UserPlus size={15} />}
+                                    Create account
+                                </button>
+                            </form>
+                        )}
+                    </div>
+                </div>
+            )}
 
             <p className="flex items-center gap-1.5 text-xs text-ink-faint">
                 <ShieldAlert size={13} />

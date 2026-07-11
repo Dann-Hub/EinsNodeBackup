@@ -1,12 +1,17 @@
 import {
+  BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, UserRole } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
+import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserQueryDto } from './dto/user-query.dto';
 import { Request } from 'express';
@@ -86,6 +91,72 @@ export class UsersService {
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
   ) {}
+
+  /**
+   * Admin-created staff accounts (patron by default). Patrons are staff
+   * advisors, NOT members — no Member record is created or linkable here;
+   * member accounts only ever come from self-registration. If no password
+   * is supplied, a strong one is generated and returned exactly once.
+   */
+  async create(
+    dto: CreateUserDto,
+    activeUser: ActiveUser,
+    req: Request,
+  ): Promise<SafeUser & { generatedPassword?: string }> {
+    const existing = await this.prisma.user.findUnique({
+      where: { email: dto.email },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ConflictException('An account with this email already exists.');
+    }
+
+    const generatedPassword = dto.password
+      ? undefined
+      : this.generatePassword();
+    const password = await bcrypt.hash(dto.password ?? generatedPassword!, 10);
+    const role = dto.role ?? UserRole.PATRON;
+
+    const user = await this.prisma.user.create({
+      data: {
+        email: dto.email,
+        userName: dto.userName,
+        password,
+        role,
+      },
+      select: SAFE_USER_SELECT,
+    });
+
+    void this.auditLogs
+      .createLog(
+        'CREATE',
+        'USER',
+        activeUser,
+        user.id,
+        `Created ${role} account: ${user.email}`,
+        { after: user },
+        req,
+      )
+      .catch((err: unknown) => {
+        this.logger.error(
+          `Audit log failed for user creation ${user.id}`,
+          err instanceof Error ? err.stack : String(err),
+        );
+      });
+
+    this.logger.log(`${role} account created: ${user.email}`);
+
+    // generatedPassword is intentionally NOT persisted anywhere — this
+    // response is the only time it is visible.
+    return generatedPassword ? { ...user, generatedPassword } : user;
+  }
+
+  /** Random password satisfying the register-flow strength rules. */
+  private generatePassword(): string {
+    // base64url gives upper/lower/digits; the suffix guarantees a symbol
+    // plus each required class even in an unlucky draw.
+    return `${crypto.randomBytes(9).toString('base64url')}aA1!`;
+  }
 
   async findAll(query: UserQueryDto): Promise<UserListResult> {
     const {
@@ -221,6 +292,18 @@ export class UsersService {
     // SUPER_ADMIN gone, an org could otherwise strip its last admin.
     if (id === activeUser.id && dto.role && dto.role !== beforeState.role) {
       throw new ForbiddenException('You cannot change your own role.');
+    }
+
+    // Patrons are staff advisors, not members: a member-linked account can
+    // never become PATRON, and a PATRON account can never gain a member
+    // link. Admin creates patrons directly via POST /users instead.
+    const targetRole = dto.role ?? beforeState.role;
+    const targetMemberId =
+      dto.memberId !== undefined ? dto.memberId : beforeState.memberId;
+    if (targetRole === UserRole.PATRON && targetMemberId) {
+      throw new BadRequestException(
+        'Patrons are staff advisors, not members — create a dedicated patron account instead of converting a member-linked one.',
+      );
     }
 
     const updatedUser: SafeUser = await this.prisma.user.update({

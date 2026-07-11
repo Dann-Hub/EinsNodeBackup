@@ -275,9 +275,11 @@ async function main() {
   // 8. Seed one demo login per permission tier (same spirit as the
   // admin@einsnode.com account above — documented in the README). The
   // executive's access comes from a current Treasurer term, not their role:
-  // ending that term is what revokes it.
+  // ending that term is what revokes it. The patron deliberately has NO
+  // member record — patrons are staff advisors, not members, and are
+  // created by admin via POST /users, never through self-registration.
   const demoAccounts: {
-    indexNumber: string;
+    indexNumber?: string;
     email: string;
     password: string;
     firstName: string;
@@ -295,7 +297,7 @@ async function main() {
       position: 'Treasurer',
     },
     {
-      indexNumber: 'TESTPAT01',
+      // Staff account: no member record on purpose
       email: 'testpatron@example.com',
       password: 'TestPat1!',
       firstName: 'Test',
@@ -313,30 +315,38 @@ async function main() {
   ];
 
   for (const acct of demoAccounts) {
-    const member = await prisma.member.upsert({
-      where: { indexNumber: acct.indexNumber },
-      update: {},
-      create: {
-        indexNumber: acct.indexNumber,
-        firstName: acct.firstName,
-        lastName: acct.lastName,
-      },
-    });
+    const member = acct.indexNumber
+      ? await prisma.member.upsert({
+          where: { indexNumber: acct.indexNumber },
+          update: {},
+          create: {
+            indexNumber: acct.indexNumber,
+            firstName: acct.firstName,
+            lastName: acct.lastName,
+          },
+        })
+      : null;
 
     const demoPassword = await bcrypt.hash(acct.password, 10);
     await prisma.user.upsert({
       where: { email: acct.email },
-      update: { password: demoPassword, role: acct.role, memberId: member.id },
+      // memberId is set explicitly (null for staff) so re-seeding also
+      // repairs accounts that were wrongly linked in the past.
+      update: {
+        password: demoPassword,
+        role: acct.role,
+        memberId: member?.id ?? null,
+      },
       create: {
         email: acct.email,
         password: demoPassword,
         userName: `${acct.firstName} ${acct.lastName}`,
         role: acct.role,
-        memberId: member.id,
+        memberId: member?.id ?? null,
       },
     });
 
-    if (acct.position) {
+    if (acct.position && member) {
       const position = await prisma.position.findUniqueOrThrow({
         where: { title: acct.position },
       });

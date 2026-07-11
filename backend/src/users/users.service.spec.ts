@@ -10,6 +10,7 @@ describe('UsersService', () => {
     user: {
       findMany: jest.Mock;
       findUnique: jest.Mock;
+      create: jest.Mock;
       update: jest.Mock;
       delete: jest.Mock;
       count: jest.Mock;
@@ -26,6 +27,7 @@ describe('UsersService', () => {
       user: {
         findMany: jest.fn(),
         findUnique: jest.fn(),
+        create: jest.fn(),
         update: jest.fn(),
         delete: jest.fn(),
         count: jest.fn().mockResolvedValue(0),
@@ -96,6 +98,113 @@ describe('UsersService', () => {
         members: 3,
         patrons: 0,
       });
+    });
+  });
+
+  describe('create (staff accounts)', () => {
+    it('creates a PATRON by default with no member link and hashes the password', async () => {
+      prisma.user.findUnique.mockResolvedValue(null); // email free
+      prisma.user.create.mockResolvedValue({
+        id: 'p1',
+        email: 'patron@school.edu',
+        role: 'PATRON',
+        memberId: null,
+      });
+
+      const result = await service.create(
+        {
+          email: 'patron@school.edu',
+          userName: 'Staff Patron',
+          password: 'StrongPw1!',
+        },
+        activeUser,
+        req,
+      );
+
+      const data = prisma.user.create.mock.calls[0][0].data;
+      expect(data.role).toBe('PATRON');
+      expect(data.memberId).toBeUndefined();
+      expect(data.password).not.toBe('StrongPw1!'); // bcrypt hash, never plaintext
+      expect(result).not.toHaveProperty('generatedPassword');
+    });
+
+    it('generates and returns a one-time password when none is supplied', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.create.mockResolvedValue({
+        id: 'p1',
+        email: 'x@y.z',
+        role: 'PATRON',
+      });
+
+      const result = await service.create(
+        { email: 'x@y.z', userName: 'Staff' },
+        activeUser,
+        req,
+      );
+
+      expect(result.generatedPassword).toEqual(expect.any(String));
+      expect(result.generatedPassword!.length).toBeGreaterThanOrEqual(12);
+    });
+
+    it('409s when the email is already taken', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'existing' });
+
+      await expect(
+        service.create({ email: 'dup@y.z', userName: 'Dup' }, activeUser, req),
+      ).rejects.toThrow('An account with this email already exists.');
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('patron/member exclusivity', () => {
+    it('refuses to promote a member-linked account to PATRON', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'u1',
+        email: 'member@y.z',
+        role: 'MEMBER',
+        memberId: 'm1',
+      });
+
+      await expect(
+        service.update('u1', { role: 'PATRON' } as never, activeUser, req),
+      ).rejects.toThrow(/Patrons are staff advisors, not members/);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses to attach a member record to a PATRON account', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'p1',
+        email: 'patron@y.z',
+        role: 'PATRON',
+        memberId: null,
+      });
+
+      await expect(
+        service.update('p1', { memberId: 'm1' }, activeUser, req),
+      ).rejects.toThrow(/Patrons are staff advisors, not members/);
+    });
+
+    it('still allows unlinking while promoting to PATRON in one call', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'u1',
+        email: 'member@y.z',
+        role: 'MEMBER',
+        memberId: 'm1',
+      });
+      prisma.user.update.mockResolvedValue({
+        id: 'u1',
+        role: 'PATRON',
+        memberId: null,
+      });
+
+      await expect(
+        service.update(
+          'u1',
+          { role: 'PATRON', memberId: null } as never,
+          activeUser,
+          req,
+        ),
+      ).resolves.toMatchObject({ role: 'PATRON' });
     });
   });
 
