@@ -202,9 +202,11 @@ const Payments = () => {
                             if (confirmRes.ok) {
                                 const confirmed = await confirmRes.json() as { receiptNumber?: string };
                                 if (confirmed.receiptNumber) receiptNumber = confirmed.receiptNumber;
+                            } else {
+                                logger.error(`Payment confirm failed (HTTP ${confirmRes.status}) for ref ${reference}; webhook remains the fallback`);
                             }
-                        } catch {
-                            // Webhook remains the fallback.
+                        } catch (err) {
+                            logger.error('Payment confirm request failed; webhook remains the fallback:', err);
                         }
 
                         setIsProcessing(false);

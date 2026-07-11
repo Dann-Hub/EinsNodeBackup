@@ -236,7 +236,12 @@ const PublicPayments = () => {
                     // webhook can race safely. If this call fails (network,
                     // closed tab), the webhook still records the payment.
                     void fetch(`${API_BASE}/payments/confirm/${reference}`, { method: 'POST' })
-                        .catch(() => { /* webhook remains the fallback */ })
+                        .then(res => {
+                            // fetch resolves on 4xx/5xx — surface those too, or
+                            // confirm failures are invisible in the console.
+                            if (!res.ok) logger.error(`Payment confirm failed (HTTP ${res.status}) for ref ${reference}; webhook remains the fallback`);
+                        })
+                        .catch((err) => logger.error('Payment confirm request failed; webhook remains the fallback:', err))
                         .finally(() => {
                             setIsProcessing(false);
                             setModalStep('CLOSED');
