@@ -6,6 +6,7 @@ import {
     User, ShieldCheck, Download, AlertCircle, Camera
 } from 'lucide-react';
 import { logger } from '@/utils/logger';
+import { getMemberPhotoUrl } from '@/utils/memberPhoto';
 
 const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL;
 
@@ -59,6 +60,7 @@ const MemberProfile = () => {
     // Ref and state for photo upload
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [isUploading, setIsUploading] = useState(false);
+    const [photoFailed, setPhotoFailed] = useState(false);
 
     // Profile Fetch logic (restored)
     useEffect(() => {
@@ -147,11 +149,9 @@ const MemberProfile = () => {
         .join(' ')
         .toUpperCase();
 
-    // Put this right above your 'return' statement
-    const hasValidPhoto =
-        member?.photoUrl &&
-        member.photoUrl !== 'undefined' &&
-        member.photoUrl !== 'null';
+    // Uploaded photo first, else the SIS portrait derived from the reference
+    // number; photoFailed catches SIS 404s so we fall back to the icon.
+    const displayPhotoUrl = getMemberPhotoUrl(member);
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -165,18 +165,14 @@ const MemberProfile = () => {
                         <div className="relative w-32 h-32 md:w-[120px] md:h-[120px] rounded-xl border-2 border-amber-accent overflow-hidden bg-navy-900 flex items-center justify-center group cursor-pointer">
 
                             {/* Base Image */}
-                            {/* Replace your current base image logic with this */}
-                            {hasValidPhoto ? (
+                            {displayPhotoUrl && !photoFailed ? (
                                 <Image
-                                    src={
-                                        member.photoUrl!.startsWith('http')
-                                            ? member.photoUrl!
-                                            : `${API_BASE}${member.photoUrl}`
-                                    }
+                                    src={displayPhotoUrl}
                                     alt="Profile"
                                     fill
                                     sizes="(min-width: 768px) 12rem, 9rem"
                                     className="object-cover"
+                                    onError={() => setPhotoFailed(true)}
                                 />
                             ) : (
                                 <User size={48} className="text-ink-inverse-faint" />

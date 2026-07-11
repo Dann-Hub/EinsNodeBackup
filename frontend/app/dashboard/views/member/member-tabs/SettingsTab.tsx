@@ -1,17 +1,19 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Image from 'next/image';
 import { Camera, Mail, Lock, User } from 'lucide-react';
 import type { Member } from '@/types';
-
-const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL;
+import { getMemberPhotoUrl } from '@/utils/memberPhoto';
 
 interface UserSettingsProps {
     member?: Member | null;
 }
 
 const UserSettings = ({ member }: UserSettingsProps) => {
+    const [photoFailed, setPhotoFailed] = useState(false);
+    const photoUrl = member ? getMemberPhotoUrl(member) : null;
+
     return (
         <div className="max-w-3xl bg-card rounded-md border border-line animate-in slide-in-from-bottom-4 duration-500">
             <div className="p-7 border-b border-line-soft">
@@ -22,17 +24,14 @@ const UserSettings = ({ member }: UserSettingsProps) => {
                 <div className="flex items-center gap-6 p-6 bg-panel-alt rounded-md">
                     <div className="relative">
                         <div className="relative w-16 h-16 rounded-full bg-line-soft overflow-hidden flex items-center justify-center">
-                            {member?.photoUrl ? (
+                            {photoUrl && !photoFailed ? (
                                 <Image
-                                    src={
-                                        member.photoUrl.startsWith('http')
-                                            ? member.photoUrl
-                                            : `${API_BASE}${member.photoUrl}`
-                                    }
+                                    src={photoUrl}
                                     alt="profile"
                                     fill
                                     sizes="6rem"
                                     className="object-cover"
+                                    onError={() => setPhotoFailed(true)}
                                 />
                             ) : (
                                 <User size={28} className="text-ink-faint" />

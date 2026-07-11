@@ -4,6 +4,8 @@ import { Newsreader } from 'next/font/google';
 import GesaNav from '@/components/GesaNav';
 import AnnouncementsGrid, { type Announcement } from '@/components/AnnouncementsGrid';
 import EventsGrid, { type EventItem } from '@/components/EventsGrid';
+import LeaderPhoto from '@/components/LeaderPhoto';
+import { getMemberPhotoUrl } from '@/utils/memberPhoto';
 
 const newsreader = Newsreader({
   subsets: ['latin'],
@@ -41,6 +43,7 @@ interface ExecutiveDto {
     firstName: string;
     lastName: string;
     photoUrl: string | null;
+    referenceNumber: string | null;
   };
   position: {
     title: string;
@@ -117,7 +120,7 @@ async function getLeadership(): Promise<Leader[]> {
       id: e.id,
       name: `${e.member.firstName} ${e.member.lastName}`.trim(),
       role: e.position.title,
-      photoUrl: e.member.photoUrl,
+      photoUrl: getMemberPhotoUrl(e.member),
     }));
   } catch {
     return [];
@@ -302,19 +305,7 @@ export default async function Home() {
           <div className="g-leaders grid max-w-[800px] grid-cols-3 gap-6">
             {leadership.map((person) => (
               <div key={person.id} className="text-center">
-                {person.photoUrl ? (
-                  <div className="relative mb-[14px] aspect-square w-full overflow-hidden rounded-[10px]">
-                    <Image src={person.photoUrl} alt={person.name} fill sizes="200px" className="object-cover" />
-                  </div>
-                ) : (
-                  <div
-                    className="mb-[14px] aspect-square w-full rounded-[10px]"
-                    style={{
-                      background:
-                        'repeating-linear-gradient(45deg,oklch(90% 0.01 80),oklch(90% 0.01 80) 6px,oklch(95% 0.01 80) 6px,oklch(95% 0.01 80) 12px)',
-                    }}
-                  />
-                )}
+                <LeaderPhoto photoUrl={person.photoUrl} name={person.name} />
                 <div className="text-sm font-semibold text-[oklch(20%_0.01_80)]">{person.name}</div>
                 <div className="mt-[3px] text-[12.5px] text-[oklch(50%_0.01_80)]">{person.role}</div>
               </div>
