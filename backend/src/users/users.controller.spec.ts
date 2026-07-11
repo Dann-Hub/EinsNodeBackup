@@ -28,12 +28,14 @@ describe('UsersController', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
-  it('findAll coerces string query params to numbers', async () => {
-    service.findAll.mockResolvedValue([]);
+  it('findAll passes the validated query DTO through to the service', async () => {
+    const result = { data: [], meta: { total: 0 } };
+    service.findAll.mockResolvedValue(result);
+    const query = { page: 2, limit: 10, tab: 'admins' as const };
 
-    await controller.findAll('2' as never, '10' as never);
+    await expect(controller.findAll(query)).resolves.toBe(result);
 
-    expect(service.findAll).toHaveBeenCalledWith(2, 10);
+    expect(service.findAll).toHaveBeenCalledWith(query);
   });
 
   it('update delegates and notifies both the admins and the affected user', async () => {

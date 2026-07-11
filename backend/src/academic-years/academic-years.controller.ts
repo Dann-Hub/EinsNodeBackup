@@ -20,8 +20,9 @@ import { Roles } from '../auth/roles.decorator';
 export class AcademicYearsController {
   constructor(private readonly academicYearsService: AcademicYearsService) {}
 
+  // Admin-only forever: the academic-year lifecycle is never grantable.
   @Post()
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN)
   async create(@Body() dto: CreateAcademicYearDto) {
     const academicYear = await this.academicYearsService.create(dto);
 
@@ -29,20 +30,22 @@ export class AcademicYearsController {
   }
 
   @Get()
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.PATRON)
   findAll() {
     return this.academicYearsService.findAll();
   }
 
+  // Any authenticated caller may view the active academic year
   @Get('active')
-  // Explicitly allowing all authenticated roles to view the active academic year
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER, UserRole.PATRON)
   getActive() {
     return this.academicYearsService.getActive();
   }
 
+  // Activation only switches the year (bills/dues follow it). It NEVER
+  // ends executive terms — that's the explicit POST /executives/end-current-terms
+  // handover action, always a deliberate human decision.
   @Patch(':id/activate')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN)
   async activate(@Param('id') id: string) {
     const activatedYear = await this.academicYearsService.activate(id);
 

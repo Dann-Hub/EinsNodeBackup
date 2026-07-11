@@ -3,7 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown, ChevronRight, Menu, SettingsIcon, UsersIcon, X } from 'lucide-react';
+import {
+    Award, ChevronDown, ChevronRight, CreditCard, History,
+    Menu, SettingsIcon, User as UserIcon, UsersIcon, X
+} from 'lucide-react';
 import {
     AnnouncementIcon, AuditIcon,
     DashboardIcon, EventsIcon,
@@ -11,35 +14,73 @@ import {
     PaymentIcon,
     ReportIcon
 } from "@/app/dashboard/views/admin/admin-tabs/icons";
+import { useAuth } from '@/context/AuthContext';
+import {
+    hasPermission, isAdmin, isExecutive, isPatron,
+    type PermissionedUser,
+} from '@/utils/permissions';
+
+interface SubItem {
+    id: string;
+    label: string;
+    href: string;
+    external?: boolean;
+    // Omitted = visible to everyone who can see the parent group
+    visible?: (user: PermissionedUser) => boolean;
+}
 
 interface MenuItem {
     id: string;
     label: string;
     icon: React.ReactNode;
     href?: string;
-    subItems?: { id: string; label: string; href: string; external?: boolean }[];
+    subItems?: SubItem[];
+    // Omitted = visible to every admin-shell user
+    visible?: (user: PermissionedUser) => boolean;
 }
 
+// Menu visibility mirrors utils/permissions.ts route rules. Cosmetic only —
+// the backend re-checks the permission on every API call.
 const menuItems: MenuItem[] = [
     { id: 'Dashboard', label: 'Dashboard', icon: <DashboardIcon />, href: '/dashboard' },
-    { id: 'Members', label: 'Members', icon: <MembersIcon />, href: '/dashboard/members' },
+    {
+        id: 'Members', label: 'Members', icon: <MembersIcon />, href: '/dashboard/members',
+        visible: (u) => hasPermission(u, 'members.view', 'members.manage'),
+    },
     {
         id: 'Payment',
         label: 'Payment',
         icon: <PaymentIcon />,
         subItems: [
-            { id: 'Summary', label: 'Summary', href: '/dashboard/payment/summary' },
-            { id: 'Payment List', label: 'Payment List', href: '/dashboard/payment/list' },
-            { id: 'Verify Receipt', label: 'Verify Receipt', href: '/verify', external: true },
-            { id: 'Bill Management', label: 'Bill Management', href: '/dashboard/payment/bill-management' },
-            { id: 'Payment Accounts', label: 'Payment Accounts', href: '/dashboard/payment/payment-accounts' },
-        ]
+            { id: 'Summary', label: 'Summary', href: '/dashboard/payment/summary', visible: (u) => hasPermission(u, 'payments.view') },
+            { id: 'Payment List', label: 'Payment List', href: '/dashboard/payment/list', visible: (u) => hasPermission(u, 'payments.view', 'payments.record') },
+            { id: 'Bill Management', label: 'Bill Management', href: '/dashboard/payment/bill-management', visible: (u) => hasPermission(u, 'bills.manage') },
+            { id: 'Payment Accounts', label: 'Payment Accounts', href: '/dashboard/payment/payment-accounts', visible: isAdmin },
+        ],
+        visible: (u) => hasPermission(u, 'payments.view', 'payments.record', 'bills.manage'),
     },
-    { id: 'Announcement', label: 'Announcement', icon: <AnnouncementIcon />, href: '/dashboard/announcement' },
-    { id: 'Events', label: 'Events', icon: <EventsIcon />, href: '/dashboard/events' },
-    { id: 'Report', label: 'Report', icon: <ReportIcon />, href: '/dashboard/report' },
-    { id: 'Audit', label: 'Audit', icon: <AuditIcon />, href: '/dashboard/audit' },
-    { id: 'Users', label: 'Users', icon: <UsersIcon />, href: '/dashboard/users' },
+    {
+        id: 'Announcement', label: 'Announcement', icon: <AnnouncementIcon />, href: '/dashboard/announcement',
+        visible: (u) => hasPermission(u, 'announcements.create', 'announcements.publish'),
+    },
+    {
+        id: 'Events', label: 'Events', icon: <EventsIcon />, href: '/dashboard/events',
+        visible: (u) => hasPermission(u, 'events.manage'),
+    },
+    {
+        id: 'Report', label: 'Report', icon: <ReportIcon />, href: '/dashboard/report',
+        visible: (u) => hasPermission(u, 'reports.view'),
+    },
+    {
+        id: 'Audit', label: 'Audit', icon: <AuditIcon />, href: '/dashboard/audit',
+        visible: (u) => hasPermission(u, 'audit.view'),
+    },
+    {
+        // Appointing/removing executives is the patron's job (admin superset)
+        id: 'Executives', label: 'Executives', icon: <Award size={18} />, href: '/dashboard/executives',
+        visible: (u) => isAdmin(u) || isPatron(u),
+    },
+    { id: 'Users', label: 'Users', icon: <UsersIcon />, href: '/dashboard/users', visible: isAdmin },
     {
         id: 'System Settings',
         label: 'System Settings',
@@ -47,14 +88,32 @@ const menuItems: MenuItem[] = [
         subItems: [
             { id: 'Association Info', label: 'Association Info', href: '/dashboard/settings/association-info' },
             { id: 'Payment Methods', label: 'Payment Methods', href: '/dashboard/settings/payment-methods' },
-        ]
+        ],
+        visible: isAdmin,
     },
+];
+
+// Executives keep their personal member pages alongside the admin shell
+const personalItems: MenuItem[] = [
+    { id: 'My Profile', label: 'My Profile', icon: <UserIcon size={18} />, href: '/dashboard/profile' },
+    { id: 'Make Payment', label: 'Make Payment', icon: <CreditCard size={18} />, href: '/dashboard/payments' },
+    { id: 'Payment History', label: 'Payment History', icon: <History size={18} />, href: '/dashboard/history' },
 ];
 
 export default function AdminSidebar() {
     const pathname = usePathname();
+    const { user } = useAuth();
 
-    const initialExpanded = menuItems.reduce<Record<string, boolean>>((acc, item) => {
+    const visibleItems = user
+        ? menuItems.filter((item) => !item.visible || item.visible(user))
+            .map((item) => ({
+                ...item,
+                subItems: item.subItems?.filter((sub) => !sub.visible || sub.visible(user)),
+            }))
+        : [];
+    const showPersonal = isExecutive(user);
+
+    const initialExpanded = visibleItems.reduce<Record<string, boolean>>((acc, item) => {
         acc[item.id] = !!item.subItems?.some((sub) => pathname.startsWith(sub.href));
         return acc;
     }, {});
@@ -114,7 +173,7 @@ export default function AdminSidebar() {
                 </div>
 
                 <nav className="flex-1 pb-6 space-y-px overflow-y-auto">
-                    {menuItems.map((item) => {
+                    {visibleItems.map((item) => {
                         const hasSubItems = !!item.subItems;
                         const isExpanded = expandedMenus[item.id];
                         const active = isItemActive(item);
@@ -168,6 +227,30 @@ export default function AdminSidebar() {
                             </div>
                         );
                     })}
+
+                    {/* Personal member pages for executives (they stay members) */}
+                    {showPersonal && (
+                        <>
+                            <div className="px-6 pt-6 pb-2 text-[10px] font-bold uppercase tracking-widest text-ink-inverse-faint">
+                                My Portal
+                            </div>
+                            {personalItems.map((item) => (
+                                <Link
+                                    key={item.id}
+                                    href={item.href ?? '#'}
+                                    onClick={() => setIsOpen(false)}
+                                    className={`w-full flex items-center gap-3.5 px-6 py-3 border-l-[3px] text-sm tracking-wide transition-all duration-200 ${
+                                        pathname === item.href
+                                            ? 'border-amber-accent bg-navy-900 text-ink-inverse font-semibold'
+                                            : 'border-transparent text-ink-inverse-muted font-medium hover:bg-navy-900/60 hover:text-ink-inverse'
+                                    }`}
+                                >
+                                    {item.icon}
+                                    {item.label}
+                                </Link>
+                            ))}
+                        </>
+                    )}
                 </nav>
             </aside>
         </>

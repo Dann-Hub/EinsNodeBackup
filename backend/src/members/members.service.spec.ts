@@ -5,6 +5,7 @@ import { MembersService } from './members.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { StorageService } from '../storage/storage.service';
+import { PermissionsService } from '../auth/permissions.service';
 import { ActiveUserPayload } from '../common/types/active-user.type';
 import { CreateMemberDto } from './dto/create-member.dto';
 
@@ -23,6 +24,7 @@ describe('MembersService', () => {
   };
   let auditLogs: { createLog: jest.Mock };
   let storage: { uploadFile: jest.Mock };
+  let permissions: { getEffectiveAccess: jest.Mock; invalidate: jest.Mock };
 
   const activeUser = {
     id: 'admin-1',
@@ -51,10 +53,17 @@ describe('MembersService', () => {
           'https://storage.googleapis.com/test-bucket/member-photos/abc.jpg',
         ),
     };
+    permissions = {
+      getEffectiveAccess: jest
+        .fn()
+        .mockResolvedValue({ permissions: [], positions: [] }),
+      invalidate: jest.fn(),
+    };
     service = new MembersService(
       prisma as unknown as PrismaService,
       auditLogs as unknown as AuditLogsService,
       storage as unknown as StorageService,
+      permissions as unknown as PermissionsService,
     );
   });
 
@@ -209,18 +218,24 @@ describe('MembersService', () => {
     it('strips sensitive fields for non-privileged authenticated roles too', async () => {
       prisma.member.findFirst.mockResolvedValue(fullMember(true));
 
-      const result = await service.findOneForRequest('UE123456', 'MEMBER');
+      const result = await service.findOneForRequest('UE123456', {
+        id: 'u-member',
+        role: 'MEMBER',
+      });
 
       expect(result).not.toHaveProperty('phone');
       expect(result).not.toHaveProperty('dateOfBirth');
     });
 
-    it.each(['ADMIN', 'SUPER_ADMIN'] as const)(
+    it.each(['ADMIN', 'PATRON'] as const)(
       'returns the full record to %s callers',
       async (role) => {
         prisma.member.findFirst.mockResolvedValue(fullMember(true));
 
-        const result = await service.findOneForRequest('UE123456', role);
+        const result = await service.findOneForRequest('UE123456', {
+          id: 'u-priv',
+          role,
+        });
 
         expect(result).toMatchObject({
           phone: '0244000000',

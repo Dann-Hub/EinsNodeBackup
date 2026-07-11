@@ -5,6 +5,7 @@ import type { Request } from 'express';
 import { PaymentsService } from './payments.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { PermissionsService } from '../auth/permissions.service';
 import { SettingsService } from '../settings/settings.service';
 import { MembersService } from '../members/members.service';
 import { DuesConfigService } from '../dues-config/dues-config.service';
@@ -101,6 +102,12 @@ describe('PaymentsService', () => {
       duesConfigService as unknown as DuesConfigService,
       {} as AcademicYearsService,
       {} as PaystackService,
+      {
+        getEffectiveAccess: jest
+          .fn()
+          .mockResolvedValue({ permissions: [], positions: [] }),
+        invalidate: jest.fn(),
+      } as unknown as PermissionsService,
     );
   });
 

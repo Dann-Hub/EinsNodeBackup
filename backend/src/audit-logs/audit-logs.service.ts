@@ -25,7 +25,14 @@ export class AuditLogsService {
   async createLog(
     action: string,
     entity: string,
-    user?: { id?: string; email?: string; userName?: string | null } | null,
+    user?: {
+      id?: string;
+      email?: string;
+      userName?: string | null;
+      // Current position titles when the actor is an executive — attached to
+      // request.user by PermissionsGuard on @Can()-gated routes.
+      positions?: string[] | null;
+    } | null,
     entityId?: string,
     description?: string,
     snapshots?: { before?: unknown; after?: unknown },
@@ -76,6 +83,13 @@ export class AuditLogsService {
 
     finalUserName = finalUserName || 'Anonymous Web User';
 
+    // Record the actor's position(s) at the time of the action, both
+    // human-readable (userName suffix) and structured (metadata).
+    const actorPositions = user?.positions?.length ? user.positions : null;
+    if (actorPositions) {
+      finalUserName = `${finalUserName} (${actorPositions.join(', ')})`;
+    }
+
     return client.auditLog.create({
       data: {
         action,
@@ -89,6 +103,9 @@ export class AuditLogsService {
         userId: finalUserId, // Now strictly database-safe
         userEmail: finalUserEmail,
         userName: finalUserName,
+        ...(actorPositions && {
+          metadata: { actorPositions },
+        }),
       },
     });
   }

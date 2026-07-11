@@ -7,8 +7,13 @@ import { logger } from '@/utils/logger';
 interface User {
     id: string;
     name?: string;
+    userName?: string | null;
     email: string;
     role: string;
+    // Effective permissions/current position titles resolved by the backend
+    // (GET /auth/me) — admins and patrons come back with the full catalog.
+    permissions?: string[];
+    positions?: string[];
 }
 
 interface LoginPayload {
@@ -31,28 +36,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [isLoading, setIsLoading] = useState(true);
     const router = useRouter();
 
+    // Pings GET /auth/me — the source of truth for identity AND effective
+    // permissions (resolved from the DB, so an ended executive term drops
+    // off on the next check).
+    const fetchMe = async (): Promise<User | null> => {
+        const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/auth/me`, {
+            credentials: 'include',
+        });
+
+        if (!response.ok) return null;
+
+        const userData = await response.json();
+
+        // FIX: If the backend returns 'sub' instead of 'id' (from the JWT payload), map it safely!
+        return {
+            ...userData,
+            id: userData.id || userData.sub,
+        };
+    };
+
     // On initial load, check if the secure cookie is valid by pinging the backend
     useEffect(() => {
         const checkSession = async () => {
             try {
-                const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/auth/me`, {
-                    credentials: 'include',
-                });
-
-                if (response.ok) {
-                    const userData = await response.json();
-
-                    // FIX: If the backend returns 'sub' instead of 'id' (from the JWT payload), map it safely!
-                    const normalizedUser = {
-                        ...userData,
-                        id: userData.id || userData.sub,
-                    };
-
-                    setUser(normalizedUser);
-                } else {
-                    // FIX: If the response is 401 (no valid cookie), explicitly clear the user
-                    setUser(null);
-                }
+                setUser(await fetchMe());
             } catch {
                 logger.error("Session check failed");
                 setUser(null);
@@ -64,12 +71,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         checkSession();
     }, []);
 
-    // Login only saves the user data to state (the backend handles the cookie)
+    // Login saves the user data to state (the backend handles the cookie),
+    // then refreshes from /auth/me — the login response carries identity
+    // only, not the effective permissions the dashboard shell needs.
     const login = (userData: User | LoginPayload) => {
         // TypeScript safely checks if 'user' is a property of the incoming object
         const normalizedUser = 'user' in userData ? userData.user : userData;
 
         setUser(normalizedUser);
+        fetchMe()
+            .then((me) => { if (me) setUser(me); })
+            .catch(() => logger.error("Post-login permission refresh failed"));
         router.push('/dashboard');
     };
 

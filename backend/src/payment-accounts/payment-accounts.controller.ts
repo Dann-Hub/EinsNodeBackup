@@ -20,6 +20,8 @@ import { UpdatePaymentAccountDto } from './dto/update-payment-account.dto';
 import { ResolveAccountQueryDto } from './dto/resolve-account.dto';
 import { ListBanksQueryDto } from './dto/list-banks-query.dto';
 
+// Admin-only forever: Paystack subaccounts move real money and are never
+// grantable to a position permission.
 @Controller('payment-accounts')
 export class PaymentAccountsController {
   constructor(
@@ -28,7 +30,7 @@ export class PaymentAccountsController {
 
   @Get('banks')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN)
   listBanks(@Query() query: ListBanksQueryDto) {
     return this.paymentAccountsService.listBanks(query.channel);
   }
@@ -38,7 +40,7 @@ export class PaymentAccountsController {
   // key ever reaching the browser.
   @Get('resolve')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN)
   resolveAccount(@Query() query: ResolveAccountQueryDto) {
     return this.paymentAccountsService.resolveAccount(
       query.account_number,
@@ -48,28 +50,28 @@ export class PaymentAccountsController {
 
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN)
   findAll() {
     return this.paymentAccountsService.findAll();
   }
 
   @Get(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN)
   findOne(@Param('id') id: string) {
     return this.paymentAccountsService.findOne(id);
   }
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN)
   create(@Body() dto: CreatePaymentAccountDto, @Request() req: AuthRequest) {
     return this.paymentAccountsService.create(dto, req.user, req);
   }
 
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN)
   update(
     @Param('id') id: string,
     @Body() dto: UpdatePaymentAccountDto,

@@ -6,7 +6,6 @@ import {
   Patch,
   Param,
   Delete,
-  UseGuards,
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
@@ -20,10 +19,7 @@ import { imageUploadOptions } from '../storage/image-upload.options';
 import { EventsService } from './events.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
-import { UserRole } from '@prisma/client';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { RolesGuard } from '../auth/roles.guard';
-import { Roles } from '../auth/roles.decorator';
+import { Can } from '../auth/can.decorator';
 import { Public } from '../auth/public.decorator';
 import type { AuthRequest } from '../users/users.controller'; // <-- 2. Imported AuthRequest type
 
@@ -32,8 +28,7 @@ export class EventsController {
   constructor(private readonly eventsService: EventsService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('events.manage')
   @HttpCode(HttpStatus.CREATED)
   async create(
     @Body() dto: CreateEventDto,
@@ -67,8 +62,7 @@ export class EventsController {
   }
 
   @Get('stats')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('events.manage')
   @HttpCode(HttpStatus.OK)
   getStats() {
     return this.eventsService.getStats();
@@ -82,8 +76,7 @@ export class EventsController {
   }
 
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('events.manage')
   @HttpCode(HttpStatus.OK)
   async update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -96,8 +89,7 @@ export class EventsController {
   }
 
   @Post(':id/thumbnail')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('events.manage')
   @UseInterceptors(FileInterceptor('thumbnail', imageUploadOptions))
   @HttpCode(HttpStatus.OK)
   async uploadThumbnail(
@@ -119,8 +111,7 @@ export class EventsController {
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('events.manage')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
     @Param('id', ParseUUIDPipe) id: string,

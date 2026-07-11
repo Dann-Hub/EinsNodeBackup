@@ -1,0 +1,93 @@
+// Frontend mirror of the backend permission catalog
+// (backend/src/auth/permissions.ts). This gating is cosmetic — the backend
+// guards re-check every API call; hiding a menu item is UX, not security.
+
+export type Permission =
+    | 'members.view'
+    | 'members.manage'
+    | 'payments.record'
+    | 'payments.view'
+    | 'payments.export'
+    | 'bills.manage'
+    | 'announcements.create'
+    | 'announcements.publish'
+    | 'events.manage'
+    | 'reports.view'
+    | 'audit.view';
+
+export interface PermissionedUser {
+    role?: string;
+    permissions?: string[];
+    positions?: string[];
+}
+
+export const isAdmin = (user?: PermissionedUser | null) =>
+    user?.role?.toUpperCase() === 'ADMIN' ||
+    // Retired role, still possible in a pre-migration JWT during the 7-day
+    // cookie window — the backend already treats it as ADMIN.
+    user?.role?.toUpperCase() === 'SUPER_ADMIN';
+
+export const isPatron = (user?: PermissionedUser | null) =>
+    user?.role?.toUpperCase() === 'PATRON';
+
+// GET /auth/me returns effective permissions with admin/patron already
+// holding the full catalog, so membership checks don't special-case roles.
+export const hasPermission = (
+    user: PermissionedUser | null | undefined,
+    ...anyOf: Permission[]
+) => anyOf.some((p) => user?.permissions?.includes(p));
+
+// A current executive: plain MEMBER role whose positions grant something.
+export const isExecutive = (user?: PermissionedUser | null) =>
+    !isAdmin(user) && !isPatron(user) && (user?.permissions?.length ?? 0) > 0;
+
+// Executives and staff share the navy admin shell; plain members keep the
+// member portal shell.
+export const usesAdminShell = (user?: PermissionedUser | null) =>
+    isAdmin(user) || isPatron(user) || isExecutive(user);
+
+// Personal member pages — exact paths. Executives keep these alongside
+// their admin-shell pages; admins/patrons have no member record, so they
+// get redirected away exactly as before.
+export const MEMBER_ONLY_PATHS = [
+    '/dashboard/profile',
+    '/dashboard/payments',
+    '/dashboard/history',
+    '/dashboard/settings',
+];
+
+interface RouteRule {
+    prefix: string;
+    allowed: (user: PermissionedUser) => boolean;
+}
+
+// Admin-shell sections (prefix match; trailing slash where needed to keep
+// them distinct from the member's routes, e.g. /dashboard/payment/ vs the
+// member's /dashboard/payments)
+const ROUTE_RULES: RouteRule[] = [
+    { prefix: '/dashboard/members', allowed: (u) => hasPermission(u, 'members.view', 'members.manage') },
+    { prefix: '/dashboard/payment/summary', allowed: (u) => hasPermission(u, 'payments.view') },
+    { prefix: '/dashboard/payment/list', allowed: (u) => hasPermission(u, 'payments.view', 'payments.record') },
+    { prefix: '/dashboard/payment/bill-management', allowed: (u) => hasPermission(u, 'bills.manage') },
+    // Admin-only forever: Paystack subaccounts move real money
+    { prefix: '/dashboard/payment/payment-accounts', allowed: isAdmin },
+    { prefix: '/dashboard/payment/', allowed: (u) => hasPermission(u, 'payments.view', 'payments.record', 'bills.manage') },
+    { prefix: '/dashboard/announcement', allowed: (u) => hasPermission(u, 'announcements.create', 'announcements.publish') },
+    { prefix: '/dashboard/events', allowed: (u) => hasPermission(u, 'events.manage') },
+    { prefix: '/dashboard/report', allowed: (u) => hasPermission(u, 'reports.view') },
+    { prefix: '/dashboard/audit', allowed: (u) => hasPermission(u, 'audit.view') },
+    // Appointing executives is the patron's job (admin as superset)
+    { prefix: '/dashboard/executives', allowed: (u) => isAdmin(u) || isPatron(u) },
+    // Admin-only forever
+    { prefix: '/dashboard/users', allowed: isAdmin },
+    { prefix: '/dashboard/settings/', allowed: isAdmin },
+];
+
+/**
+ * Route-level answer for the dashboard layout: may this user visit this
+ * pathname? (Personal member pages are handled separately by the layout.)
+ */
+export function canAccessPath(user: PermissionedUser, pathname: string): boolean {
+    const rule = ROUTE_RULES.find((r) => pathname.startsWith(r.prefix));
+    return rule ? rule.allowed(user) : true;
+}

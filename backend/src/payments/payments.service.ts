@@ -9,6 +9,7 @@ import { PaymentFilterDto } from './dto/payment-filter.dto';
 import { Prisma, PaymentStatus, UserRole } from '@prisma/client';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { PermissionsService } from '../auth/permissions.service';
 import { SettingsService } from '../settings/settings.service';
 import { MembersService } from '../members/members.service';
 import { DuesConfigService } from '../dues-config/dues-config.service';
@@ -48,7 +49,18 @@ export class PaymentsService {
     private readonly duesConfigService: DuesConfigService,
     private readonly academicYearsService: AcademicYearsService,
     private readonly paystackService: PaystackService,
+    private readonly permissions: PermissionsService,
   ) {}
+
+  /**
+   * True when a MEMBER-role caller may see payments that aren't their own —
+   * i.e. they hold payments.view through a current executive position.
+   * ADMIN/PATRON never reach this (their role checks pass first).
+   */
+  private async callerHasPaymentsView(user: AuthUser): Promise<boolean> {
+    const access = await this.permissions.getEffectiveAccess(user);
+    return access.permissions.includes('payments.view');
+  }
 
   // --- PRIVATE HELPERS ---
 
@@ -919,8 +931,12 @@ export class PaymentsService {
     }
 
     // MEMBER callers may only download receipts for their own payments —
-    // admins can download any member's.
-    if (user.role === UserRole.MEMBER) {
+    // admins, patrons, and executives holding payments.view can download
+    // any member's.
+    if (
+      user.role === UserRole.MEMBER &&
+      !(await this.callerHasPaymentsView(user))
+    ) {
       const callerMemberId = await this.getCallerMemberId(user.id);
       if (!callerMemberId || payment.memberId !== callerMemberId) {
         throw new ForbiddenException(
@@ -1285,11 +1301,14 @@ export class PaymentsService {
       );
     }
 
-    // MEMBER callers may only view their own payment history — admins can
-    // view any member's, so this check is scoped to the MEMBER role only.
+    // MEMBER callers may only view their own payment history — admins,
+    // patrons, and executives holding payments.view can view any member's.
     // (Ownership is resolved via User.memberId — Member.userId is never
     // written, so comparing against it denied members their own history.)
-    if (user.role === UserRole.MEMBER) {
+    if (
+      user.role === UserRole.MEMBER &&
+      !(await this.callerHasPaymentsView(user))
+    ) {
       const callerMemberId = await this.getCallerMemberId(user.id);
       if (!callerMemberId || member.id !== callerMemberId) {
         throw new ForbiddenException(
@@ -1441,7 +1460,7 @@ export class PaymentsService {
     // Admin Fallback
     if (!realUserId) {
       const fallbackAdmin = await this.prisma.user.findFirst({
-        where: { role: 'SUPER_ADMIN' },
+        where: { role: 'ADMIN' },
         select: { id: true },
       });
 

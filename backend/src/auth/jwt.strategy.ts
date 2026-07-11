@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ConfigService } from '@nestjs/config';
 import { ExtractJwt, Strategy } from 'passport-jwt';
+import { UserRole } from '@prisma/client';
 import type { Request } from 'express';
 import type { JwtPayload } from './interfaces/jwt-payload.interface';
 
@@ -36,7 +37,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     return {
       id: payload.sub,
       email: payload.email,
-      role: payload.role,
+      // SUPER_ADMIN was collapsed into ADMIN, but cookies live 7 days —
+      // tokens minted before the migration still carry the retired value.
+      // Map it here so those sessions keep working until they expire.
+      role:
+        (payload.role as string) === 'SUPER_ADMIN'
+          ? UserRole.ADMIN
+          : payload.role,
       // 1. Safe-cast the payload to access the dynamic userName field
       userName: payload.userName || null,
     };

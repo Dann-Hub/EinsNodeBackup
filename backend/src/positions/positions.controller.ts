@@ -24,9 +24,12 @@ import type { AuthRequest } from '../users/users.controller'; // <-- 2. Imported
 export class PositionsController {
   constructor(private readonly positionsService: PositionsService) {}
 
+  // Editing what a position IS (including its permissions) is admin-only
+  // forever — patrons assign people to positions but can't change the rights
+  // a position carries.
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.CREATED)
   async create(
     @Body() dto: CreatePositionDto,
@@ -51,7 +54,7 @@ export class PositionsController {
 
   @Patch(':title')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
   async update(
     @Param('title') title: string,
@@ -69,7 +72,7 @@ export class PositionsController {
 
   @Delete(':title')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
     @Param('title') title: string,
