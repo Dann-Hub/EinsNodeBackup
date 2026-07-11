@@ -15,17 +15,24 @@ api.interceptors.request.use((config) => {
     return config;
 });
 
+export interface BillPayload {
+    itemName: string;
+    amount: number;
+    levels?: string[];               // empty = applies to all levels
+    paymentAccountId?: string | null; // null = settle into the main account
+}
+
 export const duesApi = {
     // Get all configs
     findAll: (params?: { search?: string; year?: string; isActive?: boolean }) =>
         api.get('/dues-config', { params }).then(res => res.data),
 
     // Create new (Year is handled by backend automatically)
-    create: (data: { itemName: string; amount: number }) =>
+    create: (data: BillPayload) =>
         api.post('/dues-config', data).then(res => res.data),
 
     // Update using composite key
-    update: (year: string, oldItemName: string, data: { itemName?: string; amount?: number }) => {
+    update: (year: string, oldItemName: string, data: Partial<BillPayload>) => {
         const encodedYear = encodeURIComponent(year);
         const encodedName = encodeURIComponent(oldItemName);
         return api.patch(`/dues-config/${encodedYear}/${encodedName}`, data).then(res => res.data);
@@ -45,4 +52,8 @@ export const duesApi = {
     },
 
     getActiveYear: () => api.get('/academic-years/active').then(res => res.data),
+
+    // Active payment accounts (labels only) for the collection-account select
+    getPaymentAccountOptions: () =>
+        api.get('/payment-accounts/options').then(res => res.data),
 };

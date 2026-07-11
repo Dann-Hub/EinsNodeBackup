@@ -206,6 +206,8 @@ model PaymentAccount {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
+  billConfigurations BillConfiguration[]
+
   @@unique([settlementBank, accountNumber, currency])
 }
 
@@ -273,6 +275,13 @@ model BillConfiguration {
   // membershipCardFee    Decimal? @db.Decimal(10, 2)
   // tshirtFee            Decimal? @db.Decimal(10, 2)
   isActive  Boolean  @default(false)
+  levels    String[] @default([]) // academic levels ("100".."500") the bill applies to; empty = every level
+
+  // Where online payments for this bill settle. Optional: bills without an
+  // account fall through to the main Paystack integration balance.
+  paymentAccountId String?
+  paymentAccount   PaymentAccount? @relation(fields: [paymentAccountId], references: [id], onDelete: SetNull)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   // academicYearId String?
