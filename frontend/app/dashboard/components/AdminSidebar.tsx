@@ -94,7 +94,7 @@ export default function AdminSidebar() {
 
             <aside
                 className={`
-                    fixed md:sticky top-0 left-0 z-50 h-screen w-64 bg-navy-950 flex flex-col
+                    fixed md:relative top-0 left-0 z-50 h-screen md:h-full w-64 bg-navy-950 flex flex-col
                     shrink-0 select-none shadow-2xl transition-transform duration-300 ease-in-out
                     ${isOpen ? 'translate-x-0' : '-translate-x-full'}
                     md:translate-x-0
