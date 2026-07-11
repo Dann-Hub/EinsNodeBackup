@@ -307,11 +307,29 @@ export class UsersService {
       );
     }
 
-    const updatedUser: SafeUser = await this.prisma.user.update({
-      where: { id },
-      data: dto,
-      select: SAFE_USER_SELECT,
-    });
+    let updatedUser: SafeUser;
+    try {
+      updatedUser = await this.prisma.user.update({
+        where: { id },
+        data: dto,
+        select: SAFE_USER_SELECT,
+      });
+    } catch (error) {
+      // A changed email colliding with another account, or a memberId already
+      // linked elsewhere, hits the unique index (P2002); an unknown memberId
+      // hits the FK (P2003). Surface both as clean 4xx instead of a raw 500.
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002') {
+          throw new ConflictException(
+            'That email or member is already linked to another account.',
+          );
+        }
+        if (error.code === 'P2003') {
+          throw new BadRequestException('The specified member does not exist.');
+        }
+      }
+      throw error;
+    }
 
     // FIX: Realigned arguments to match the updated createLog signature (req is now 7th)
     void this.auditLogs

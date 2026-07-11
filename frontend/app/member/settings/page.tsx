@@ -29,21 +29,17 @@ export default function SecuritySettings() {
             return;
         }
 
-        // 2. Grab the JWT token securely
-        const token = localStorage.getItem('access_token');
-        if (!token) {
-            setStatus('error');
-            setMessage('You are not authenticated. Please log in again.');
-            return;
-        }
-
         try {
+            // Auth is an httpOnly access_token cookie (the backend reads the
+            // token only from the cookie — never an Authorization header, and
+            // nothing is stored in localStorage). Send credentials so the
+            // cookie rides along.
             const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/auth/update-password`, {
                 method: 'PATCH',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}` // Critical: Protects the route!
                 },
+                credentials: 'include',
                 body: JSON.stringify({
                     currentPassword: formData.currentPassword,
                     newPassword: formData.newPassword,

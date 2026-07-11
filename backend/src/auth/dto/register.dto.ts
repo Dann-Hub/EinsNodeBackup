@@ -3,22 +3,34 @@ import {
   IsNotEmpty,
   IsString,
   IsOptional,
+  IsNumber,
   MinLength,
   IsStrongPassword,
+  ValidateNested,
 } from 'class-validator';
-import { Transform, TransformFnParams } from 'class-transformer';
+import { Transform, TransformFnParams, Type } from 'class-transformer';
 // import { IsMemberExists } from '../validators/member-exists.validator';
 
+// SECURITY: every field here is explicit so that, combined with the global
+// ValidationPipe({ whitelist: true }) + the @ValidateNested()/@Type() on
+// RegisterDto.memberDetails below, any *unknown* nested key a caller tacks on
+// (membershipStatus, isAlumni, graduationYear, photoUrl, …) is stripped before
+// auth.service spreads this object into Prisma. Without @Type() class-validator
+// never recurses and whitelist never runs on this nested payload, which let a
+// self-registering user set arbitrary Member columns. Fields stay optional so
+// this doesn't tighten the previously-lenient runtime behaviour — only names
+// and unknown-key stripping change.
 export class MemberDetailsDto {
   @IsString() firstName: string;
   @IsString() lastName: string;
   @IsOptional() @IsString() otherNames?: string;
-  @IsString() gender: string;
-  @IsString() dateOfBirth: string;
-  @IsString() department: string;
-  @IsString() programme: string;
-  @IsString() level: string;
-  @IsNotEmpty() yearAdmitted: number;
+  @IsOptional() @IsString() gender?: string;
+  @IsOptional() @IsString() dateOfBirth?: string;
+  @IsOptional() @IsString() department?: string;
+  @IsOptional() @IsString() programme?: string;
+  @IsOptional() @IsString() level?: string;
+  @IsOptional() @IsNumber() yearAdmitted?: number;
+  @IsOptional() @IsString() whatsappNumber?: string;
 }
 
 export class RegisterDto {
@@ -51,5 +63,8 @@ export class RegisterDto {
   @IsNotEmpty()
   phone: string;
 
-  @IsNotEmpty() memberDetails: MemberDetailsDto;
+  @IsNotEmpty()
+  @ValidateNested()
+  @Type(() => MemberDetailsDto)
+  memberDetails: MemberDetailsDto;
 }
