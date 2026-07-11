@@ -20,20 +20,22 @@ import { UpdateExecutiveDto } from './dto/update-executive.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { Can } from '../auth/can.decorator';
 import { Public } from '../auth/public.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 
-// Appointing/removing executives is the patron's job (staff advisor), with
-// admin as the superset — never a position permission, so a sitting executive
-// can't appoint anyone.
+// Appointing/removing executives is the patron's job (staff advisor) with
+// admin as the superset, plus any position granted `executives.appoint`
+// (e.g. the President). The service blocks non-staff appointers from touching
+// terms of positions that themselves grant appointment power, and the mass
+// handover below stays staff-only.
 @Controller('executives')
 export class ExecutivesController {
   constructor(private readonly executivesService: ExecutivesService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.PATRON)
+  @Can('executives.appoint')
   @HttpCode(HttpStatus.CREATED)
   async create(
     @Body() createExecutiveDto: CreateExecutiveDto,
@@ -51,7 +53,8 @@ export class ExecutivesController {
 
   // Handover action: explicitly ends every current term in one shot. Kept
   // separate from academic-year activation on purpose — ending terms must
-  // always be a deliberate human decision.
+  // always be a deliberate human decision, and it stays staff-only even for
+  // positions holding `executives.appoint`.
   @Post('end-current-terms')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.PATRON)
@@ -77,8 +80,7 @@ export class ExecutivesController {
   }
 
   @Patch(':identifier')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.PATRON)
+  @Can('executives.appoint')
   @HttpCode(HttpStatus.OK)
   async update(
     @Param('identifier') identifier: string,
@@ -97,8 +99,7 @@ export class ExecutivesController {
   }
 
   @Delete(':identifier')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.PATRON)
+  @Can('executives.appoint')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
     @Param('identifier') identifier: string,

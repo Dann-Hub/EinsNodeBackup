@@ -20,6 +20,11 @@ export const PERMISSIONS = [
   'events.manage',
   'reports.view',
   'audit.view',
+  // Appoint/remove executives — grantable to a position (e.g. the President).
+  // Editing what a position is allowed to do stays admin-only, and non-staff
+  // holders can never touch a term of a position that itself grants this, so
+  // an appointing executive cannot mint or remove other appointers.
+  'executives.appoint',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
