@@ -129,7 +129,7 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 | GET | `/payment-accounts/:id/settlements` | `@Can('payment-accounts.view')` | One page of Paystack payout batches (`GET /settlement?subaccount=ACCT_…`), amounts mapped from pesewas to GHS; `page`/`perPage` (max 100). |
 | GET | `/payment-accounts/:id/transactions` | `@Can('payment-accounts.view')` | Paginated local payments charged into the account, newest first, with member name/identifier and a per-row `split` (`gatewayFee`/`platformShare`/`subaccountShare`/`estimated`, from `Payment.metadata.split` or estimated from the account percentage). New rows match via `Payment.paymentAccountId` (stamped at record time from Paystack's `subaccount` payload); legacy pre-column rows fall back to "online payment for a bill currently pointing at this account". |
 | POST | `/payment-accounts` | `ADMIN` | Resolves the account name, creates the Paystack subaccount (fixed 5% platform `percentage_charge`, GHS), persists the row; duplicate bank account → 409. |
-| PATCH | `/payment-accounts/:id` | `ADMIN` | Updates the Paystack-updatable fields (`businessName`, `description`, `isActive`); settlement bank/number can't change in place. |
+| PATCH | `/payment-accounts/:id` | `ADMIN` | Updates `businessName`/`description`/`isActive`, and the settlement destination (`settlementBank` + `bankName` together, and/or `accountNumber`): re-resolves the account name, rejects a pair already used by another account (409, checked before Paystack is touched), then pushes `settlement_bank`/`account_number` to Paystack's subaccount update. |
 
 ---
 
