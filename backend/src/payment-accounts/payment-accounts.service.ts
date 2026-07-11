@@ -495,10 +495,44 @@ export class PaymentAccountsService {
       throw new NotFoundException(`Payment account ${id} not found.`);
     }
 
-    // Paystack's subaccount update only supports these fields — settlement
-    // details (bank/account number) can't be changed in place.
+    const settlementChanged =
+      dto.settlementBank !== undefined || dto.accountNumber !== undefined;
+    const settlementBank = dto.settlementBank ?? existing.settlementBank;
+    const accountNumber = dto.accountNumber ?? existing.accountNumber;
+
+    // Re-resolve whenever the settlement destination changes, so accountName
+    // keeps confirming the account belongs to who the admin thinks it does.
+    let accountName = existing.accountName;
+    if (settlementChanged) {
+      // Catch duplicates before Paystack is touched — hitting the unique
+      // constraint after the remote update would leave the two out of sync.
+      const duplicate = await this.prisma.paymentAccount.findUnique({
+        where: {
+          settlementBank_accountNumber_currency: {
+            settlementBank,
+            accountNumber,
+            currency: existing.currency,
+          },
+        },
+        select: { id: true },
+      });
+      if (duplicate && duplicate.id !== id) {
+        throw new ConflictException(
+          'A payment account for this bank account already exists.',
+        );
+      }
+
+      const resolved = await this.paystackService.resolveAccount(
+        accountNumber,
+        settlementBank,
+      );
+      accountName = resolved.account_name;
+    }
+
     const paystackPayload: Partial<{
       business_name: string;
+      settlement_bank: string;
+      account_number: string;
       description: string;
       active: boolean;
     }> = {};
@@ -507,32 +541,54 @@ export class PaymentAccountsService {
     if (dto.description !== undefined)
       paystackPayload.description = dto.description;
     if (dto.isActive !== undefined) paystackPayload.active = dto.isActive;
+    if (settlementChanged) {
+      // Paystack wants the pair together even when only one side changed.
+      paystackPayload.settlement_bank = settlementBank;
+      paystackPayload.account_number = accountNumber;
+    }
 
     const subaccount = await this.paystackService.updateSubaccount(
       existing.subaccountCode,
       paystackPayload,
     );
 
-    const updated = await this.prisma.paymentAccount.update({
-      where: { id },
-      data: {
-        businessName: dto.businessName ?? existing.businessName,
-        description: dto.description ?? existing.description,
-        isActive: dto.isActive ?? existing.isActive,
-        isVerified: subaccount.is_verified ?? existing.isVerified,
-        paystackId: subaccount.id ?? existing.paystackId,
-        bankId: subaccount.bank ?? existing.bankId,
-        domain: subaccount.domain ?? existing.domain,
-        product: subaccount.product ?? existing.product,
-        integrationId: subaccount.integration ?? existing.integrationId,
-        settlementSchedule:
-          subaccount.settlement_schedule ?? existing.settlementSchedule,
-        managedByIntegration:
-          subaccount.managed_by_integration ?? existing.managedByIntegration,
-        migrated: subaccount.migrate ?? existing.migrated,
-        metadata: subaccount as unknown as Prisma.InputJsonValue,
-      },
-    });
+    let updated;
+    try {
+      updated = await this.prisma.paymentAccount.update({
+        where: { id },
+        data: {
+          businessName: dto.businessName ?? existing.businessName,
+          description: dto.description ?? existing.description,
+          isActive: dto.isActive ?? existing.isActive,
+          settlementBank,
+          bankName: dto.bankName ?? existing.bankName,
+          accountNumber,
+          accountName,
+          isVerified: subaccount.is_verified ?? existing.isVerified,
+          paystackId: subaccount.id ?? existing.paystackId,
+          bankId: subaccount.bank ?? existing.bankId,
+          domain: subaccount.domain ?? existing.domain,
+          product: subaccount.product ?? existing.product,
+          integrationId: subaccount.integration ?? existing.integrationId,
+          settlementSchedule:
+            subaccount.settlement_schedule ?? existing.settlementSchedule,
+          managedByIntegration:
+            subaccount.managed_by_integration ?? existing.managedByIntegration,
+          migrated: subaccount.migrate ?? existing.migrated,
+          metadata: subaccount as unknown as Prisma.InputJsonValue,
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'A payment account for this bank account already exists.',
+        );
+      }
+      throw error;
+    }
 
     void this.auditLogs
       .createLog(

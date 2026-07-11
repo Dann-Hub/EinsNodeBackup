@@ -215,7 +215,122 @@ describe('PaymentAccountsService', () => {
         'ACCT_test123',
         { active: false },
       );
+      expect(paystackService.resolveAccount).not.toHaveBeenCalled();
       expect(result.isVerified).toBe(true);
+    });
+
+    it('re-resolves and pushes settlement details when the bank account changes', async () => {
+      prisma.paymentAccount.findUnique
+        .mockResolvedValueOnce({
+          id: 'acct-1',
+          subaccountCode: 'ACCT_test123',
+          settlementBank: 'MTN',
+          bankName: 'MTN Mobile Money',
+          accountNumber: '0551234567',
+          accountName: 'John Doe',
+          currency: 'GHS',
+        })
+        // duplicate pre-check
+        .mockResolvedValueOnce(null);
+      paystackService.resolveAccount.mockResolvedValue({
+        account_number: '0209999999',
+        account_name: 'Jane Doe',
+      });
+
+      const result = await service.update(
+        'acct-1',
+        {
+          settlementBank: 'VOD',
+          bankName: 'Telecel Cash',
+          accountNumber: '0209999999',
+        },
+        activeUser,
+      );
+
+      expect(paystackService.resolveAccount).toHaveBeenCalledWith(
+        '0209999999',
+        'VOD',
+      );
+      expect(paystackService.updateSubaccount).toHaveBeenCalledWith(
+        'ACCT_test123',
+        { settlement_bank: 'VOD', account_number: '0209999999' },
+      );
+      expect(prisma.paymentAccount.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            settlementBank: 'VOD',
+            bankName: 'Telecel Cash',
+            accountNumber: '0209999999',
+            accountName: 'Jane Doe',
+          }),
+        }),
+      );
+      expect(result.accountName).toBe('Jane Doe');
+    });
+
+    it('keeps the other half of the settlement pair when only one side changes', async () => {
+      prisma.paymentAccount.findUnique
+        .mockResolvedValueOnce({
+          id: 'acct-1',
+          subaccountCode: 'ACCT_test123',
+          settlementBank: 'MTN',
+          bankName: 'MTN Mobile Money',
+          accountNumber: '0551234567',
+          accountName: 'John Doe',
+          currency: 'GHS',
+        })
+        .mockResolvedValueOnce(null);
+
+      await service.update(
+        'acct-1',
+        { accountNumber: '0557654321' },
+        activeUser,
+      );
+
+      expect(paystackService.updateSubaccount).toHaveBeenCalledWith(
+        'ACCT_test123',
+        { settlement_bank: 'MTN', account_number: '0557654321' },
+      );
+    });
+
+    it('rejects a settlement change that collides with another account before touching Paystack', async () => {
+      prisma.paymentAccount.findUnique
+        .mockResolvedValueOnce({
+          id: 'acct-1',
+          subaccountCode: 'ACCT_test123',
+          settlementBank: 'MTN',
+          accountNumber: '0551234567',
+          currency: 'GHS',
+        })
+        .mockResolvedValueOnce({ id: 'acct-2' });
+
+      await expect(
+        service.update('acct-1', { accountNumber: '0209999999' }, activeUser),
+      ).rejects.toThrow(ConflictException);
+      expect(paystackService.updateSubaccount).not.toHaveBeenCalled();
+      expect(prisma.paymentAccount.update).not.toHaveBeenCalled();
+    });
+
+    it('translates a duplicate-row race on save into a ConflictException', async () => {
+      prisma.paymentAccount.findUnique
+        .mockResolvedValueOnce({
+          id: 'acct-1',
+          subaccountCode: 'ACCT_test123',
+          settlementBank: 'MTN',
+          accountNumber: '0551234567',
+          currency: 'GHS',
+        })
+        .mockResolvedValueOnce(null);
+      prisma.paymentAccount.update.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('duplicate', {
+          code: 'P2002',
+          clientVersion: '7.8.0',
+        }),
+      );
+
+      await expect(
+        service.update('acct-1', { accountNumber: '0209999999' }, activeUser),
+      ).rejects.toThrow(ConflictException);
     });
   });
 
