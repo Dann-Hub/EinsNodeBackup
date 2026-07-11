@@ -7,6 +7,14 @@ const nextConfig: NextConfig = {
     // (e.g. phone testing via http://192.168.x.x:3000). Without this,
     // Next 16 blocks cross-origin dev assets and pages never hydrate.
     allowedDevOrigins: ['192.168.*.*'],
+    // Same-origin API proxy: with NEXT_PUBLIC_BACKEND_API_URL=/api the browser
+    // always talks to the host it loaded the page from (localhost or LAN IP)
+    // and the Next server forwards to the backend. Keeps the auth cookie
+    // first-party — cross-site SameSite blocking and CORS never come into play.
+    async rewrites() {
+        const apiBase = process.env.BACKEND_INTERNAL_API_URL || 'http://localhost:3001/api';
+        return [{ source: '/api/:path*', destination: `${apiBase}/:path*` }];
+    },
     // Pin the monorepo root explicitly so file tracing doesn't get
     // confused by stray lockfiles elsewhere on the filesystem.
     turbopack: {
