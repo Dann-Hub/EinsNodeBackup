@@ -30,7 +30,13 @@ interface PaymentAccount {
 }
 
 interface AccountStats {
-    totalReceived: number;
+    totalReceived: number; // gross charge volume
+    netReceived: number; // what the subaccount actually received
+    gatewayFees: number;
+    platformShare: number;
+    // True when some rows predate stored splits and were estimated from the
+    // account's percentage.
+    hasEstimates: boolean;
     transactionCount: number;
     // Null when the backend couldn't reach Paystack's settlement API.
     settlements: {
@@ -40,6 +46,13 @@ interface AccountStats {
         pendingCount: number;
         lastSettlementDate: string | null;
     } | null;
+}
+
+interface TransactionSplit {
+    gatewayFee: number | null;
+    platformShare: number;
+    subaccountShare: number;
+    estimated: boolean;
 }
 
 interface Settlement {
@@ -62,6 +75,7 @@ interface AccountTransaction {
     academicYear: string;
     paymentChannel: string | null;
     amount: string; // Prisma Decimal serializes as a string
+    split: TransactionSplit | null;
     paymentDate: string;
     member: {
         firstName: string;
@@ -319,9 +333,9 @@ export default function PaymentAccountDetailPage() {
             <div>
                 <div className="grid grid-cols-1 gap-px bg-line border border-line rounded-md overflow-hidden sm:grid-cols-2 lg:grid-cols-4">
                     <StatTile
-                        title="Total Received"
-                        value={`GH₵${formatAmount(stats?.totalReceived ?? 0)}`}
-                        hint={`${stats?.transactionCount ?? 0} transaction${(stats?.transactionCount ?? 0) === 1 ? '' : 's'}`}
+                        title="Received (Net to Account)"
+                        value={`GH₵${formatAmount(stats?.netReceived ?? 0)}`}
+                        hint={`of GH₵${formatAmount(stats?.totalReceived ?? 0)} gross · ${stats?.transactionCount ?? 0} transaction${(stats?.transactionCount ?? 0) === 1 ? '' : 's'}`}
                     />
                     <StatTile
                         title="Total Settled"
@@ -346,9 +360,13 @@ export default function PaymentAccountDetailPage() {
                     />
                 </div>
                 <p className="text-xs text-ink-faint mt-2 ml-0.5">
-                    {stats?.settlements
-                        ? 'Settled amounts come from Paystack and are net of gateway fees and the platform share, so they will not match gross receipts.'
-                        : 'Settlement figures are unavailable right now — Paystack could not be reached.'}
+                    {stats && stats.transactionCount > 0 && (
+                        <>Of GH₵{formatAmount(stats.totalReceived)} gross, GH₵{formatAmount(stats.gatewayFees)} went to gateway fees and GH₵{formatAmount(stats.platformShare)} to the platform share.{' '}</>
+                    )}
+                    {stats?.hasEstimates && (
+                        <>Older transactions without a recorded breakdown are estimated from the account&rsquo;s current percentage (marked ≈).{' '}</>
+                    )}
+                    {!stats?.settlements && 'Settlement figures are unavailable right now — Paystack could not be reached.'}
                 </p>
             </div>
 
@@ -426,13 +444,14 @@ export default function PaymentAccountDetailPage() {
                                 <th className="px-6 py-3.5">Receipt</th>
                                 <th className="px-6 py-3.5">Member</th>
                                 <th className="px-6 py-3.5">Type</th>
-                                <th className="px-6 py-3.5">Channel</th>
-                                <th className="px-6 py-3.5 text-right">Amount</th>
+                                <th className="px-6 py-3.5 text-right">Gross</th>
+                                <th className="px-6 py-3.5 text-right">Charges</th>
+                                <th className="px-6 py-3.5 text-right">To Account</th>
                             </tr>
                             </thead>
                             <tbody>
                             {transactionsLoading ? (
-                                <LoadingRow colSpan={5} label="Synchronizing transactions…" />
+                                <LoadingRow colSpan={6} label="Synchronizing transactions…" />
                             ) : transactions.length > 0 ? (
                                 transactions.map((t) => (
                                     <tr key={t.id} className="border-t border-line-soft hover:bg-panel-alt/60 transition-colors">
@@ -457,25 +476,45 @@ export default function PaymentAccountDetailPage() {
                                         </td>
                                         <td className="px-6 py-4">
                                             <p className="text-[13px] text-ink">{t.paymentType}</p>
-                                            <p className="text-xs text-ink-faint mt-0.5">
+                                            <p className="text-xs text-ink-faint mt-0.5 capitalize">
                                                 {format(new Date(t.paymentDate), 'MMM dd, yyyy')}
+                                                {t.paymentChannel ? ` · ${t.paymentChannel.replace(/_/g, ' ')}` : ''}
                                             </p>
                                         </td>
-                                        <td className="px-6 py-4">
-                                            <span className="text-[13px] text-ink-muted capitalize">
-                                                {t.paymentChannel?.replace(/_/g, ' ') ?? '—'}
+                                        <td className="px-6 py-4 text-right">
+                                            <span className="text-[13px] text-ink tabular-nums">
+                                                GHS {formatAmount(Number(t.amount))}
                                             </span>
                                         </td>
                                         <td className="px-6 py-4 text-right">
-                                            <span className="font-display text-sm font-bold text-ink tabular-nums">
-                                                GHS {formatAmount(Number(t.amount))}
+                                            {t.split ? (
+                                                <>
+                                                    <p className="text-xs text-ink-muted tabular-nums">
+                                                        Gateway {t.split.gatewayFee !== null ? `GHS ${formatAmount(t.split.gatewayFee)}` : '—'}
+                                                    </p>
+                                                    <p className="text-xs text-ink-muted tabular-nums mt-0.5">
+                                                        Platform GHS {formatAmount(t.split.platformShare)}
+                                                    </p>
+                                                </>
+                                            ) : (
+                                                <span className="text-xs text-ink-faint">—</span>
+                                            )}
+                                        </td>
+                                        <td className="px-6 py-4 text-right">
+                                            <span
+                                                className="font-display text-sm font-bold text-ink tabular-nums"
+                                                title={t.split?.estimated ? 'Estimated from the account’s current percentage — no breakdown was recorded for this charge' : undefined}
+                                            >
+                                                {t.split
+                                                    ? `${t.split.estimated ? '≈ ' : ''}GHS ${formatAmount(t.split.subaccountShare)}`
+                                                    : `GHS ${formatAmount(Number(t.amount))}`}
                                             </span>
                                         </td>
                                     </tr>
                                 ))
                             ) : (
                                 <EmptyRow
-                                    colSpan={5}
+                                    colSpan={6}
                                     title="No transactions yet."
                                     subtitle="Online payments split into this account will appear here."
                                 />

@@ -523,6 +523,51 @@ describe('PaymentsService', () => {
       expect(data.paymentAccount).toEqual({ connect: { id: 'acct-1' } });
     });
 
+    it('stores the money split from Paystack fees_split (JSON-string form)', async () => {
+      prisma.paymentAccount.findUnique.mockResolvedValue({ id: 'acct-1' });
+
+      await service.recordVerifiedPayment({
+        ...paystackTxn,
+        amount: 12000,
+        fees: 234,
+        fees_split:
+          '{"paystack":234,"integration":3366,"subaccount":8400,"params":{"bearer":""}}',
+        subaccount: { subaccount_code: 'ACCT_test123', percentage_charge: 30 },
+      });
+
+      const data = prisma.payment.create.mock.calls[0][0].data;
+      expect(data.metadata).toEqual({
+        split: {
+          gatewayFee: 2.34,
+          platformShare: 33.66,
+          subaccountShare: 84,
+          estimated: false,
+        },
+      });
+    });
+
+    it('estimates the split from the subaccount percentage when fees_split is missing', async () => {
+      prisma.paymentAccount.findUnique.mockResolvedValue({ id: 'acct-1' });
+
+      await service.recordVerifiedPayment({
+        ...paystackTxn,
+        amount: 12000,
+        fees: 234,
+        subaccount: { subaccount_code: 'ACCT_test123', percentage_charge: 30 },
+      });
+
+      const data = prisma.payment.create.mock.calls[0][0].data;
+      expect(data.metadata).toEqual({
+        split: {
+          gatewayFee: 2.34,
+          // 30% of gross minus the gateway fee Paystack takes from it.
+          platformShare: 33.66,
+          subaccountShare: 84,
+          estimated: true,
+        },
+      });
+    });
+
     it('still records the payment when the subaccount has no local account', async () => {
       prisma.paymentAccount.findUnique.mockResolvedValue(null);
 

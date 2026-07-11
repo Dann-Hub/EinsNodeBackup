@@ -34,6 +34,7 @@ import {
   ExcelPaymentRow,
   ExcelReportRow,
   ExcelValueObject,
+  PaymentSplit,
   PaystackTransactionData,
   PaystackWebhookEvent,
 } from './payments.types';
@@ -1562,6 +1563,7 @@ export class PaymentsService {
         );
       }
     }
+    const split = this.computeSplit(data);
 
     // 4. Create Payment. The unique index on transactionId is the real
     // race guard: if the webhook and the callback confirmation both pass
@@ -1588,6 +1590,9 @@ export class PaymentsService {
           },
           ...(paymentAccountId
             ? { paymentAccount: { connect: { id: paymentAccountId } } }
+            : {}),
+          ...(split
+            ? { metadata: { split } as unknown as Prisma.InputJsonValue }
             : {}),
         },
       });
@@ -1644,5 +1649,54 @@ export class PaymentsService {
       );
     }
     return newPayment;
+  }
+
+  /**
+   * GHS breakdown of a split charge for Payment.metadata.split. Prefers
+   * Paystack's own fees_split (exact); when that's absent, reconstructs the
+   * subaccount's share from its percentage — Paystack pays the subaccount a
+   * clean (100 − percentage)% cut and takes its gateway fee out of the
+   * platform's share, so the share itself is still exact.
+   */
+  private computeSplit(data: PaystackTransactionData): PaymentSplit | null {
+    if (!data.subaccount) return null;
+
+    try {
+      const parsed =
+        typeof data.fees_split === 'string'
+          ? (JSON.parse(data.fees_split) as unknown)
+          : data.fees_split;
+      if (parsed && typeof parsed === 'object') {
+        const s = parsed as Record<string, unknown>;
+        if (typeof s.subaccount === 'number') {
+          return {
+            gatewayFee:
+              typeof s.paystack === 'number' ? s.paystack / 100 : null,
+            platformShare:
+              typeof s.integration === 'number' ? s.integration / 100 : 0,
+            subaccountShare: s.subaccount / 100,
+            estimated: false,
+          };
+        }
+      }
+    } catch {
+      this.logger.warn(
+        `Unparseable fees_split for Paystack ref ${data.reference}; estimating the split instead.`,
+      );
+    }
+
+    const percentage = data.subaccount.percentage_charge;
+    if (typeof percentage !== 'number') return null;
+
+    const gatewayFee = typeof data.fees === 'number' ? data.fees / 100 : null;
+    const subaccountShare =
+      Math.round(data.amount * (1 - percentage / 100)) / 100;
+    return {
+      gatewayFee,
+      platformShare:
+        Math.round(data.amount * (percentage / 100)) / 100 - (gatewayFee ?? 0),
+      subaccountShare,
+      estimated: true,
+    };
   }
 }
