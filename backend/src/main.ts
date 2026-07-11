@@ -23,13 +23,19 @@ async function bootstrap() {
 
   // --- 3. Strict CORS configuration ---
   // When using cookies, origin cannot be '*'. It must match your Next.js URL exactly.
-  // CORS_ORIGIN accepts a comma-separated list so the app stays reachable both via
-  // localhost and via the machine's LAN IP during device testing.
+  // CORS_ORIGIN accepts a comma-separated list; entries may use `*` wildcards
+  // (e.g. http://192.168.*.*:3000) so LAN device testing survives DHCP handing
+  // the machine a different address. Wildcard entries are compiled to regexes.
   app.enableCors({
     origin: (process.env.CORS_ORIGIN || 'http://localhost:3000')
       .split(',')
       .map((o) => o.trim())
-      .filter(Boolean),
+      .filter(Boolean)
+      .map((o) =>
+        o.includes('*')
+          ? new RegExp(`^${o.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^.:/]+')}$`)
+          : o,
+      ),
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
     credentials: true, // This is required for cookies to pass through
   });
