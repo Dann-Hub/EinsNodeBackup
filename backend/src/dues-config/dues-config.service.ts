@@ -78,7 +78,7 @@ export class DuesConfigService {
 
   /**
    * Helper: Rejects a paymentAccountId that doesn't exist or is deactivated.
-   * `null` (detach) and `undefined` (leave unchanged) pass through untouched.
+   * Falsy values pass through untouched (update treats them as "unchanged").
    */
   private async validatePaymentAccount(
     paymentAccountId: string | null | undefined,
@@ -193,8 +193,9 @@ export class DuesConfigService {
         amount: dto.amount,
         itemName: dto.itemName?.trim(),
         levels: dto.levels,
-        // undefined = leave as-is, null = detach back to the main balance
-        paymentAccountId: dto.paymentAccountId,
+        // Bills always keep a collection account: omitted/null leaves the
+        // existing one unchanged (PartialType lets null through validation).
+        paymentAccountId: dto.paymentAccountId ?? undefined,
       },
       include: { paymentAccount: PAYMENT_ACCOUNT_SUMMARY },
     });

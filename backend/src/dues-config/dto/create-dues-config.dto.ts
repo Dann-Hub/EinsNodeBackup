@@ -30,10 +30,10 @@ export class CreateDuesConfigDto {
   @IsIn(BILL_LEVEL_OPTIONS, { each: true })
   levels?: string[];
 
-  // PaymentAccount id the collections settle into. Null/omitted = main
-  // Paystack balance. (@IsOptional also lets an explicit null through, which
-  // the update path uses to detach an account.)
-  @IsOptional()
+  // PaymentAccount (Paystack subaccount) the collections settle into.
+  // Required on create; PartialType keeps it optional on update, where an
+  // omitted value leaves the existing account unchanged.
   @IsUUID()
-  paymentAccountId?: string | null;
+  @IsNotEmpty()
+  paymentAccountId: string;
 }

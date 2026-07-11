@@ -69,12 +69,19 @@ describe('DuesConfigService', () => {
   describe('create', () => {
     it('creates the item under the active year with isActive true', async () => {
       prisma.billConfiguration.findFirst.mockResolvedValue(null);
+      prisma.paymentAccount.findUnique.mockResolvedValue({
+        id: 'acct-1',
+        isActive: true,
+      });
       prisma.billConfiguration.create.mockResolvedValue({
         id: 'cfg-1',
         itemName: 'Dues',
       });
 
-      await service.create({ itemName: '  Dues  ', amount: 100 }, activeUser);
+      await service.create(
+        { itemName: '  Dues  ', amount: 100, paymentAccountId: 'acct-1' },
+        activeUser,
+      );
 
       expect(prisma.billConfiguration.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
@@ -93,7 +100,10 @@ describe('DuesConfigService', () => {
       prisma.billConfiguration.findFirst.mockResolvedValue({ id: 'cfg-1' });
 
       await expect(
-        service.create({ itemName: 'Dues', amount: 100 }, activeUser),
+        service.create(
+          { itemName: 'Dues', amount: 100, paymentAccountId: 'acct-1' },
+          activeUser,
+        ),
       ).rejects.toThrow(ConflictException);
       expect(prisma.billConfiguration.create).not.toHaveBeenCalled();
     });
@@ -199,7 +209,7 @@ describe('DuesConfigService', () => {
       expect(result.id).toBe('cfg-1');
     });
 
-    it('detaches the collection account when given an explicit null', async () => {
+    it('keeps the existing collection account when given null or nothing', async () => {
       prisma.billConfiguration.findFirst.mockResolvedValue({
         id: 'cfg-1',
         year: ACTIVE_YEAR,
@@ -207,21 +217,20 @@ describe('DuesConfigService', () => {
       });
       prisma.billConfiguration.update.mockResolvedValue({ id: 'cfg-1' });
 
+      // PartialType's @IsOptional lets an explicit null through validation,
+      // so the service has to neutralise it rather than detach the account.
       await service.update(
         ACTIVE_YEAR,
         'Dues',
-        { paymentAccountId: null },
+        { paymentAccountId: null as unknown as string },
         activeUser,
       );
 
-      // null skips the existence check (nothing to validate) …
       expect(prisma.paymentAccount.findUnique).not.toHaveBeenCalled();
-      // … but is still written through, clearing the link.
-      expect(prisma.billConfiguration.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ paymentAccountId: null }),
-        }),
-      );
+      const updateArgs = prisma.billConfiguration.update.mock.calls[0][0] as {
+        data: Record<string, unknown>;
+      };
+      expect(updateArgs.data.paymentAccountId).toBeUndefined();
     });
   });
 
