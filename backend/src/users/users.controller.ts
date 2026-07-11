@@ -8,6 +8,7 @@ import {
   Logger,
   Param,
   Patch,
+  Post,
   Query,
   UseGuards,
   Request,
@@ -15,6 +16,7 @@ import {
 import { Request as ExpressRequest } from 'express';
 import { UserRole } from '@prisma/client';
 import { UsersService, SafeUser, UserListResult } from './users.service';
+import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserQueryDto } from './dto/user-query.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -39,6 +41,16 @@ export class UsersController {
   private readonly logger = new Logger(UsersController.name);
 
   constructor(private readonly usersService: UsersService) {}
+
+  // Staff accounts (patron/admin) — patrons are staff advisors, not
+  // members, so they're created here rather than through self-registration
+  // (which always claims a Member record).
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  async create(@Body() dto: CreateUserDto, @Request() req: AuthRequest) {
+    this.logger.log(`Staff account creation requested by ${req.user.id}`);
+    return this.usersService.create(dto, req.user, req);
+  }
 
   @Get()
   @HttpCode(HttpStatus.OK)

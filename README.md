@@ -182,7 +182,7 @@ cd ..
 > | Email | Password | Access level |
 > |---|---|---|
 > | `admin@einsnode.com` | `Admin123!` | `ADMIN` — everything, including the admin-only surface (users, system settings, payment accounts, academic years, position permissions) |
-> | `testpatron@example.com` | `TestPat1!` | `PATRON` — the whole permission catalog + appoints/removes executives, but none of the admin-only surface |
+> | `testpatron@example.com` | `TestPat1!` | `PATRON` — staff advisor with **no member record** (patrons aren't members; admin creates them via the Users page). Holds the whole permission catalog + appoints/removes executives, but none of the admin-only surface |
 > | `testexec@example.com` | `TestExec1!` | Executive — plain `MEMBER` holding a current **Treasurer** term (`payments.record`, `payments.view`, `reports.view`); end the term and the access disappears |
 > | `testmember@example.com` | `TestMem1!` | `MEMBER` — self-service only (own profile, payments, history) |
 
