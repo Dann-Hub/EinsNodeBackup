@@ -16,6 +16,13 @@ describe('PaymentAccountsService', () => {
       create: jest.Mock;
       update: jest.Mock;
     };
+    payment: {
+      aggregate: jest.Mock;
+      count: jest.Mock;
+      findMany: jest.Mock;
+    };
+    billConfiguration: { findMany: jest.Mock };
+    $transaction: jest.Mock;
   };
   let auditLogs: { createLog: jest.Mock };
   let paystackService: {
@@ -24,6 +31,7 @@ describe('PaymentAccountsService', () => {
     createSubaccount: jest.Mock;
     updateSubaccount: jest.Mock;
     getSubaccount: jest.Mock;
+    listSettlements: jest.Mock;
   };
 
   const activeUser = {
@@ -53,6 +61,18 @@ describe('PaymentAccountsService', () => {
           ...data,
         })),
       },
+      payment: {
+        aggregate: jest.fn().mockResolvedValue({
+          _sum: { amount: null },
+          _count: 0,
+        }),
+        count: jest.fn().mockResolvedValue(0),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      billConfiguration: { findMany: jest.fn().mockResolvedValue([]) },
+      $transaction: jest
+        .fn()
+        .mockImplementation((ops: Promise<unknown>[]) => Promise.all(ops)),
     };
     auditLogs = { createLog: jest.fn().mockResolvedValue(undefined) };
     paystackService = {
@@ -75,6 +95,12 @@ describe('PaymentAccountsService', () => {
       }),
       updateSubaccount: jest.fn().mockResolvedValue({ is_verified: true }),
       getSubaccount: jest.fn(),
+      listSettlements: jest.fn().mockResolvedValue({
+        status: true,
+        message: 'Settlements retrieved',
+        data: [],
+        meta: { total: 0, skipped: 0, perPage: 100, page: 1, pageCount: 1 },
+      }),
     };
 
     service = new PaymentAccountsService(
@@ -222,6 +248,208 @@ describe('PaymentAccountsService', () => {
 
       expect(prisma.paymentAccount.update).not.toHaveBeenCalled();
       expect(result[0]).toBe(account);
+    });
+  });
+
+  describe('getStats', () => {
+    const account = { id: 'acct-1', subaccountCode: 'ACCT_test123' };
+
+    const settlement = (
+      status: string,
+      effective: number,
+      date: string | null = null,
+    ) => ({
+      id: Math.floor(Math.random() * 100000),
+      status,
+      effective_amount: effective,
+      total_amount: effective + 100,
+      total_fees: 100,
+      settlement_date: date,
+    });
+
+    beforeEach(() => {
+      prisma.paymentAccount.findUnique.mockResolvedValue(account);
+    });
+
+    it('throws NotFoundException when the account does not exist', async () => {
+      prisma.paymentAccount.findUnique.mockResolvedValue(null);
+
+      await expect(service.getStats('missing')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('sums received payments and splits settlements into settled vs pending', async () => {
+      prisma.payment.aggregate.mockResolvedValue({
+        _sum: { amount: '350.50' },
+        _count: 7,
+      });
+      paystackService.listSettlements.mockResolvedValue({
+        status: true,
+        message: 'ok',
+        // Amounts in pesewas.
+        data: [
+          settlement('success', 10000, '2026-07-01T00:00:00.000Z'),
+          settlement('success', 5000, '2026-07-08T00:00:00.000Z'),
+          settlement('pending', 2000),
+          settlement('failed', 9999),
+        ],
+        meta: { total: 4, skipped: 0, perPage: 100, page: 1, pageCount: 1 },
+      });
+
+      const stats = await service.getStats('acct-1');
+
+      expect(stats.totalReceived).toBe(350.5);
+      expect(stats.transactionCount).toBe(7);
+      expect(stats.settlements).toEqual({
+        totalSettled: 150,
+        settledCount: 2,
+        pendingSettlement: 20,
+        pendingCount: 1,
+        lastSettlementDate: '2026-07-08T00:00:00.000Z',
+      });
+      expect(paystackService.listSettlements).toHaveBeenCalledWith({
+        subaccount: 'ACCT_test123',
+        page: 1,
+        perPage: 100,
+      });
+    });
+
+    it('walks Paystack pagination until the last page', async () => {
+      const fullPage = Array.from({ length: 100 }, () =>
+        settlement('success', 1000),
+      );
+      paystackService.listSettlements
+        .mockResolvedValueOnce({
+          status: true,
+          message: 'ok',
+          data: fullPage,
+          meta: { total: 101, skipped: 0, perPage: 100, page: 1, pageCount: 2 },
+        })
+        .mockResolvedValueOnce({
+          status: true,
+          message: 'ok',
+          data: [settlement('success', 1000)],
+          meta: { total: 101, skipped: 0, perPage: 100, page: 2, pageCount: 2 },
+        });
+
+      const stats = await service.getStats('acct-1');
+
+      expect(paystackService.listSettlements).toHaveBeenCalledTimes(2);
+      expect(stats.settlements?.settledCount).toBe(101);
+    });
+
+    it('returns null settlements instead of zeros when Paystack is unreachable', async () => {
+      paystackService.listSettlements.mockRejectedValue(new Error('down'));
+
+      const stats = await service.getStats('acct-1');
+
+      expect(stats.settlements).toBeNull();
+      expect(stats.totalReceived).toBe(0);
+    });
+
+    it('counts legacy unlinked payments via bills pointing at the account', async () => {
+      prisma.billConfiguration.findMany.mockResolvedValue([
+        { year: '2025/2026', itemName: 'DUES' },
+      ]);
+
+      await service.getStats('acct-1');
+
+      expect(prisma.payment.aggregate).toHaveBeenCalledWith({
+        where: {
+          OR: [
+            { paymentAccountId: 'acct-1' },
+            {
+              paymentAccountId: null,
+              paymentMethod: 'ONLINE',
+              academicYear: '2025/2026',
+              paymentType: { equals: 'DUES', mode: 'insensitive' },
+            },
+          ],
+        },
+        _sum: { amount: true },
+        _count: true,
+      });
+    });
+  });
+
+  describe('listSettlements', () => {
+    it('maps Paystack subunit amounts to GHS', async () => {
+      prisma.paymentAccount.findUnique.mockResolvedValue({
+        id: 'acct-1',
+        subaccountCode: 'ACCT_test123',
+      });
+      paystackService.listSettlements.mockResolvedValue({
+        status: true,
+        message: 'ok',
+        data: [
+          {
+            id: 11,
+            status: 'success',
+            currency: 'GHS',
+            total_amount: 10000,
+            total_fees: 250,
+            effective_amount: 9750,
+            settlement_date: '2026-07-01T00:00:00.000Z',
+            settled_by: null,
+            domain: 'live',
+          },
+        ],
+        meta: { total: 1, skipped: 0, perPage: 20, page: 1, pageCount: 1 },
+      });
+
+      const result = await service.listSettlements('acct-1', 1, 20);
+
+      expect(paystackService.listSettlements).toHaveBeenCalledWith({
+        subaccount: 'ACCT_test123',
+        page: 1,
+        perPage: 20,
+      });
+      expect(result.data[0]).toMatchObject({
+        id: 11,
+        status: 'success',
+        totalAmount: 100,
+        totalFees: 2.5,
+        effectiveAmount: 97.5,
+      });
+      expect(result.meta.total).toBe(1);
+    });
+  });
+
+  describe('listTransactions', () => {
+    it('pages the account’s payments newest-first with member info', async () => {
+      prisma.paymentAccount.findUnique.mockResolvedValue({
+        id: 'acct-1',
+        subaccountCode: 'ACCT_test123',
+      });
+      prisma.payment.count.mockResolvedValue(41);
+      prisma.payment.findMany.mockResolvedValue([{ id: 'pay-1' }]);
+
+      const result = await service.listTransactions('acct-1', 2, 20);
+
+      expect(prisma.payment.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: { paymentDate: 'desc' },
+          skip: 20,
+          take: 20,
+          include: {
+            member: {
+              select: {
+                firstName: true,
+                lastName: true,
+                indexNumber: true,
+                referenceNumber: true,
+              },
+            },
+          },
+        }),
+      );
+      expect(result.meta).toEqual({
+        total: 41,
+        page: 2,
+        perPage: 20,
+        pageCount: 3,
+      });
     });
   });
 });

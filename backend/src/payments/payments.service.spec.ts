@@ -29,6 +29,7 @@ describe('PaymentsService', () => {
     member: { findFirst: jest.Mock };
     user: { findUnique: jest.Mock; findFirst: jest.Mock };
     billConfiguration: { findMany: jest.Mock };
+    paymentAccount: { findUnique: jest.Mock };
     $transaction: jest.Mock;
     $queryRaw: jest.Mock;
   };
@@ -89,6 +90,7 @@ describe('PaymentsService', () => {
       member: { findFirst: jest.fn() },
       user: { findUnique: jest.fn(), findFirst: jest.fn() },
       billConfiguration: { findMany: jest.fn().mockResolvedValue([]) },
+      paymentAccount: { findUnique: jest.fn().mockResolvedValue(null) },
       $transaction: jest
         .fn()
         .mockImplementation((cb: (tx: unknown) => Promise<unknown>) => cb(tx)),
@@ -500,6 +502,38 @@ describe('PaymentsService', () => {
       expect(data.amount).toBe(50);
       expect(data.paymentMethod).toBe('ONLINE');
       expect(result.id).toBe('pay-online-1');
+      // Not a split charge — no subaccount lookup, no account link.
+      expect(prisma.paymentAccount.findUnique).not.toHaveBeenCalled();
+      expect(data.paymentAccount).toBeUndefined();
+    });
+
+    it('links a split charge to the local account matching its subaccount', async () => {
+      prisma.paymentAccount.findUnique.mockResolvedValue({ id: 'acct-1' });
+
+      await service.recordVerifiedPayment({
+        ...paystackTxn,
+        subaccount: { subaccount_code: 'ACCT_test123' },
+      });
+
+      expect(prisma.paymentAccount.findUnique).toHaveBeenCalledWith({
+        where: { subaccountCode: 'ACCT_test123' },
+        select: { id: true },
+      });
+      const data = prisma.payment.create.mock.calls[0][0].data;
+      expect(data.paymentAccount).toEqual({ connect: { id: 'acct-1' } });
+    });
+
+    it('still records the payment when the subaccount has no local account', async () => {
+      prisma.paymentAccount.findUnique.mockResolvedValue(null);
+
+      const result = await service.recordVerifiedPayment({
+        ...paystackTxn,
+        subaccount: { subaccount_code: 'ACCT_unknown' },
+      });
+
+      expect(result.id).toBe('pay-online-1');
+      const data = prisma.payment.create.mock.calls[0][0].data;
+      expect(data.paymentAccount).toBeUndefined();
     });
   });
 

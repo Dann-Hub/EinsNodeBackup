@@ -1544,6 +1544,25 @@ export class PaymentsService {
     // 3. Generate Receipt Number
     const receiptNumber = await this.generateReceiptNumber(this.prisma, 'ONL-');
 
+    // Attribute the charge to the subaccount it actually settled into,
+    // straight from Paystack's payload. No bill-config fallback on purpose:
+    // a charge without a subaccount object wasn't split, and the bill's
+    // current account may not be the one that was live at charge time.
+    const subaccountCode = data.subaccount?.subaccount_code;
+    let paymentAccountId: string | null = null;
+    if (subaccountCode) {
+      const paymentAccount = await this.prisma.paymentAccount.findUnique({
+        where: { subaccountCode },
+        select: { id: true },
+      });
+      paymentAccountId = paymentAccount?.id ?? null;
+      if (!paymentAccount) {
+        this.logger.warn(
+          `Paystack ref ${transactionId} settled into unknown subaccount ${subaccountCode}; recording without an account link.`,
+        );
+      }
+    }
+
     // 4. Create Payment. The unique index on transactionId is the real
     // race guard: if the webhook and the callback confirmation both pass
     // the findUnique check above, the loser's insert throws P2002 and we
@@ -1567,6 +1586,9 @@ export class PaymentsService {
           recordedBy: {
             connect: { id: realUserId },
           },
+          ...(paymentAccountId
+            ? { paymentAccount: { connect: { id: paymentAccountId } } }
+            : {}),
         },
       });
     } catch (error) {
