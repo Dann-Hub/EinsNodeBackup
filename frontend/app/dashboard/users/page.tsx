@@ -84,7 +84,6 @@ export default function UsersPage() {
     const [tab, setTab] = useState<Tab>('all');
     const [searchInput, setSearchInput] = useState('');
     const [search, setSearch] = useState('');
-    const [linked, setLinked] = useState<'any' | 'linked' | 'unlinked'>('any');
     const [sortBy, setSortBy] = useState<SortField>('createdAt');
     const [order, setOrder] = useState<'asc' | 'desc'>('desc');
     const [page, setPage] = useState(1);
@@ -118,9 +117,8 @@ export default function UsersPage() {
             order,
         });
         if (search) params.set('search', search);
-        if (linked !== 'any') params.set('linked', linked);
         return params.toString();
-    }, [page, tab, sortBy, order, search, linked]);
+    }, [page, tab, sortBy, order, search]);
 
     const fetchUsers = useCallback(async () => {
         setLoading(true);
@@ -305,15 +303,6 @@ export default function UsersPage() {
                         className="w-full bg-card border border-line rounded-md pl-9 pr-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all"
                     />
                 </div>
-                <select
-                    value={linked}
-                    onChange={(e) => { setLinked(e.target.value as typeof linked); setPage(1); }}
-                    className="bg-card border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all appearance-none cursor-pointer"
-                >
-                    <option value="any">Member link: any</option>
-                    <option value="linked">Linked to a member</option>
-                    <option value="unlinked">No member record</option>
-                </select>
                 {loading && <Loader2 size={18} className="animate-spin text-ink-faint" />}
             </div>
 
@@ -363,20 +352,29 @@ export default function UsersPage() {
                                             </td>
                                             <td className="px-6 py-4 text-[13px] text-ink-muted">{row.email}</td>
                                             <td className="px-6 py-4">
-                                                <select
-                                                    value={row.role}
-                                                    disabled={isSelf || savingId === row.id}
-                                                    onChange={(e) => void changeRole(row, e.target.value as UserRow['role'])}
-                                                    title={isSelf ? 'You cannot change your own role' : 'Change role'}
-                                                    className={`rounded border px-2.5 py-1 text-[11px] font-bold uppercase cursor-pointer ${ROLE_BADGE[row.role]} disabled:opacity-60 disabled:cursor-not-allowed`}
-                                                >
-                                                    <option value="ADMIN">ADMIN</option>
-                                                    {/* Patrons are staff, not members — member-linked accounts can't become one */}
-                                                    <option value="PATRON" disabled={!!row.member}>
-                                                        PATRON{row.member ? ' (staff only)' : ''}
-                                                    </option>
-                                                    <option value="MEMBER">MEMBER</option>
-                                                </select>
+                                                {row.member ? (
+                                                    // Member-linked accounts can only ever be MEMBER —
+                                                    // admin/patron are staff roles (created via POST /users)
+                                                    <span
+                                                        title="Member accounts cannot hold staff roles"
+                                                        className={`inline-block rounded border px-2.5 py-1 text-[11px] font-bold uppercase ${ROLE_BADGE[row.role]}`}
+                                                    >
+                                                        {row.role}
+                                                    </span>
+                                                ) : (
+                                                    <select
+                                                        value={row.role}
+                                                        disabled={isSelf || savingId === row.id}
+                                                        onChange={(e) => void changeRole(row, e.target.value as UserRow['role'])}
+                                                        title={isSelf ? 'You cannot change your own role' : 'Change role'}
+                                                        className={`rounded border px-2.5 py-1 text-[11px] font-bold uppercase cursor-pointer ${ROLE_BADGE[row.role]} disabled:opacity-60 disabled:cursor-not-allowed`}
+                                                    >
+                                                        <option value="ADMIN">ADMIN</option>
+                                                        <option value="PATRON">PATRON</option>
+                                                        {/* legacy unlinked MEMBER accounts keep their current value visible */}
+                                                        {row.role === 'MEMBER' && <option value="MEMBER">MEMBER</option>}
+                                                    </select>
+                                                )}
                                             </td>
                                             <td className="px-6 py-4">
                                                 {row.member ? (

@@ -294,15 +294,16 @@ export class UsersService {
       throw new ForbiddenException('You cannot change your own role.');
     }
 
-    // Patrons are staff advisors, not members: a member-linked account can
-    // never become PATRON, and a PATRON account can never gain a member
-    // link. Admin creates patrons directly via POST /users instead.
+    // ADMIN and PATRON are staff roles, not member roles: a member-linked
+    // account can never hold either, and a staff account can never gain a
+    // member link. Admin creates staff accounts via POST /users instead.
+    const STAFF_ROLES: UserRole[] = [UserRole.ADMIN, UserRole.PATRON];
     const targetRole = dto.role ?? beforeState.role;
     const targetMemberId =
       dto.memberId !== undefined ? dto.memberId : beforeState.memberId;
-    if (targetRole === UserRole.PATRON && targetMemberId) {
+    if (STAFF_ROLES.includes(targetRole) && targetMemberId) {
       throw new BadRequestException(
-        'Patrons are staff advisors, not members — create a dedicated patron account instead of converting a member-linked one.',
+        'Admin and patron are staff roles — a member-linked account cannot hold them. Create a dedicated staff account instead.',
       );
     }
 
