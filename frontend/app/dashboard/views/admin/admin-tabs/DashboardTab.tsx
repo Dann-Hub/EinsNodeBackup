@@ -50,6 +50,17 @@ export default function DashboardTab() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [billSlide, setBillSlide] = useState(0);
+    const [slidePaused, setSlidePaused] = useState(false);
+    const billCount = data?.bills?.length ?? 0;
+
+    // Auto-advance the bill carousel; hovering it pauses the rotation.
+    useEffect(() => {
+        if (slidePaused || billCount < 2) return;
+        const timer = setInterval(() => {
+            setBillSlide((s) => (Math.min(s, billCount - 1) + 1) % billCount);
+        }, 6000);
+        return () => clearInterval(timer);
+    }, [slidePaused, billCount]);
 
     const fetchDashboardData = useCallback(() => {
         fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/dashboard/statistics`, {
@@ -151,7 +162,12 @@ export default function DashboardTab() {
                 </div>
 
                 {bills.length > 0 ? (
-                    <div className="animate-in fade-in duration-500" style={{ animationDelay: '200ms' }}>
+                    <div
+                        className="animate-in fade-in duration-500"
+                        style={{ animationDelay: '200ms' }}
+                        onMouseEnter={() => setSlidePaused(true)}
+                        onMouseLeave={() => setSlidePaused(false)}
+                    >
                         <div className="flex items-center justify-between mb-3">
                             <p className="text-ink-faint text-[11.5px] uppercase tracking-wider font-bold">
                                 Bill Tracking &middot; {bills[slide].year}
