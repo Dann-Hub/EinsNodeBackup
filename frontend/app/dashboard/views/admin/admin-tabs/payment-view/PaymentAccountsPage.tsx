@@ -16,6 +16,8 @@ import {
     X,
 } from 'lucide-react';
 import { logger } from '@/utils/logger';
+import { useAuth } from '@/context/AuthContext';
+import { isAdmin } from '@/utils/permissions';
 
 type Channel = 'mobile_money' | 'bank';
 
@@ -66,6 +68,12 @@ async function errorFromResponse(res: Response) {
 }
 
 export default function PaymentAccountsPage() {
+    const { user } = useAuth();
+    // payment-accounts.view holders (e.g. the President) get a read-only
+    // page: creating accounts and toggling their status stay admin-only, and
+    // the backend enforces the same on POST/PATCH.
+    const canManage = isAdmin(user);
+
     const [accounts, setAccounts] = useState<PaymentAccount[]>([]);
     const [loading, setLoading] = useState(true);
     const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -277,13 +285,15 @@ export default function PaymentAccountsPage() {
                             Settlement destinations for split payments.
                         </p>
                     </div>
-                    <button
-                        onClick={openModal}
-                        className="flex items-center gap-2 px-5 py-2.5 bg-navy-950 text-ink-inverse rounded-md text-[13px] font-bold hover:bg-navy-900 transition-all active:scale-95"
-                    >
-                        <PlusCircle size={14} />
-                        Add Account
-                    </button>
+                    {canManage && (
+                        <button
+                            onClick={openModal}
+                            className="flex items-center gap-2 px-5 py-2.5 bg-navy-950 text-ink-inverse rounded-md text-[13px] font-bold hover:bg-navy-900 transition-all active:scale-95"
+                        >
+                            <PlusCircle size={14} />
+                            Add Account
+                        </button>
+                    )}
                 </div>
                 <table className="w-full text-left">
                     <thead>
@@ -344,18 +354,22 @@ export default function PaymentAccountsPage() {
                                     </div>
                                 </td>
                                 <td className="px-6 py-4 text-right">
-                                    <button
-                                        onClick={() => handleToggleActive(account)}
-                                        disabled={togglingId === account.id}
-                                        className="p-2.5 border border-line rounded-md text-ink-faint hover:text-ink hover:border-navy-900 transition-all disabled:opacity-40"
-                                        title={account.isActive ? 'Deactivate' : 'Activate'}
-                                    >
-                                        {togglingId === account.id ? (
-                                            <Loader2 size={18} className="animate-spin" />
-                                        ) : (
-                                            <Power size={18} />
-                                        )}
-                                    </button>
+                                    {canManage ? (
+                                        <button
+                                            onClick={() => handleToggleActive(account)}
+                                            disabled={togglingId === account.id}
+                                            className="p-2.5 border border-line rounded-md text-ink-faint hover:text-ink hover:border-navy-900 transition-all disabled:opacity-40"
+                                            title={account.isActive ? 'Deactivate' : 'Activate'}
+                                        >
+                                            {togglingId === account.id ? (
+                                                <Loader2 size={18} className="animate-spin" />
+                                            ) : (
+                                                <Power size={18} />
+                                            )}
+                                        </button>
+                                    ) : (
+                                        <span className="text-xs text-ink-faint">View only</span>
+                                    )}
                                 </td>
                             </tr>
                         ))
@@ -366,7 +380,11 @@ export default function PaymentAccountsPage() {
                                     <Banknote size={24} className="text-ink-faint" />
                                 </div>
                                 <p className="font-bold text-sm text-ink">No payment accounts yet.</p>
-                                <p className="text-xs">Use &ldquo;Add Account&rdquo; to register a settlement destination.</p>
+                                <p className="text-xs">
+                                    {canManage
+                                        ? <>Use &ldquo;Add Account&rdquo; to register a settlement destination.</>
+                                        : 'An admin can register a settlement destination.'}
+                                </p>
                             </td>
                         </tr>
                     )}

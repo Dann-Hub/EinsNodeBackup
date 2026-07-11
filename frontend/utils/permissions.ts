@@ -14,7 +14,8 @@ export type Permission =
     | 'events.manage'
     | 'reports.view'
     | 'audit.view'
-    | 'executives.appoint';
+    | 'executives.appoint'
+    | 'payment-accounts.view';
 
 export interface PermissionedUser {
     role?: string;
@@ -70,8 +71,8 @@ const ROUTE_RULES: RouteRule[] = [
     { prefix: '/dashboard/payment/summary', allowed: (u) => hasPermission(u, 'payments.view') },
     { prefix: '/dashboard/payment/list', allowed: (u) => hasPermission(u, 'payments.view', 'payments.record') },
     { prefix: '/dashboard/payment/bill-management', allowed: (u) => hasPermission(u, 'bills.manage') },
-    // Admin-only forever: Paystack subaccounts move real money
-    { prefix: '/dashboard/payment/payment-accounts', allowed: isAdmin },
+    // Viewing is grantable (e.g. President); creating/updating stays admin-only
+    { prefix: '/dashboard/payment/payment-accounts', allowed: (u) => hasPermission(u, 'payment-accounts.view') },
     { prefix: '/dashboard/payment/', allowed: (u) => hasPermission(u, 'payments.view', 'payments.record', 'bills.manage') },
     { prefix: '/dashboard/announcement', allowed: (u) => hasPermission(u, 'announcements.create', 'announcements.publish') },
     { prefix: '/dashboard/events', allowed: (u) => hasPermission(u, 'events.manage') },

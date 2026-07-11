@@ -4,9 +4,11 @@
  * effective permissions are the union across their current executive terms.
  *
  * Deliberately NOT in this catalog (admin-only forever, never grantable to a
- * position): user management, system settings, payment accounts (Paystack
- * subaccounts), academic-year creation/activation, and editing what a
- * position is allowed to do. Those routes stay behind @Roles(ADMIN).
+ * position): user management, system settings, payment-account writes
+ * (creating/updating Paystack subaccounts — reading them is grantable via
+ * payment-accounts.view below), academic-year creation/activation, and
+ * editing what a position is allowed to do. Those routes stay behind
+ * @Roles(ADMIN).
  */
 export const PERMISSIONS = [
   'members.view',
@@ -25,6 +27,11 @@ export const PERMISSIONS = [
   // holders can never touch a term of a position that itself grants this, so
   // an appointing executive cannot mint or remove other appointers.
   'executives.appoint',
+  // Read-only view of payment accounts (Paystack subaccounts) — grantable to
+  // a position (e.g. the President). Creating/updating them, and the Paystack
+  // bank-list/resolve helpers that only serve the create form, stay
+  // admin-only: subaccounts move real money.
+  'payment-accounts.view',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

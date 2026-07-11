@@ -82,6 +82,8 @@ async function main() {
         // The president appoints/removes executives, but never into positions
         // that themselves carry appointment power — that stays staff-only.
         'executives.appoint',
+        // Read-only: creating/updating payment accounts stays admin-only.
+        'payment-accounts.view',
       ],
     },
     {
