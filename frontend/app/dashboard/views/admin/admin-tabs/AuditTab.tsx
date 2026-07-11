@@ -72,7 +72,7 @@ const AuditLogDashboard = () => {
                     ...(entity && { entity }),
                 });
 
-                const response = await fetch(`${BASE_URL}${API_PATH}/audit-logs?${params}`, {
+                const response = await fetch(`${BASE_URL}/audit-logs?${params}`, {
                     method: 'GET',
                     headers: { 'Accept': 'application/json' },
                     credentials: 'include',
