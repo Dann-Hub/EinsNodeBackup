@@ -13,15 +13,15 @@ interface UserSettingsProps {
 
 const UserSettings = ({ member }: UserSettingsProps) => {
     return (
-        <div className="max-w-3xl bg-white rounded-xl shadow-sm border border-slate-200 animate-in slide-in-from-bottom-4 duration-500">
-            <div className="p-6 border-b border-slate-100">
-                <h3 className="font-bold text-xl text-[#0f172a]">Account Settings</h3>
-                <p className="text-slate-500 text-sm">Manage your profile and security credentials.</p>
+        <div className="max-w-3xl bg-card rounded-md border border-line animate-in slide-in-from-bottom-4 duration-500">
+            <div className="p-7 border-b border-line-soft">
+                <h3 className="font-display font-bold text-2xl text-ink">Account Settings</h3>
+                <p className="text-ink-muted text-sm mt-1">Manage your profile and security credentials.</p>
             </div>
-            <div className="p-8 space-y-8">
-                <div className="flex items-center gap-8 p-6 bg-slate-50 rounded-xl">
+            <div className="p-7 space-y-6">
+                <div className="flex items-center gap-6 p-6 bg-panel-alt rounded-md">
                     <div className="relative">
-                        <div className="relative w-24 h-24 rounded-full bg-slate-200 border-4 border-white shadow-md overflow-hidden flex items-center justify-center">
+                        <div className="relative w-16 h-16 rounded-full bg-line-soft overflow-hidden flex items-center justify-center">
                             {member?.photoUrl ? (
                                 <Image
                                     src={
@@ -35,17 +35,17 @@ const UserSettings = ({ member }: UserSettingsProps) => {
                                     className="object-cover"
                                 />
                             ) : (
-                                <User size={40} className="text-slate-400" />
+                                <User size={28} className="text-ink-faint" />
                             )}
                         </div>
-                        <button className="absolute bottom-0 right-0 p-2 bg-[#0f172a] text-white rounded-full hover:bg-slate-800 transition-all">
-                            <Camera size={16} />
+                        <button className="absolute -bottom-1 -right-1 p-1.5 bg-navy-950 text-amber-accent rounded-full hover:bg-navy-900 transition-all">
+                            <Camera size={13} />
                         </button>
                     </div>
                     <div>
-                        <h4 className="font-bold text-slate-800">Profile Photo</h4>
-                        <p className="text-xs text-slate-500 mt-1">Upload a clear JPG or PNG image.</p>
-                        <button className="mt-3 text-sm font-bold text-[#eab308] hover:text-[#d4a007]">Update Photo</button>
+                        <h4 className="font-display font-bold text-[15px] text-ink">Profile Photo</h4>
+                        <p className="text-[13px] text-ink-muted mt-0.5">Upload a clear JPG or PNG image.</p>
+                        <button className="mt-1.5 text-[13px] font-bold text-badge-amber-text hover:underline">Update Photo</button>
                     </div>
                 </div>
 
@@ -56,8 +56,8 @@ const UserSettings = ({ member }: UserSettingsProps) => {
                     <InputGroup label="Confirm Password" icon={<Lock size={18}/>} type="password" />
                 </div>
 
-                <div className="flex justify-end pt-4">
-                    <button className="bg-[#0f172a] text-white px-8 py-3 rounded-lg font-bold hover:bg-slate-800 transition-all shadow-lg shadow-slate-200">
+                <div className="flex justify-end pt-2">
+                    <button className="bg-navy-950 text-ink-inverse px-7 py-3 rounded-md font-bold text-sm hover:bg-navy-900 transition-all">
                         Update Settings
                     </button>
                 </div>
@@ -75,10 +75,10 @@ interface InputGroupProps {
 
 const InputGroup = ({ label, icon, type = "text", placeholder }: InputGroupProps) => (
     <div className="space-y-1.5">
-        <label className="text-[10px] font-bold text-slate-500 uppercase ml-1 tracking-wider">{label}</label>
+        <label className="text-[11px] font-bold text-ink-faint uppercase tracking-wider">{label}</label>
         <div className="relative">
-            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">{icon}</div>
-            <input type={type} placeholder={placeholder} className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-[#eab308] focus:outline-none transition-all" />
+            <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint">{icon}</div>
+            <input type={type} placeholder={placeholder} className="w-full pl-10 pr-4 py-3 bg-panel border border-line rounded-md text-sm placeholder-ink-faint focus:border-navy-900 focus:outline-none transition-all" />
         </div>
     </div>
 );

@@ -3,9 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import {
-    User, Mail, Phone, BookOpen, GraduationCap,
-    Fingerprint, MapPin, ShieldCheck, IdCard,
-    Hash, Download, AlertCircle, Calendar, Camera
+    User, ShieldCheck, Download, AlertCircle, Camera
 } from 'lucide-react';
 import { logger } from '@/utils/logger';
 
@@ -36,7 +34,6 @@ export interface MemberProfileData {
 }
 
 interface HeaderBadgeProps {
-    icon: React.ReactNode;
     label: string;
     value?: string | number;
 }
@@ -44,7 +41,6 @@ interface HeaderBadgeProps {
 interface InfoRowProps {
     label: string;
     value?: string;
-    icon: React.ReactElement;
 }
 
 interface SystemRowProps {
@@ -161,15 +157,12 @@ const MemberProfile = () => {
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
 
             {/* 1. HERO IDENTITY CARD */}
-            <div className="bg-[#0F172A] rounded-[2.5rem] p-8 md:p-12 text-white relative overflow-hidden shadow-2xl border border-slate-800">
-                <div className="absolute -right-20 -top-20 w-80 h-80 bg-[#EAB308] opacity-10 rounded-full blur-3xl"></div>
-                <div className="absolute left-1/3 -bottom-10 w-40 h-40 bg-blue-600 opacity-5 rounded-full blur-2xl"></div>
-
-                <div className="relative z-10 flex flex-col md:flex-row items-center gap-10">
+            <div className="bg-navy-950 rounded-md p-8 md:p-10 text-ink-inverse relative overflow-hidden">
+                <div className="relative z-10 flex flex-col md:flex-row items-center gap-8">
 
                     {/* Interactive Profile Picture Area */}
                     <div className="relative">
-                        <div className="relative w-36 h-36 md:w-48 md:h-48 rounded-[2rem] border-4 border-[#EAB308] overflow-hidden bg-slate-800 shadow-2xl flex items-center justify-center transition-transform hover:scale-105 duration-500 group cursor-pointer">
+                        <div className="relative w-32 h-32 md:w-[120px] md:h-[120px] rounded-xl border-2 border-amber-accent overflow-hidden bg-navy-900 flex items-center justify-center group cursor-pointer">
 
                             {/* Base Image */}
                             {/* Replace your current base image logic with this */}
@@ -186,7 +179,7 @@ const MemberProfile = () => {
                                     className="object-cover"
                                 />
                             ) : (
-                                <User size={70} className="text-slate-600" />
+                                <User size={48} className="text-ink-inverse-faint" />
                             )}
 
                             {/* Hover Overlay for Upload */}
@@ -195,11 +188,11 @@ const MemberProfile = () => {
                                 className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col items-center justify-center text-white z-20"
                             >
                                 {isUploading ? (
-                                    <div className="w-8 h-8 border-4 border-[#EAB308] border-t-transparent rounded-full animate-spin" />
+                                    <div className="w-8 h-8 border-4 border-amber-accent border-t-transparent rounded-full animate-spin" />
                                 ) : (
                                     <>
-                                        <Camera size={32} className="mb-2 text-[#EAB308]" />
-                                        <span className="text-[10px] font-black uppercase tracking-widest text-center px-2">Update Photo</span>
+                                        <Camera size={28} className="mb-1.5 text-amber-accent" />
+                                        <span className="text-[10px] font-bold uppercase tracking-widest text-center px-2">Update Photo</span>
                                     </>
                                 )}
                             </div>
@@ -215,30 +208,30 @@ const MemberProfile = () => {
                         </div>
 
                         {/* Status Indicator */}
-                        <div className="absolute -bottom-3 -right-3 bg-[#EAB308] text-[#0F172A] p-2.5 rounded-2xl shadow-xl border-4 border-[#0F172A]">
-                            <ShieldCheck size={22} fill="currentColor" fillOpacity={0.2} />
+                        <div className="absolute -bottom-2.5 -right-2.5 bg-amber-accent text-navy-950 p-2 rounded-lg shadow-xl border-4 border-navy-950">
+                            <ShieldCheck size={18} fill="currentColor" fillOpacity={0.2} />
                         </div>
                     </div>
 
                     <div className="text-center md:text-left flex-1">
-                        <div className="inline-block px-3 py-1 bg-white/10 border border-white/20 rounded-full mb-2">
-                            <p className="text-[10px] font-black tracking-[0.2em] text-[#EAB308] uppercase">
+                        <div className="inline-block px-3 py-1.5 bg-navy-800 rounded mb-3">
+                            <p className="text-[11px] font-bold tracking-[0.06em] text-amber-accent uppercase">
                                 Official Member Record
                             </p>
                         </div>
 
-                        <h1 className="text-4xl md:text-6xl font-black tracking-wide leading-none mb-1">
+                        <h1 className="font-display text-3xl md:text-[38px] font-bold tracking-tight leading-none mb-1 text-ink-inverse">
                             {fullName}
                         </h1>
 
-                        <p className="text-slate-400 text-lg md:text-xl font-medium mb-3 max-w-xl">
+                        <p className="text-amber-accent text-[15px] mb-5 max-w-xl">
                             {member.programme || 'Programme details pending'}
                         </p>
 
-                        <div className="flex flex-wrap justify-center md:justify-start gap-5">
-                            <HeaderBadge icon={<Hash size={14}/>} label="INDEX NUMBER" value={member.indexNumber || member.referenceNumber} />
-                            <HeaderBadge icon={<GraduationCap size={14}/>} label="LEVEL" value={member.level} />
-                            <HeaderBadge icon={<Calendar size={14}/>} label="CATEGORY" value={member.memberCategory} />
+                        <div className="flex flex-wrap justify-center md:justify-start gap-3">
+                            <HeaderBadge label="Index Number" value={member.indexNumber || member.referenceNumber} />
+                            <HeaderBadge label="Level" value={member.level} />
+                            <HeaderBadge label="Category" value={member.memberCategory} />
                         </div>
                     </div>
                 </div>
@@ -247,41 +240,31 @@ const MemberProfile = () => {
             {/* 2. INFORMATION DATA GRID */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 space-y-6">
-                    <div className="bg-white rounded-[2rem] p-8 shadow-sm border border-slate-200">
-                        <div className="flex items-center gap-3 mb-10">
-                            <div className="p-2 bg-[#EAB308]/10 rounded-lg">
-                                <BookOpen size={20} className="text-[#EAB308]" />
-                            </div>
-                            <h3 className="text-[#0F172A] font-black text-sm uppercase tracking-widest">Academic Credentials</h3>
-                        </div>
+                    <div className="bg-card rounded-md p-7 border border-line">
+                        <h3 className="font-display text-ink font-bold text-base mb-5">Academic Credentials</h3>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-y-10 gap-x-12">
-                            <InfoRow label="College / Department" value={member.department} icon={<MapPin />} />
-                            <InfoRow label="Current Programme" value={member.programme} icon={<IdCard />} />
-                            <InfoRow label="Reference ID" value={member.referenceNumber} icon={<Fingerprint />} />
-                            <InfoRow label="Academic Standing" value={member.membershipStatus || 'ACTIVE'} icon={<ShieldCheck />} />
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            <InfoRow label="College / Department" value={member.department} />
+                            <InfoRow label="Current Programme" value={member.programme} />
+                            <InfoRow label="Reference ID" value={member.referenceNumber} />
+                            <InfoRow label="Academic Standing" value={member.membershipStatus || 'ACTIVE'} />
                         </div>
                     </div>
 
-                    <div className="bg-white rounded-[2rem] p-8 shadow-sm border border-slate-200">
-                        <div className="flex items-center gap-3 mb-10">
-                            <div className="p-2 bg-[#EAB308]/10 rounded-lg">
-                                <Mail size={20} className="text-[#EAB308]" />
-                            </div>
-                            <h3 className="text-[#0F172A] font-black text-sm uppercase tracking-widest">Contact Information</h3>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-y-10 gap-x-12">
-                            <InfoRow label="University Email" value={member.email} icon={<Mail />} />
-                            <InfoRow label="Personal Phone" value={member.phone || "Not linked"} icon={<Phone />} />
+                    <div className="bg-card rounded-md p-7 border border-line">
+                        <h3 className="font-display text-ink font-bold text-base mb-5">Contact Information</h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            <InfoRow label="University Email" value={member.email} />
+                            <InfoRow label="Personal Phone" value={member.phone || "Not linked"} />
                         </div>
                     </div>
                 </div>
 
-                <div className="space-y-6">
-                    <div className="bg-white rounded-[2rem] p-8 shadow-sm border border-slate-200 h-full flex flex-col">
-                        <h3 className="text-[#0F172A] font-black text-sm uppercase tracking-widest mb-8">Account Summary</h3>
+                <div className="space-y-3.5">
+                    <div className="bg-card rounded-md p-7 border border-line">
+                        <h3 className="font-display text-ink font-bold text-base mb-3">Account Summary</h3>
 
-                        <div className="space-y-5 flex-1">
+                        <div>
                             <SystemRow
                                 label="Registration Date"
                                 value={new Date(member.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
@@ -289,23 +272,21 @@ const MemberProfile = () => {
                             <SystemRow label="Access Role" value={member.user?.role || 'MEMBER'} />
                             <SystemRow label="Account Status" value="VERIFIED" isGreen />
                         </div>
+                    </div>
 
-                        <div className="mt-12 space-y-4">
-                            <button className="w-full bg-[#0F172A] text-white py-4 rounded-2xl font-bold text-sm flex items-center justify-center gap-3 hover:bg-slate-800 transition-all shadow-xl shadow-slate-200 group active:scale-95">
-                                <Download size={18} className="text-[#EAB308] group-hover:animate-bounce" />
-                                Get Virtual ID Card
-                            </button>
+                    <button className="w-full bg-navy-950 text-ink-inverse py-4 rounded-md font-bold text-sm flex items-center justify-center gap-2.5 hover:bg-navy-900 transition-all group">
+                        <Download size={16} className="text-amber-accent" />
+                        Get Virtual ID Card
+                    </button>
 
-                            <div className="p-5 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                                <p className="text-[14px] text-red-800 font-bold leading-relaxed uppercase tracking-tighter">
-                                    <AlertCircle size={20} className="inline mr-2 text-[#EAB308]" />
-                                    Need to change your data?
-                                </p>
-                                <p className="text-[12px] text-slate-600 mt-1">
-                                    Contact the President or General Secretary to update your records.
-                                </p>
-                            </div>
-                        </div>
+                    <div className="bg-red-50 rounded-md border border-red-100 p-5">
+                        <p className="text-[13px] text-red-800 font-bold">
+                            <AlertCircle size={16} className="inline mr-1.5 -mt-0.5 text-red-700" />
+                            Need to change your data?
+                        </p>
+                        <p className="text-[12.5px] text-red-900/70 mt-1 leading-relaxed">
+                            Contact the President or General Secretary to update your records.
+                        </p>
                     </div>
                 </div>
             </div>
@@ -315,60 +296,52 @@ const MemberProfile = () => {
 
 // --- STYLED SUB-COMPONENTS ---
 
-const HeaderBadge = ({ icon, label, value }: HeaderBadgeProps) => (
-    <div className="flex items-center gap-3 bg-white/5 px-4 py-2.5 rounded-2xl backdrop-blur-md border border-white/10">
-        <span className="text-[#EAB308]">{icon}</span>
-        <div className="flex flex-col">
-            <span className="text-[12px] text-slate-400 font-black tracking-widest">{label}</span>
-            <span className="text-[14px] font-bold font-mono text-white">{value || 'N/A'}</span>
-        </div>
+const HeaderBadge = ({ label, value }: HeaderBadgeProps) => (
+    <div className="bg-navy-900 rounded px-4 py-2.5 text-left">
+        <div className="text-[10.5px] text-ink-inverse-muted font-bold uppercase tracking-wide">{label}</div>
+        <div className="font-display text-sm font-bold text-ink-inverse mt-0.5">{value || 'N/A'}</div>
     </div>
 );
 
-const InfoRow = ({ label, value, icon }: InfoRowProps) => (
-    <div className="flex items-start gap-4 group">
-        <div className="p-3.5 bg-slate-50 rounded-2xl text-slate-400 group-hover:bg-[#EAB308]/10 group-hover:text-[#EAB308] transition-all duration-300">
-            {React.cloneElement(icon, { size: 20 } as React.SVGProps<SVGSVGElement>)}
-        </div>
-        <div>
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.15em] mb-1">{label}</p>
-            <p className="text-[#0F172A] font-bold text-base leading-tight">{value || 'PENDING'}</p>
-        </div>
+const InfoRow = ({ label, value }: InfoRowProps) => (
+    <div>
+        <p className="text-[11px] font-bold text-ink-faint uppercase tracking-wider">{label}</p>
+        <p className="text-ink font-semibold text-[14.5px] mt-1 leading-tight">{value || 'Pending'}</p>
     </div>
 );
 
 const SystemRow = ({ label, value, isGreen }: SystemRowProps) => (
-    <div className="flex justify-between items-center py-3 border-b border-slate-50 last:border-0">
-        <span className="text-slate-400 text-[11px] font-bold uppercase tracking-widest">{label}</span>
-        <span className={`text-xs font-black ${isGreen ? 'text-green-600' : 'text-[#0F172A]'}`}>
+    <div className="flex justify-between items-center py-2.5 border-b border-line-soft last:border-0 text-[13px]">
+        <span className="text-ink-muted">{label}</span>
+        <span className={`font-bold ${isGreen ? 'text-badge-green-text' : 'text-ink'}`}>
             {value}
         </span>
     </div>
 );
 
 const ProfileSkeleton = () => (
-    <div className="space-y-6 animate-pulse">
-        <div className="h-72 bg-slate-200 rounded-[2.5rem]"></div>
-        <div className="grid grid-cols-3 gap-6">
-            <div className="col-span-2 space-y-6">
-                <div className="h-64 bg-slate-200 rounded-[2rem]"></div>
-                <div className="h-48 bg-slate-200 rounded-[2rem]"></div>
+    <div className="space-y-5 animate-pulse">
+        <div className="h-56 bg-panel-alt rounded-md"></div>
+        <div className="grid grid-cols-3 gap-5">
+            <div className="col-span-2 space-y-5">
+                <div className="h-56 bg-panel-alt rounded-md"></div>
+                <div className="h-40 bg-panel-alt rounded-md"></div>
             </div>
-            <div className="h-full bg-slate-200 rounded-[2rem]"></div>
+            <div className="h-full bg-panel-alt rounded-md"></div>
         </div>
     </div>
 );
 
 const ErrorState = ({ message }: { message: string }) => (
-    <div className="h-[60vh] flex flex-col items-center justify-center bg-white rounded-[2rem] border border-slate-200 p-8 text-center">
-        <div className="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mb-4">
-            <AlertCircle size={32} />
+    <div className="h-[60vh] flex flex-col items-center justify-center bg-card rounded-md border border-line p-8 text-center">
+        <div className="w-14 h-14 bg-red-50 text-danger rounded-full flex items-center justify-center mb-4">
+            <AlertCircle size={28} />
         </div>
-        <h2 className="text-xl font-black text-[#0F172A] mb-2 uppercase tracking-tight">Load Error</h2>
-        <p className="text-slate-500 text-sm max-w-xs mx-auto mb-6">{message}</p>
+        <h2 className="font-display text-xl font-bold text-ink mb-2">Load Error</h2>
+        <p className="text-ink-muted text-sm max-w-xs mx-auto mb-6">{message}</p>
         <button
             onClick={() => window.location.reload()}
-            className="px-8 py-3 bg-[#0F172A] text-white rounded-xl font-bold text-sm active:scale-95 transition-transform"
+            className="px-8 py-3 bg-navy-950 text-ink-inverse rounded-md font-bold text-sm hover:bg-navy-900 transition-colors"
         >
             Try Again
         </button>
