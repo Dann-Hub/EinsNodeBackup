@@ -42,7 +42,6 @@ interface MetaData {
 
 // --- CONSTANTS ---
 const BASE_URL = process.env.NEXT_PUBLIC_BACKEND_API_URL
-const API_PATH = '/api'; // FIX: Your NestJS setGlobalPrefix('api')
 
 const AuditLogDashboard = () => {
     const [logs, setLogs] = useState<AuditLog[]>([]);
