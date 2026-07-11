@@ -627,4 +627,59 @@ export class MembersService {
     if (!member) throw new NotFoundException('Member profile not found');
     return member;
   }
+
+  /**
+   * Promotes all active members to the next academic level.
+   * Executed in reverse order (400 -> 300 -> 200 -> 100)
+   * to prevent cascading double-promotions.
+   */
+  async promoteAllMembers(txClient?: Prisma.TransactionClient) {
+    const db = txClient || this.prisma;
+
+    // 1. Level 400 -> ALUMNI & GRADUATE
+    await db.member.updateMany({
+      where: {
+        level: '400',
+        memberCategory: { not: 'ALUMNI' }, // Prevent re-processing existing alumni
+      },
+      data: {
+        memberCategory: 'ALUMNI',
+        membershipStatus: 'GRADUATE',
+      },
+    });
+
+    // 2. Level 300 -> 400
+    await db.member.updateMany({
+      where: {
+        level: '300',
+        memberCategory: { not: 'ALUMNI' },
+      },
+      data: { level: '400' },
+    });
+
+    // 3. Level 200 -> 300
+    await db.member.updateMany({
+      where: {
+        level: '200',
+        memberCategory: { not: 'ALUMNI' },
+      },
+      data: { level: '300' },
+    });
+
+    // 4. Level 100 -> 200 (Transition from FRESHER to CONTINUING)
+    await db.member.updateMany({
+      where: {
+        level: '100',
+        memberCategory: { not: 'ALUMNI' },
+      },
+      data: {
+        level: '200',
+        memberCategory: 'CONTINUING',
+      },
+    });
+
+    this.logger.log(
+      'All eligible members have been promoted to the next academic level.',
+    );
+  }
 }
