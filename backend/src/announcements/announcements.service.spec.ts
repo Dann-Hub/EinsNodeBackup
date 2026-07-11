@@ -1,7 +1,10 @@
 import { NotFoundException } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
 import { AnnouncementsService } from './announcements.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
+import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 
 describe('AnnouncementsService', () => {
   let service: AnnouncementsService;
@@ -14,12 +17,29 @@ describe('AnnouncementsService', () => {
       delete: jest.Mock;
     };
   };
+  let auditLogs: { createLog: jest.Mock };
 
   const announcement = {
     id: 'ann-1',
     title: 'Welcome Week',
     content: 'Details inside',
     published: true,
+  };
+
+  // Actors as PermissionsGuard attaches them to request.user
+  const publisher: AuthUser = {
+    id: 'u-1',
+    email: 'pro@eins.org',
+    role: UserRole.MEMBER,
+    permissions: ['announcements.create', 'announcements.publish'],
+    positions: ['Public Relations Officer'],
+  };
+  const draftOnly: AuthUser = {
+    id: 'u-2',
+    email: 'wc@eins.org',
+    role: UserRole.MEMBER,
+    permissions: ['announcements.create'],
+    positions: ['Women Commissioner'],
   };
 
   beforeEach(() => {
@@ -32,21 +52,65 @@ describe('AnnouncementsService', () => {
         delete: jest.fn(),
       },
     };
-    service = new AnnouncementsService(prisma as unknown as PrismaService);
+    auditLogs = { createLog: jest.fn().mockResolvedValue(undefined) };
+    service = new AnnouncementsService(
+      prisma as unknown as PrismaService,
+      auditLogs as unknown as AuditLogsService,
+    );
   });
 
-  it('create persists the dto as-is', async () => {
-    const dto: CreateAnnouncementDto = {
-      title: 'Welcome Week',
-      content: 'Details inside',
-      published: false,
-    };
-    prisma.announcement.create.mockResolvedValue({ id: 'ann-1', ...dto });
+  describe('create', () => {
+    it('persists the dto as-is for a caller with announcements.publish', async () => {
+      const dto: CreateAnnouncementDto = {
+        title: 'Welcome Week',
+        content: 'Details inside',
+        published: true,
+      };
+      prisma.announcement.create.mockResolvedValue({ id: 'ann-1', ...dto });
 
-    const result = await service.create(dto);
+      const result = await service.create(dto, publisher);
 
-    expect(prisma.announcement.create).toHaveBeenCalledWith({ data: dto });
-    expect(result).toEqual({ id: 'ann-1', ...dto });
+      expect(prisma.announcement.create).toHaveBeenCalledWith({ data: dto });
+      expect(result).toEqual({ id: 'ann-1', ...dto });
+    });
+
+    it('forces published=false for a caller without announcements.publish', async () => {
+      const dto: CreateAnnouncementDto = {
+        title: 'Welcome Week',
+        content: 'Details inside',
+        published: true,
+      };
+      prisma.announcement.create.mockResolvedValue({
+        id: 'ann-1',
+        ...dto,
+        published: false,
+      });
+
+      await service.create(dto, draftOnly);
+
+      expect(prisma.announcement.create).toHaveBeenCalledWith({
+        data: { ...dto, published: false },
+      });
+    });
+
+    it('audit-logs the creation with the actor', async () => {
+      prisma.announcement.create.mockResolvedValue(announcement);
+
+      await service.create(
+        { title: announcement.title, content: announcement.content },
+        publisher,
+      );
+
+      expect(auditLogs.createLog).toHaveBeenCalledWith(
+        'CREATE',
+        'ANNOUNCEMENT',
+        publisher,
+        announcement.id,
+        expect.stringContaining(announcement.title),
+        expect.anything(),
+        undefined,
+      );
+    });
   });
 
   it('findAll returns announcements newest first', async () => {
@@ -87,7 +151,11 @@ describe('AnnouncementsService', () => {
       const updated = { ...announcement, title: 'Updated' };
       prisma.announcement.update.mockResolvedValue(updated);
 
-      const result = await service.update('ann-1', { title: 'Updated' });
+      const result = await service.update(
+        'ann-1',
+        { title: 'Updated' },
+        publisher,
+      );
 
       expect(prisma.announcement.findUnique).toHaveBeenCalledWith({
         where: { id: 'ann-1' },
@@ -99,11 +167,42 @@ describe('AnnouncementsService', () => {
       expect(result).toBe(updated);
     });
 
+    it('lets a publisher flip the published flag', async () => {
+      prisma.announcement.findUnique.mockResolvedValue(announcement);
+      prisma.announcement.update.mockResolvedValue({
+        ...announcement,
+        published: false,
+      });
+
+      await service.update('ann-1', { published: false }, publisher);
+
+      expect(prisma.announcement.update).toHaveBeenCalledWith({
+        where: { id: 'ann-1' },
+        data: { published: false },
+      });
+    });
+
+    it('strips the published flag for a draft-only editor', async () => {
+      prisma.announcement.findUnique.mockResolvedValue(announcement);
+      prisma.announcement.update.mockResolvedValue(announcement);
+
+      await service.update(
+        'ann-1',
+        { title: 'Edited', published: true },
+        draftOnly,
+      );
+
+      expect(prisma.announcement.update).toHaveBeenCalledWith({
+        where: { id: 'ann-1' },
+        data: { title: 'Edited' },
+      });
+    });
+
     it('throws NotFoundException and does not update a missing announcement', async () => {
       prisma.announcement.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.update('missing', { title: 'Updated' }),
+        service.update('missing', { title: 'Updated' }, publisher),
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(prisma.announcement.update).not.toHaveBeenCalled();
     });
@@ -114,7 +213,7 @@ describe('AnnouncementsService', () => {
       prisma.announcement.findUnique.mockResolvedValue(announcement);
       prisma.announcement.delete.mockResolvedValue(announcement);
 
-      const result = await service.remove('ann-1');
+      const result = await service.remove('ann-1', publisher);
 
       expect(prisma.announcement.delete).toHaveBeenCalledWith({
         where: { id: 'ann-1' },
@@ -125,7 +224,7 @@ describe('AnnouncementsService', () => {
     it('throws NotFoundException and does not delete a missing announcement', async () => {
       prisma.announcement.findUnique.mockResolvedValue(null);
 
-      await expect(service.remove('missing')).rejects.toBeInstanceOf(
+      await expect(service.remove('missing', publisher)).rejects.toBeInstanceOf(
         NotFoundException,
       );
       expect(prisma.announcement.delete).not.toHaveBeenCalled();

@@ -43,7 +43,7 @@ export class HomeController {
   // ADMIN ONLY: replace the homepage hero photo
   @Post('hero-image')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN)
   @UseInterceptors(FileInterceptor('image', imageUploadOptions))
   async uploadHeroImage(
     @UploadedFile() file: Express.Multer.File,

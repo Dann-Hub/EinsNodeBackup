@@ -33,7 +33,9 @@ async function bootstrap() {
       .filter(Boolean)
       .map((o) =>
         o.includes('*')
-          ? new RegExp(`^${o.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^.:/]+')}$`)
+          ? new RegExp(
+              `^${o.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^.:/]+')}$`,
+            )
           : o,
       ),
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',

@@ -20,10 +20,7 @@ import type { RawBodyRequest } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Response, Request as ExpressRequest } from 'express';
-import { UserRole } from '@prisma/client';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { RolesGuard } from '../auth/roles.guard';
-import { Roles } from '../auth/roles.decorator';
+import { Can } from '../auth/can.decorator';
 import { Public } from '../auth/public.decorator';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -40,9 +37,10 @@ export class PaymentsController {
 
   constructor(private readonly paymentsService: PaymentsService) {}
 
+  // Recording manual/offline payments is staff work — members pay online
+  // through the public /payments/initialize + webhook flow instead.
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
+  @Can('payments.record')
   async create(
     @Body() dto: CreatePaymentDto,
     @CurrentUser() user: AuthUser,
@@ -56,15 +54,13 @@ export class PaymentsController {
   }
 
   @Get()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('payments.view')
   findAll(@Query() filters: PaymentFilterDto) {
     return this.paymentsService.findAll(filters);
   }
 
   @Get('summary')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('payments.view')
   getSummary(
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
@@ -72,9 +68,9 @@ export class PaymentsController {
     return this.paymentsService.getSummary(startDate, endDate);
   }
 
+  // Any authenticated caller; the service restricts plain members (no
+  // payments.view) to receipts for their own payments.
   @Get(':identifier/receipt')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
   async downloadReceipt(
     @Param('identifier') identifier: string,
     @CurrentUser() user: AuthUser,
@@ -98,8 +94,7 @@ export class PaymentsController {
    * and the specific exportType (debtors, none, etc.)
    */
   @Get('export')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('payments.export')
   async exportPayments(
     @Query() filters: PaymentFilterDto,
     @Query('exportType')
@@ -110,15 +105,13 @@ export class PaymentsController {
   }
 
   @Get('bulk-template')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('payments.record')
   async downloadBulkUploadTemplate(@Res() res: Response) {
     return this.paymentsService.generateBulkUploadTemplate(res);
   }
 
   @Post('bulk-upload')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('payments.record')
   @UseInterceptors(FileInterceptor('file'))
   async uploadPayments(
     @UploadedFile() file: Express.Multer.File,
@@ -138,8 +131,7 @@ export class PaymentsController {
   }
 
   @Get('debtors')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('payments.view')
   async getDebtors(
     @Query('academicYear') academicYear: string,
     @Query('paymentType') paymentType: string,
@@ -152,10 +144,9 @@ export class PaymentsController {
     });
   }
 
+  // Any authenticated caller; the service restricts plain members (no
+  // payments.view) to their own history.
   @Get('history/:identifier')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  // Adjust roles as needed (e.g., ADMIN only, or ADMIN + MEMBER)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
   async getMemberHistoryByIdentifier(
     @Param('identifier') identifier: string,
     @CurrentUser() user: AuthUser,

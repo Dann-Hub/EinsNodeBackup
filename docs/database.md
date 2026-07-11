@@ -6,7 +6,7 @@ Reference for `backend/prisma/schema.prisma` (PostgreSQL, `prisma-client-js` gen
 
 | Enum | Values |
 |---|---|
-| `UserRole` | `SUPER_ADMIN`, `ADMIN`, `PATRON`, `MEMBER` |
+| `UserRole` | `ADMIN`, `PATRON`, `MEMBER` — `SUPER_ADMIN` was collapsed into `ADMIN` by migration `20260711120000_permission_system` (the migration rewrites existing rows, then swaps the enum type) |
 | `MembershipStatus` | `ACTIVE`, `GRADUATE`, `SUSPENDED`, `DECEASED` |
 | `MemberCategory` | `FRESHER`, `CONTINUING`, `ALUMNI` |
 | `Gender` | `MALE`, `FEMALE` |
@@ -97,16 +97,19 @@ Parent/guardian contact info, shared across possibly multiple `Member`s (e.g. si
 
 ## Position
 
-Executive-committee title reference data (e.g. "President", "Treasurer").
+Executive-committee title reference data (e.g. "President", "Treasurer") — **and the carrier of permissions**: access attaches to positions, not people.
 
-| Field | Type |
-|---|---|
-| `id` | String (UUID), PK |
-| `title` | String, `@unique` |
-| `description` | String? |
-| `createdAt` / `updatedAt` | DateTime |
+| Field | Type | Notes |
+|---|---|---|
+| `id` | String (UUID), PK | |
+| `title` | String, `@unique` | |
+| `description` | String? | |
+| `permissions` | String[] | default `[]`; names from the code-defined catalog (`backend/src/auth/permissions.ts`), validated at the DTO layer with `@IsIn`. Empty = display-only position (e.g. course reps). Unknown names in the DB are ignored at resolution time. |
+| `createdAt` / `updatedAt` | DateTime | |
 
 **Relations**: `executives`: one-to-many `Executive[]`.
+
+A member's effective permissions = the union of `permissions` across all their *current* `Executive` terms (`isCurrent`, `startDate <= now`, `endDate` null or future), resolved per request by `PermissionsService` — never stored on the user or baked into the JWT, so access drops automatically when a term ends.
 
 ---
 
@@ -126,7 +129,7 @@ A member's term in a given position.
 
 **Relations**: many-to-one to both `Member` and `Position`. **Cascade delete**: deleting a `Member` deletes their `Executive` term rows automatically (no cascade declared on the `Position` side — deleting a `Position` with existing `Executive` rows referencing it would fail/require app-level handling).
 
-Service-level business rule (not schema-enforced): `executives.service.ts` prevents a member from having more than one `Executive` record at all (checks for *any* existing record for that member before creating a new one), so in practice each member has at most one term row rather than a full history.
+Service-level business rule (not schema-enforced): `executives.service.ts` keeps **full term history** and allows **concurrent positions** (acting roles during a vacancy); the only creation conflict is a duplicate *current* term for the same member in the same position. The handover action `POST /executives/end-current-terms` flips every current row to `isCurrent: false, endDate: now` in one shot — academic-year activation never does this implicitly.
 
 ---
 

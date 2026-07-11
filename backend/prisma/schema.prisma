@@ -8,7 +8,6 @@ datasource db {
 
 // Enums
 enum UserRole {
-  SUPER_ADMIN
   ADMIN
   PATRON
   MEMBER
@@ -116,6 +115,10 @@ model Position {
   id          String      @id @default(uuid())
   title       String      @unique
   description String?
+  // Permission names from the code-defined catalog (backend/src/auth/permissions.ts).
+  // A member's effective permissions = union across their *current* Executive
+  // terms' positions. Empty array = display-only position (e.g. course reps).
+  permissions String[]    @default([])
   executives  Executive[]
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt

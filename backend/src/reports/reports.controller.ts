@@ -2,27 +2,21 @@ import {
   Controller,
   Get,
   Res,
-  UseGuards,
   HttpCode,
   HttpStatus,
   Query,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { UserRole } from '@prisma/client';
-
 import { ReportsService } from './reports.service';
 import type {
   MemberWithGuardian,
   PaymentWithRelations,
   SummaryReport,
 } from './reports.service';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { RolesGuard } from '../auth/roles.guard';
-import { Roles } from '../auth/roles.decorator';
+import { Can } from '../auth/can.decorator';
 
 @Controller('reports')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+@Can('reports.view')
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 

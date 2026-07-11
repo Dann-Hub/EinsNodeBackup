@@ -18,9 +18,10 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import type { AuthRequest } from '../users/users.controller'; // <-- 2. Imported AuthRequest type
 
+// Admin-only forever: system settings are never grantable to a position.
 @Controller('settings')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+@Roles(UserRole.ADMIN)
 export class SettingsController {
   constructor(private readonly settingsService: SettingsService) {}
 

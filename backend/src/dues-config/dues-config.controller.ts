@@ -6,19 +6,15 @@ import {
   Patch,
   Param,
   Delete,
-  UseGuards,
   HttpCode,
   HttpStatus,
   Request,
   Query, // <-- 1. Imported Request
 } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
 import { DuesConfigService } from './dues-config.service';
 import { CreateDuesConfigDto } from './dto/create-dues-config.dto';
 import { UpdateDuesConfigDto } from './dto/update-dues-config.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { RolesGuard } from '../auth/roles.guard';
-import { Roles } from '../auth/roles.decorator';
+import { Can } from '../auth/can.decorator';
 import { Public } from '../auth/public.decorator';
 import type { AuthRequest } from '../users/users.controller'; // <-- 2. Imported AuthRequest type
 
@@ -27,8 +23,7 @@ export class DuesConfigController {
   constructor(private readonly duesConfigService: DuesConfigService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('bills.manage')
   @HttpCode(HttpStatus.CREATED)
   async create(
     @Body() createDuesConfigDto: CreateDuesConfigDto,
@@ -59,25 +54,22 @@ export class DuesConfigController {
     });
   }
 
+  // Any authenticated caller (member portal needs the active bill list)
   @Get('active')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
   @HttpCode(HttpStatus.OK)
   getActive() {
     return this.duesConfigService.getActive();
   }
 
   @Get(':year')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('bills.manage')
   @HttpCode(HttpStatus.OK)
   findOne(@Param('year') year: string) {
     return this.duesConfigService.findByYear(year);
   }
 
   @Patch(':year/:itemName') // Identifies a specific config via composite keys
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('bills.manage')
   async update(
     @Param('year') year: string,
     @Param('itemName') itemName: string,
@@ -95,8 +87,7 @@ export class DuesConfigController {
   }
 
   @Delete(':year/:itemName')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('bills.manage')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
     @Param('year') year: string,

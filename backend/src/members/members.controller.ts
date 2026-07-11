@@ -25,6 +25,7 @@ import { MemberQueryDto } from './dto/member-query.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { Can } from '../auth/can.decorator';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { Public } from '../auth/public.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -37,18 +38,16 @@ export class MembersController {
   constructor(private readonly membersService: MembersService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @HttpCode(HttpStatus.CREATED)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('members.manage')
   create(@Body() dto: CreateMemberDto, @Request() req: AuthRequest) {
     // FIX: Passed req as the 3rd argument
     return this.membersService.create(dto, req.user, req);
   }
 
   @Get()
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @HttpCode(HttpStatus.OK)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('members.view')
   findAll(@Query() query: MemberQueryDto) {
     return this.membersService.findAll(query);
   }
@@ -64,12 +63,11 @@ export class MembersController {
     @Param('identifier') identifier: string,
     @CurrentUser() user: AuthUser | null,
   ) {
-    return this.membersService.findOneForRequest(identifier, user?.role);
+    return this.membersService.findOneForRequest(identifier, user);
   }
 
   @Patch(':identifier')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('members.manage')
   async update(
     @Param('identifier') identifier: string,
     @Body() updateMemberDto: UpdateMemberDto,
@@ -83,9 +81,11 @@ export class MembersController {
     );
   }
 
+  // Hard delete stays admin-only: it's destructive and has no cascade to
+  // payments — not something a position permission should be able to carry.
   @Delete(':identifier')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Roles(UserRole.ADMIN)
   async remove(
     @Param('identifier') identifier: string,
     @Request() req: AuthRequest,
@@ -95,8 +95,7 @@ export class MembersController {
   }
 
   @Get(':identifier/payments')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('payments.view')
   async getPaymentHistory(@Param('identifier') identifier: string) {
     return this.membersService.getPaymentHistory(identifier);
   }
@@ -109,8 +108,7 @@ export class MembersController {
   }
 
   @Post('bulk-upload')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  @Can('members.manage')
   @UseInterceptors(FileInterceptor('file'))
   async bulkUploadMembers(
     @UploadedFile() file: Express.Multer.File,
@@ -140,10 +138,9 @@ export class MembersController {
     return this.membersService.processBulkUpload(file, req.user, req);
   }
 
+  // Any authenticated caller may hit this; the service restricts plain
+  // members (no members.manage) to their own photo.
   @Post(':identifier/photo')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  // Make sure you actually added UserRole.MEMBER here!
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MEMBER)
   @UseInterceptors(FileInterceptor('photo', imageUploadOptions))
   async uploadPhoto(
     @Param('identifier') identifier: string,

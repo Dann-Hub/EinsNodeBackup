@@ -13,6 +13,7 @@ import { UpdateMemberDto } from './dto/update-member.dto';
 import { MemberQueryDto } from './dto/member-query.dto';
 import { Member, Prisma, MemberCategory, UserRole } from '@prisma/client';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { PermissionsService } from '../auth/permissions.service';
 import { Workbook } from 'exceljs';
 import { Request } from 'express'; // <-- 1. Import Express Request
 import { ActiveUserPayload } from '../common/types/active-user.type';
@@ -38,6 +39,7 @@ export class MembersService {
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
     private readonly storage: StorageService,
+    private readonly permissions: PermissionsService,
   ) {}
 
   private handlePrismaError(error: unknown): never {
@@ -196,14 +198,27 @@ export class MembersService {
    *     already imported but who hasn't claimed a login yet
    * Neither of those needs more than name/programme/level once the member
    * already has an account, so that's the only case we cut down: an
-   * ADMIN/SUPER_ADMIN caller, or a lookup on a not-yet-claimed member,
-   * still gets the full record; everyone else gets the minimal projection.
+   * ADMIN/PATRON caller, an executive holding members.view, or a lookup on
+   * a not-yet-claimed member still gets the full record; everyone else gets
+   * the minimal projection.
    */
-  async findOneForRequest(identifier: string, requestingRole?: UserRole) {
+  async findOneForRequest(
+    identifier: string,
+    requestingUser?: Pick<ActiveUserPayload, 'id' | 'role'> | null,
+  ) {
     const member = await this.findOne(identifier);
 
-    const isPrivileged =
-      requestingRole === 'SUPER_ADMIN' || requestingRole === 'ADMIN';
+    let isPrivileged =
+      requestingUser?.role === UserRole.ADMIN ||
+      requestingUser?.role === UserRole.PATRON;
+
+    if (!isPrivileged && requestingUser?.role === UserRole.MEMBER) {
+      const access = await this.permissions.getEffectiveAccess({
+        id: requestingUser.id,
+        role: UserRole.MEMBER,
+      });
+      isPrivileged = access.permissions.includes('members.view');
+    }
 
     if (isPrivileged || !member.hasUserAccount) {
       return member;
@@ -231,18 +246,25 @@ export class MembersService {
   ): Promise<Member> {
     const member = await this.findOne(identifier);
 
-    // MEMBER callers may only change their own photo — admins can change
-    // anyone's. Ownership is resolved via User.memberId (the FK for the
-    // User↔Member relation; Member.userId is never written).
+    // MEMBER callers may only change their own photo — admins, patrons, and
+    // executives holding members.manage can change anyone's. Ownership is
+    // resolved via User.memberId (the FK for the User↔Member relation;
+    // Member.userId is never written).
     if (activeUser.role === UserRole.MEMBER) {
-      const caller = await this.prisma.user.findUnique({
-        where: { id: activeUser.id },
-        select: { memberId: true },
+      const access = await this.permissions.getEffectiveAccess({
+        id: activeUser.id,
+        role: UserRole.MEMBER,
       });
-      if (!caller?.memberId || caller.memberId !== member.id) {
-        throw new ForbiddenException(
-          "You are not allowed to change another member's photo.",
-        );
+      if (!access.permissions.includes('members.manage')) {
+        const caller = await this.prisma.user.findUnique({
+          where: { id: activeUser.id },
+          select: { memberId: true },
+        });
+        if (!caller?.memberId || caller.memberId !== member.id) {
+          throw new ForbiddenException(
+            "You are not allowed to change another member's photo.",
+          );
+        }
       }
     }
 
