@@ -17,8 +17,8 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
   - `PermissionsService` (`auth/permissions.service.ts`, provided by the `@Global()` `PermissionsModule`) — per-request resolution, **never baked into the JWT** so revocation works on live sessions: `ADMIN` and `PATRON` implicitly hold the entire catalog; a `MEMBER`'s permissions are the union of `Position.permissions` across all their *current* executive terms (`isCurrent`, `startDate <= now`, `endDate` null or future), traversed via `User.memberId → Member.executiveTerms → Position`. Results are cached in-memory for 30s per user; executive/position writes call `invalidate()`. Unknown permission names stored on a Position are filtered against the code-defined catalog.
   - `ThrottlerGuard` (`@nestjs/throttler`) — registered globally in `app.module.ts` as `ThrottlerModule.forRoot([{ ttl: 60000, limit: 20 }])`, but **only enforced on routes that explicitly opt in** with `@UseGuards(ThrottlerGuard)` + `@Throttle(...)` (currently just `GET /payments/verify/:receiptNumber`, limited to 5 req/min). It is not applied globally.
 - **Roles enum** (`UserRole` in `schema.prisma`): `ADMIN`, `PATRON`, `MEMBER`. `SUPER_ADMIN` was collapsed into `ADMIN` (migration `20260711120000_permission_system`); `JwtStrategy.validate()` maps a legacy `SUPER_ADMIN` claim in a pre-migration cookie to `ADMIN` so those sessions keep working until they expire.
-- **Permission catalog** (`auth/permissions.ts`, code-defined; assignment is data-driven via `Position.permissions`): `members.view`, `members.manage`, `payments.record`, `payments.view`, `payments.export`, `bills.manage`, `announcements.create`, `announcements.publish`, `events.manage`, `reports.view`, `audit.view`. "Executive" is **not a stored role** — it is derived per request from current Executive terms, so access drops automatically the moment a term ends.
-- **Hierarchy**: `ADMIN` can do everything. `PATRON` (staff advisor) holds the whole catalog implicitly and is the one who appoints/removes executives, but can never touch the admin-only surface. `MEMBER` gets whatever their current positions grant, plus self-service. **Admin-only forever (never grantable to a position)**: `users`, `settings`, `payment-accounts`, academic-year create/activate, all `Position` writes (including `permissions`), member hard-delete, hero-image upload.
+- **Permission catalog** (`auth/permissions.ts`, code-defined; assignment is data-driven via `Position.permissions`): `members.view`, `members.manage`, `payments.record`, `payments.view`, `payments.export`, `bills.manage`, `announcements.create`, `announcements.publish`, `events.manage`, `reports.view`, `audit.view`, `executives.appoint`, `payment-accounts.view`. "Executive" is **not a stored role** — it is derived per request from current Executive terms, so access drops automatically the moment a term ends.
+- **Hierarchy**: `ADMIN` can do everything. `PATRON` (staff advisor) holds the whole catalog implicitly and appoints/removes executives (a position granted `executives.appoint` — the seeded President — can too, with an anti-escalation limit; see `executives` below), but can never touch the admin-only surface. `MEMBER` gets whatever their current positions grant, plus self-service. **Admin-only forever (never grantable to a position)**: `users`, `settings`, payment-account writes (`POST/PATCH /payment-accounts` plus the Paystack `banks`/`resolve` helpers; the list/detail GETs are grantable via `payment-accounts.view`, seeded on President), academic-year create/activate, all `Position` writes (including `permissions`), member hard-delete, hero-image upload.
 - **`@CurrentUser()`** (`auth/current-user.decorator.ts`) — param decorator that pulls `request.user` (optionally a single field via `@CurrentUser('id')`); returns `null` if used on a route without `JwtAuthGuard`.
 - **Global guards**: `app.module.ts` registers `JwtAuthGuard` and `RolesGuard` as `APP_GUARD` providers (deny-by-default; `@Public()` opts a route out). `main.ts` registers:
   - `helmet()` middleware
@@ -114,6 +114,25 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 
 ---
 
+## payment-accounts
+
+`payment-accounts/payment-accounts.controller.ts` + `payment-accounts.service.ts`. Paystack subaccounts ("payment accounts") that split online payments to an external settlement destination (mobile-money wallet or GhIPSS bank account). Writes are admin-only forever (they move real money); reads are grantable via `payment-accounts.view` (seeded on President).
+
+| Method | Path | Guard/Roles | Purpose |
+|---|---|---|---|
+| GET | `/payment-accounts/options` | `@Can('bills.manage')` | Slim `{id, businessName, bankName, accountNumber}` picker feed for the bill form's collection-account select; no subaccount codes exposed. |
+| GET | `/payment-accounts/banks` | `ADMIN` | Ghana bank/mobile-money channel list (Paystack `/bank`, `channel=mobile_money\|bank`). |
+| GET | `/payment-accounts/resolve` | `ADMIN` | Account-name resolve proxy (same shape as Paystack `GET /bank/resolve`), so the secret key never reaches the browser. |
+| GET | `/payment-accounts` | `@Can('payment-accounts.view')` | All accounts; reconciles each row's `isVerified` against Paystack on read (no webhook exists for it). |
+| GET | `/payment-accounts/:id` | `@Can('payment-accounts.view')` | One account, same verification sync. |
+| GET | `/payment-accounts/:id/stats` | `@Can('payment-accounts.view')` | Detail-page dashboard: gross received, **net received** (what the subaccount was actually owed: per-payment splits stored in `Payment.metadata.split` at record time, estimated from the account's `percentageCharge` for older rows — `hasEstimates` flags it), gateway-fee and platform-share totals, plus settlement figures: `totalSettled` sums successful payouts from Paystack's settlement API (walks pagination, capped at 10×100 batches) and `pendingSettlement` = net received − total settled (clamped ≥ 0) — derived locally because Paystack's pending batches miss money not yet batched at all. `settlements` is `null` when Paystack is unreachable so the UI can distinguish "no payouts" from "couldn't ask". |
+| GET | `/payment-accounts/:id/settlements` | `@Can('payment-accounts.view')` | One page of Paystack payout batches (`GET /settlement?subaccount=ACCT_…`), amounts mapped from pesewas to GHS; `page`/`perPage` (max 100). |
+| GET | `/payment-accounts/:id/transactions` | `@Can('payment-accounts.view')` | Paginated local payments charged into the account, newest first, with member name/identifier and a per-row `split` (`gatewayFee`/`platformShare`/`subaccountShare`/`estimated`, from `Payment.metadata.split` or estimated from the account percentage). New rows match via `Payment.paymentAccountId` (stamped at record time from Paystack's `subaccount` payload); legacy pre-column rows fall back to "online payment for a bill currently pointing at this account". |
+| POST | `/payment-accounts` | `ADMIN` | Resolves the account name, creates the Paystack subaccount (fixed 5% platform `percentage_charge`, GHS), persists the row; duplicate bank account → 409. |
+| PATCH | `/payment-accounts/:id` | `ADMIN` | Updates `businessName`/`description`/`isActive`, and the settlement destination (`settlementBank` + `bankName` together, and/or `accountNumber`): re-resolves the account name, rejects a pair already used by another account (409, checked before Paystack is touched), then pushes `settlement_bank`/`account_number` to Paystack's subaccount update. |
+
+---
+
 ## dashboard
 
 `dashboard/dashboard.controller.ts` + `dashboard.service.ts`. Aggregated admin statistics. Entire controller is gated `@Can('reports.view')` at class level (revenue-heavy aggregates — admin/patron implicitly, executives via their position).
@@ -195,16 +214,16 @@ Entire controller is gated `@Roles(ADMIN)` — admin-only forever, never grantab
 
 | Method | Path | Guard | Purpose |
 |---|---|---|---|
-| POST | `/executives` | ADMIN, **PATRON** | Create a term; resolves the member by index/reference number. Full term history and concurrent positions are supported — only a duplicate *current* term in the *same position* is rejected (409). |
-| POST | `/executives/end-current-terms` | ADMIN, **PATRON** | **Handover**: ends every current term (`isCurrent=false`, `endDate=now`) in one shot; returns `{ ended }`. Deliberately a standalone human action — academic-year activation and the September cron never end terms as a side effect. |
+| POST | `/executives` | `@Can('executives.appoint')` | Create a term; resolves the member by index/reference number, 404s on an unknown `positionId`. Full term history and concurrent positions are supported — only a duplicate *current* term in the *same position* is rejected (409). |
+| POST | `/executives/end-current-terms` | ADMIN, **PATRON** | **Handover**: ends every current term (`isCurrent=false`, `endDate=now`) in one shot; returns `{ ended }`. Deliberately a standalone human action — academic-year activation and the September cron never end terms as a side effect. Stays **staff-only** even for `executives.appoint` holders. |
 | GET | `/executives?current=true` | none (public) | List all, or only `isCurrent: true` — used by the public homepage. |
 | GET | `/executives/:identifier` | none (public) | Lookup by the member's index/reference number (prefers the current term, falls back to the most recent). |
-| PATCH | `/executives/:identifier` | ADMIN, PATRON | Update (targets the current/most-recent term). |
-| DELETE | `/executives/:identifier` | ADMIN, PATRON | Remove. |
+| PATCH | `/executives/:identifier` | `@Can('executives.appoint')` | Update (targets the current/most-recent term). |
+| DELETE | `/executives/:identifier` | `@Can('executives.appoint')` | Remove. |
 
 `CreateExecutiveDto`: `memberIdentifier`, `positionId` (UUID), `startDate` (ISO date), `endDate?`, `isCurrent?`.
 
-Appointing/removing executives is the patron's job (staff advisor) with admin as the superset — it is never a position permission, so a sitting executive can't appoint anyone. All four mutations audit-log and call `PermissionsService.invalidate()` so access changes take effect on the next request.
+Appointing/removing executives is the patron's job (staff advisor) with admin as the superset, **plus any position granted `executives.appoint`** (the seed grants it to President). **Anti-escalation rule** (`ExecutivesService.assertActorMayTouchPosition`): a non-staff appointer gets 403 on creating, updating (either side of a position move), or deleting a term whose position itself grants `executives.appoint` — so a president can appoint the rest of the slate but can't mint or unseat other appointers, and can't end their own presidency. Position `permissions` edits remain admin-only (see `positions`), so an appointer can't launder power through a position edit either. All four mutations audit-log and call `PermissionsService.invalidate()` so access changes take effect on the next request.
 
 ---
 

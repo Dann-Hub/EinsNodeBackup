@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   NotFoundException,
@@ -21,6 +22,9 @@ describe('DuesConfigService', () => {
       updateMany: jest.Mock;
       delete: jest.Mock;
     };
+    paymentAccount: {
+      findUnique: jest.Mock;
+    };
   };
   let academicYears: { getActive: jest.Mock };
   let auditLogs: { createLog: jest.Mock };
@@ -30,6 +34,11 @@ describe('DuesConfigService', () => {
     email: 'admin@example.com',
   } as ActiveUserPayload;
   const ACTIVE_YEAR = '2025/2026';
+  const ACCOUNT_INCLUDE = {
+    paymentAccount: {
+      select: { id: true, businessName: true, bankName: true },
+    },
+  };
 
   beforeEach(() => {
     prisma = {
@@ -41,6 +50,9 @@ describe('DuesConfigService', () => {
         update: jest.fn(),
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
         delete: jest.fn(),
+      },
+      paymentAccount: {
+        findUnique: jest.fn(),
       },
     };
     academicYears = {
@@ -57,19 +69,28 @@ describe('DuesConfigService', () => {
   describe('create', () => {
     it('creates the item under the active year with isActive true', async () => {
       prisma.billConfiguration.findFirst.mockResolvedValue(null);
+      prisma.paymentAccount.findUnique.mockResolvedValue({
+        id: 'acct-1',
+        isActive: true,
+      });
       prisma.billConfiguration.create.mockResolvedValue({
         id: 'cfg-1',
         itemName: 'Dues',
       });
 
-      await service.create({ itemName: '  Dues  ', amount: 100 }, activeUser);
+      await service.create(
+        { itemName: '  Dues  ', amount: 100, paymentAccountId: 'acct-1' },
+        activeUser,
+      );
 
       expect(prisma.billConfiguration.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           itemName: 'Dues',
           year: ACTIVE_YEAR,
           isActive: true,
+          levels: [],
         }),
+        include: ACCOUNT_INCLUDE,
       });
       // Sync pass flips stale years off and current year on.
       expect(prisma.billConfiguration.updateMany).toHaveBeenCalledTimes(2);
@@ -79,8 +100,70 @@ describe('DuesConfigService', () => {
       prisma.billConfiguration.findFirst.mockResolvedValue({ id: 'cfg-1' });
 
       await expect(
-        service.create({ itemName: 'Dues', amount: 100 }, activeUser),
+        service.create(
+          { itemName: 'Dues', amount: 100, paymentAccountId: 'acct-1' },
+          activeUser,
+        ),
       ).rejects.toThrow(ConflictException);
+      expect(prisma.billConfiguration.create).not.toHaveBeenCalled();
+    });
+
+    it('stores the chosen levels and collection account', async () => {
+      prisma.billConfiguration.findFirst.mockResolvedValue(null);
+      prisma.paymentAccount.findUnique.mockResolvedValue({
+        id: 'acct-1',
+        isActive: true,
+      });
+      prisma.billConfiguration.create.mockResolvedValue({ id: 'cfg-1' });
+
+      await service.create(
+        {
+          itemName: 'Dues',
+          amount: 100,
+          levels: ['100', '200'],
+          paymentAccountId: 'acct-1',
+        },
+        activeUser,
+      );
+
+      expect(prisma.paymentAccount.findUnique).toHaveBeenCalledWith({
+        where: { id: 'acct-1' },
+      });
+      expect(prisma.billConfiguration.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          levels: ['100', '200'],
+          paymentAccountId: 'acct-1',
+        }),
+        include: ACCOUNT_INCLUDE,
+      });
+    });
+
+    it('rejects an unknown collection account', async () => {
+      prisma.billConfiguration.findFirst.mockResolvedValue(null);
+      prisma.paymentAccount.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.create(
+          { itemName: 'Dues', amount: 100, paymentAccountId: 'ghost' },
+          activeUser,
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.billConfiguration.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a deactivated collection account', async () => {
+      prisma.billConfiguration.findFirst.mockResolvedValue(null);
+      prisma.paymentAccount.findUnique.mockResolvedValue({
+        id: 'acct-1',
+        isActive: false,
+      });
+
+      await expect(
+        service.create(
+          { itemName: 'Dues', amount: 100, paymentAccountId: 'acct-1' },
+          activeUser,
+        ),
+      ).rejects.toThrow(BadRequestException);
       expect(prisma.billConfiguration.create).not.toHaveBeenCalled();
     });
   });
@@ -121,8 +204,33 @@ describe('DuesConfigService', () => {
       expect(prisma.billConfiguration.update).toHaveBeenCalledWith({
         where: { id: 'cfg-1' },
         data: { amount: 120, itemName: 'Dues' },
+        include: ACCOUNT_INCLUDE,
       });
       expect(result.id).toBe('cfg-1');
+    });
+
+    it('keeps the existing collection account when given null or nothing', async () => {
+      prisma.billConfiguration.findFirst.mockResolvedValue({
+        id: 'cfg-1',
+        year: ACTIVE_YEAR,
+        itemName: 'Dues',
+      });
+      prisma.billConfiguration.update.mockResolvedValue({ id: 'cfg-1' });
+
+      // PartialType's @IsOptional lets an explicit null through validation,
+      // so the service has to neutralise it rather than detach the account.
+      await service.update(
+        ACTIVE_YEAR,
+        'Dues',
+        { paymentAccountId: null as unknown as string },
+        activeUser,
+      );
+
+      expect(prisma.paymentAccount.findUnique).not.toHaveBeenCalled();
+      const updateArgs = prisma.billConfiguration.update.mock.calls[0][0] as {
+        data: Record<string, unknown>;
+      };
+      expect(updateArgs.data.paymentAccountId).toBeUndefined();
     });
   });
 
@@ -164,6 +272,7 @@ describe('DuesConfigService', () => {
 
       expect(prisma.billConfiguration.findFirst).toHaveBeenCalledWith({
         where: { year: '2025/2026', itemName: 'Annual Dues' },
+        include: ACCOUNT_INCLUDE,
       });
     });
 
@@ -199,6 +308,7 @@ describe('DuesConfigService', () => {
           isActive: true,
         },
         orderBy: { year: 'desc' },
+        include: ACCOUNT_INCLUDE,
       });
     });
   });

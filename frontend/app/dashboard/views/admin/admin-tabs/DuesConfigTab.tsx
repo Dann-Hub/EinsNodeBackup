@@ -8,7 +8,8 @@ import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {
     faPlus, faTrash, faInfoCircle, faEdit,
     faCalendarAlt, faTag, faLock,
-    faCoins, faClock, faCircleNotch, faTimes, faSearch
+    faCoins, faClock, faCircleNotch, faTimes, faSearch,
+    faLayerGroup, faUniversity
 } from '@fortawesome/free-solid-svg-icons';
 import {duesApi} from './services/duesApi';
 import {IconProp, IconLookup} from '@fortawesome/fontawesome-svg-core';
@@ -34,6 +35,13 @@ interface ModalWrapperProps {
 }
 
 // Types
+export interface PaymentAccountOption {
+    id: string;
+    businessName: string;
+    bankName: string;
+    accountNumber?: string;
+}
+
 export interface DuesConfig {
     id: string;
     year: string;
@@ -41,9 +49,15 @@ export interface DuesConfig {
     amount: number;
     isActive: boolean;
     createdAt: string;
+    levels: string[]; // empty = applies to every level
+    paymentAccountId: string | null;
+    paymentAccount?: PaymentAccountOption | null;
 }
 
 export type GroupedConfigs = Record<string, DuesConfig[]>;
+
+// Mirrors the academic-level options on the member forms
+const LEVEL_OPTIONS = ['100', '200', '300', '400', '500'];
 
 const DuesConfigDashboard = () => {
     const [configs, setConfigs] = useState<DuesConfig[]>([]);
@@ -58,7 +72,15 @@ const DuesConfigDashboard = () => {
     // Form States
     const [isEditMode, setIsEditMode] = useState(false);
     const [originalItemName, setOriginalItemName] = useState('');
-    const [formData, setFormData] = useState({itemName: '', amount: ''});
+    const [formData, setFormData] = useState({
+        itemName: '',
+        amount: '',
+        paymentAccountId: '',
+        levels: [] as string[],
+    });
+
+    // Collection-account choices for the form select
+    const [accounts, setAccounts] = useState<PaymentAccountOption[]>([]);
 
     // Filter States
     const [searchQuery, setSearchQuery] = useState('');
@@ -81,6 +103,14 @@ const DuesConfigDashboard = () => {
     }, [searchQuery, yearFilter]);
 
     useEffect(() => {
+        // Accounts change rarely; one fetch per visit is enough. On failure the
+        // list stays empty and the form points the admin at Payment Accounts.
+        duesApi.getPaymentAccountOptions()
+            .then((data: PaymentAccountOption[]) => setAccounts(data))
+            .catch(() => setAccounts([]));
+    }, []);
+
+    useEffect(() => {
         // Wait 300ms before fetching
         const delayTimer = setTimeout(() => {
             void loadData();
@@ -98,7 +128,7 @@ const DuesConfigDashboard = () => {
             return;
         }
         setIsEditMode(false);
-        setFormData({itemName: '', amount: ''});
+        setFormData({itemName: '', amount: '', paymentAccountId: '', levels: []});
         setIsFormOpen(true);
     };
 
@@ -106,9 +136,23 @@ const DuesConfigDashboard = () => {
         if (!config.isActive) return; // Guard
         setIsEditMode(true);
         setOriginalItemName(config.itemName);
-        setFormData({itemName: config.itemName, amount: config.amount.toString()});
+        setFormData({
+            itemName: config.itemName,
+            amount: config.amount.toString(),
+            paymentAccountId: config.paymentAccountId || '',
+            levels: config.levels || [],
+        });
         setSelectedConfig(config);
         setIsFormOpen(true);
+    };
+
+    const toggleLevel = (level: string) => {
+        setFormData(prev => ({
+            ...prev,
+            levels: prev.levels.includes(level)
+                ? prev.levels.filter(l => l !== level)
+                : [...prev.levels, level].sort(),
+        }));
     };
 
     const handleDelete = async (year: string, itemName: string) => {
@@ -131,15 +175,16 @@ const DuesConfigDashboard = () => {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        const payload = {
+            itemName: formData.itemName,
+            amount: parseFloat(formData.amount),
+            levels: formData.levels,
+            paymentAccountId: formData.paymentAccountId,
+        };
+
         const request = isEditMode && selectedConfig
-            ? duesApi.update(selectedConfig.year, originalItemName, {
-                itemName: formData.itemName,
-                amount: parseFloat(formData.amount)
-            })
-            : duesApi.create({
-                itemName: formData.itemName,
-                amount: parseFloat(formData.amount)
-            });
+            ? duesApi.update(selectedConfig.year, originalItemName, payload)
+            : duesApi.create(payload);
 
         toast.promise(request, {
             loading: isEditMode ? 'Updating policy...' : 'Creating policy...',
@@ -298,6 +343,18 @@ const DuesConfigDashboard = () => {
                                                             className={`text-sm font-semibold ${item.isActive ? 'text-ink' : 'text-ink-muted'}`}>
                                                             {item.itemName}
                                                         </span>
+                                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[10px] font-bold text-ink-faint">
+                                                            <span>
+                                                                <FontAwesomeIcon icon={faLayerGroup} className="mr-1"/>
+                                                                {item.levels?.length ? `Level ${item.levels.join(', ')}` : 'All levels'}
+                                                            </span>
+                                                            {item.paymentAccount && (
+                                                                <span>
+                                                                    <FontAwesomeIcon icon={faUniversity} className="mr-1"/>
+                                                                    {item.paymentAccount.businessName}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                 </td>
                                                     <td className="px-6 py-4 text-right pr-28">
                                                         <span className={`font-display text-[15px] font-bold ${item.isActive ? 'text-ink' : 'text-ink-faint'}`}>
@@ -417,6 +474,63 @@ const DuesConfigDashboard = () => {
                                 </div>
                             </div>
 
+                            <div className="space-y-1.5">
+                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Collection
+                                    Account</label>
+                                <div className="relative">
+                                    <FontAwesomeIcon icon={faUniversity}
+                                                     className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint text-xs"/>
+                                    <select
+                                        required
+                                        className="w-full bg-panel border border-line rounded-md pl-10 pr-4 py-3.5 focus:border-navy-900 transition-all outline-none text-sm font-semibold appearance-none"
+                                        value={formData.paymentAccountId}
+                                        onChange={e => setFormData({...formData, paymentAccountId: e.target.value})}
+                                    >
+                                        <option value="" disabled>Select an account…</option>
+                                        {accounts.map(acct => (
+                                            <option key={acct.id} value={acct.id}>
+                                                {acct.businessName} — {acct.bankName}
+                                                {acct.accountNumber ? ` (${acct.accountNumber})` : ''}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <p className="text-[10px] text-ink-faint ml-1">
+                                    {accounts.length === 0
+                                        ? 'No active payment accounts found — create one under Payment Accounts first.'
+                                        : 'Where online payments for this bill settle.'}
+                                </p>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Applies
+                                    to Levels</label>
+                                <div className="flex flex-wrap gap-2">
+                                    {LEVEL_OPTIONS.map(level => {
+                                        const selected = formData.levels.includes(level);
+                                        return (
+                                            <button
+                                                key={level}
+                                                type="button"
+                                                onClick={() => toggleLevel(level)}
+                                                className={`px-4 py-2 rounded-md text-xs font-bold border transition-all ${
+                                                    selected
+                                                        ? 'bg-navy-950 text-ink-inverse border-navy-950'
+                                                        : 'bg-panel text-ink-muted border-line hover:border-navy-900'
+                                                }`}
+                                            >
+                                                {level}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                <p className="text-[10px] text-ink-faint ml-1">
+                                    {formData.levels.length === 0
+                                        ? 'No level selected — this bill applies to every level.'
+                                        : `Billed to Level ${formData.levels.join(', ')} members only.`}
+                                </p>
+                            </div>
+
                             <div className="pt-2">
                                 <button
                                     type="submit"
@@ -445,6 +559,12 @@ const DuesConfigDashboard = () => {
                             <DetailItem icon={faCoins} label="Current Valuation"
                                         value={`GHS ${selectedConfig.amount.toFixed(2)}`}/>
                             <DetailItem icon={faCalendarAlt} label="Assigned Session" value={selectedConfig.year}/>
+                            <DetailItem icon={faLayerGroup} label="Applies to Levels"
+                                        value={selectedConfig.levels?.length ? `Level ${selectedConfig.levels.join(', ')}` : 'All levels'}/>
+                            <DetailItem icon={faUniversity} label="Collection Account"
+                                        value={selectedConfig.paymentAccount
+                                            ? `${selectedConfig.paymentAccount.businessName} — ${selectedConfig.paymentAccount.bankName}`
+                                            : 'Not set (older bill)'}/>
                             <DetailItem icon={faClock} label="System Timestamp"
                                         value={new Date(selectedConfig.createdAt).toLocaleString()}/>
                             <DetailItem

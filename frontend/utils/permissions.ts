@@ -13,7 +13,9 @@ export type Permission =
     | 'announcements.publish'
     | 'events.manage'
     | 'reports.view'
-    | 'audit.view';
+    | 'audit.view'
+    | 'executives.appoint'
+    | 'payment-accounts.view';
 
 export interface PermissionedUser {
     role?: string;
@@ -69,15 +71,15 @@ const ROUTE_RULES: RouteRule[] = [
     { prefix: '/dashboard/payment/summary', allowed: (u) => hasPermission(u, 'payments.view') },
     { prefix: '/dashboard/payment/list', allowed: (u) => hasPermission(u, 'payments.view', 'payments.record') },
     { prefix: '/dashboard/payment/bill-management', allowed: (u) => hasPermission(u, 'bills.manage') },
-    // Admin-only forever: Paystack subaccounts move real money
-    { prefix: '/dashboard/payment/payment-accounts', allowed: isAdmin },
+    // Viewing is grantable (e.g. President); creating/updating stays admin-only
+    { prefix: '/dashboard/payment/payment-accounts', allowed: (u) => hasPermission(u, 'payment-accounts.view') },
     { prefix: '/dashboard/payment/', allowed: (u) => hasPermission(u, 'payments.view', 'payments.record', 'bills.manage') },
     { prefix: '/dashboard/announcement', allowed: (u) => hasPermission(u, 'announcements.create', 'announcements.publish') },
     { prefix: '/dashboard/events', allowed: (u) => hasPermission(u, 'events.manage') },
     { prefix: '/dashboard/report', allowed: (u) => hasPermission(u, 'reports.view') },
     { prefix: '/dashboard/audit', allowed: (u) => hasPermission(u, 'audit.view') },
-    // Appointing executives is the patron's job (admin as superset)
-    { prefix: '/dashboard/executives', allowed: (u) => isAdmin(u) || isPatron(u) },
+    // Staff (patron/admin) plus positions granted executives.appoint (e.g. President)
+    { prefix: '/dashboard/executives', allowed: (u) => hasPermission(u, 'executives.appoint') },
     // Admin-only forever
     { prefix: '/dashboard/users', allowed: isAdmin },
     { prefix: '/dashboard/settings/', allowed: isAdmin },

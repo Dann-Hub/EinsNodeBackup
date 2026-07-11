@@ -7,7 +7,9 @@ import {
   PaystackResolveAccountResponse,
   PaystackSubaccount,
   PaystackListResponse,
+  PaystackSettlement,
   PaystackSingleResponse,
+  PaystackTransactionData,
 } from './payments.types';
 
 @Injectable()
@@ -20,6 +22,7 @@ export class PaystackService {
     email: string,
     amount: number,
     metadata: Record<string, unknown>,
+    options?: { subaccount?: string },
   ) {
     const response = await fetch(
       'https://api.paystack.co/transaction/initialize',
@@ -33,6 +36,9 @@ export class PaystackService {
           email,
           amount: amount * 100,
           metadata,
+          // Split settlement into the bill's collection subaccount; the
+          // split ratio is the subaccount's own percentage_charge.
+          ...(options?.subaccount ? { subaccount: options.subaccount } : {}),
         }),
       },
     );
@@ -50,6 +56,31 @@ export class PaystackService {
       `Paystack transaction initialized for ${email}: ref=${responseData.data?.reference}`,
     );
 
+    return responseData.data;
+  }
+
+  /**
+   * Server-side source of truth for a charge's outcome. Used by the
+   * browser-callback confirmation path: the client only supplies a
+   * reference; the status/amount/metadata all come from Paystack here.
+   */
+  async verifyTransaction(reference: string): Promise<PaystackTransactionData> {
+    const response = await fetch(
+      `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+      {
+        headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
+      },
+    );
+
+    if (!response.ok) {
+      this.logger.error(
+        `Paystack transaction verify failed: HTTP ${response.status} for ref=${reference}`,
+      );
+      throw new Error('Failed to verify Paystack transaction');
+    }
+
+    const responseData =
+      (await response.json()) as PaystackSingleResponse<PaystackTransactionData>;
     return responseData.data;
   }
 
@@ -142,6 +173,8 @@ export class PaystackService {
     code: string,
     payload: Partial<{
       business_name: string;
+      settlement_bank: string;
+      account_number: string;
       percentage_charge: number;
       description: string;
       active: boolean;
@@ -166,6 +199,40 @@ export class PaystackService {
     const responseData =
       (await response.json()) as PaystackSingleResponse<PaystackSubaccount>;
     return responseData.data;
+  }
+
+  /**
+   * Payout batches, optionally scoped to one subaccount (Paystack's
+   * `subaccount` filter takes the ACCT_xxx code). Returns the page plus
+   * Paystack's pagination meta so callers can walk all batches.
+   */
+  async listSettlements(params: {
+    subaccount?: string;
+    page?: number;
+    perPage?: number;
+  }): Promise<PaystackListResponse<PaystackSettlement>> {
+    const query = new URLSearchParams();
+    if (params.subaccount) query.set('subaccount', params.subaccount);
+    if (params.page) query.set('page', String(params.page));
+    if (params.perPage) query.set('perPage', String(params.perPage));
+
+    const response = await fetch(
+      `https://api.paystack.co/settlement?${query.toString()}`,
+      {
+        headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
+      },
+    );
+
+    if (!response.ok) {
+      this.logger.error(
+        `Paystack settlement list failed: HTTP ${response.status}${
+          params.subaccount ? ` for ${params.subaccount}` : ''
+        }`,
+      );
+      throw new Error('Failed to fetch Paystack settlements');
+    }
+
+    return (await response.json()) as PaystackListResponse<PaystackSettlement>;
   }
 
   async getSubaccount(code: string): Promise<PaystackSubaccount> {

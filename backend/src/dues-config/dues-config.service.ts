@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ConflictException,
   ForbiddenException, // Added for blocking edits
+  BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateDuesConfigDto } from './dto/create-dues-config.dto';
@@ -17,6 +18,13 @@ interface QueryWhere {
   year?: string;
   isActive?: boolean;
 }
+
+// Shape returned alongside each bill so the UI can label the collection
+// account. Deliberately excludes accountNumber/subaccountCode: GET
+// /dues-config is public (the anonymous /pay page reads it).
+const PAYMENT_ACCOUNT_SUMMARY = {
+  select: { id: true, businessName: true, bankName: true },
+} as const;
 
 @Injectable()
 export class DuesConfigService {
@@ -68,6 +76,29 @@ export class DuesConfigService {
     });
   }
 
+  /**
+   * Helper: Rejects a paymentAccountId that doesn't exist or is deactivated.
+   * Falsy values pass through untouched (update treats them as "unchanged").
+   */
+  private async validatePaymentAccount(
+    paymentAccountId: string | null | undefined,
+  ) {
+    if (!paymentAccountId) return;
+
+    const account = await this.prisma.paymentAccount.findUnique({
+      where: { id: paymentAccountId },
+    });
+
+    if (!account) {
+      throw new BadRequestException('Selected payment account was not found.');
+    }
+    if (!account.isActive) {
+      throw new BadRequestException(
+        'Selected payment account is deactivated and cannot collect new bills.',
+      );
+    }
+  }
+
   async findSpecificItem(year: string, itemName: string) {
     const cleanYear = decodeURIComponent(year).trim();
     const cleanName = decodeURIComponent(itemName).trim();
@@ -77,6 +108,7 @@ export class DuesConfigService {
         year: cleanYear,
         itemName: cleanName,
       },
+      include: { paymentAccount: PAYMENT_ACCOUNT_SUMMARY },
     });
 
     if (!config) {
@@ -106,14 +138,18 @@ export class DuesConfigService {
       );
     }
 
+    await this.validatePaymentAccount(dto.paymentAccountId);
+
     // CREATE: Explicitly set isActive to true
     const config = await this.prisma.billConfiguration.create({
       data: {
         ...dto,
         year: yearLabel,
         itemName: dto.itemName.trim(),
+        levels: dto.levels ?? [],
         isActive: true,
       },
+      include: { paymentAccount: PAYMENT_ACCOUNT_SUMMARY },
     });
 
     // Run sync to make sure any old years are set to false
@@ -148,13 +184,20 @@ export class DuesConfigService {
     // 2. Requirement: Disable editing of previous years
     await this.validateIsCurrentYear(config.year);
 
+    await this.validatePaymentAccount(dto.paymentAccountId);
+
     // 3. Update using the ID
     const updatedConfig = await this.prisma.billConfiguration.update({
       where: { id: config.id },
       data: {
         amount: dto.amount,
         itemName: dto.itemName?.trim(),
+        levels: dto.levels,
+        // Bills always keep a collection account: omitted/null leaves the
+        // existing one unchanged (PartialType lets null through validation).
+        paymentAccountId: dto.paymentAccountId ?? undefined,
       },
+      include: { paymentAccount: PAYMENT_ACCOUNT_SUMMARY },
     });
 
     void this.auditLogs
@@ -213,6 +256,7 @@ export class DuesConfigService {
     const cleanYear = decodeURIComponent(year).trim();
     const configs = await this.prisma.billConfiguration.findMany({
       where: { year: cleanYear },
+      include: { paymentAccount: PAYMENT_ACCOUNT_SUMMARY },
     });
 
     if (!configs || configs.length === 0) {
@@ -227,6 +271,7 @@ export class DuesConfigService {
   async findById(id: string) {
     const config = await this.prisma.billConfiguration.findUnique({
       where: { id },
+      include: { paymentAccount: PAYMENT_ACCOUNT_SUMMARY },
     });
 
     if (!config) {
@@ -268,12 +313,14 @@ export class DuesConfigService {
     return this.prisma.billConfiguration.findMany({
       where,
       orderBy: { year: 'desc' },
+      include: { paymentAccount: PAYMENT_ACCOUNT_SUMMARY },
     });
   }
 
   async getActive() {
     const activeConfig = await this.prisma.billConfiguration.findFirst({
       where: { isActive: true },
+      include: { paymentAccount: PAYMENT_ACCOUNT_SUMMARY },
     });
 
     if (!activeConfig) {

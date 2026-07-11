@@ -170,16 +170,27 @@ A single dues/donation/fee transaction.
 | `transactionReference` | String? | client/offline reference |
 | `transactionId` | String? | Paystack transaction reference |
 | `notes` | String? | |
-| `metadata` | Json? | unused by current service code |
+| `metadata` | Json? | for Paystack-recorded split charges, holds `{ split: { gatewayFee, platformShare, subaccountShare, estimated } }` (GHS), computed at record time from Paystack's `fees_split` (or estimated from the subaccount percentage); otherwise unused |
 | `recordedById` | String? | FK → `User.id` (relation `"RecordedPayments"`) |
+| `paymentAccountId` | String? | FK → `PaymentAccount.id`, `onDelete: SetNull`; which subaccount the charge settled into, stamped at record time from Paystack's `subaccount` payload. Null for manual/offline payments and online rows recorded before the column existed. |
 | `paymentDate` | DateTime | default `now()` |
 | `createdAt` / `updatedAt` | DateTime | auto |
 
-**Relations**: many-to-one to `Member` (required) and `User` (optional, `recordedBy` — who/what recorded it; for Paystack webhook payments this can fall back to a `SUPER_ADMIN` user).
+**Relations**: many-to-one to `Member` (required), `User` (optional, `recordedBy` — who/what recorded it; for Paystack webhook payments this can fall back to a `SUPER_ADMIN` user), and `PaymentAccount` (optional, `paymentAccount` — the settlement subaccount for split online charges).
 
 **Notable design choice**: `academicYear` and `paymentType` are plain strings, not FKs/enums, matched case-sensitively-except-where-services-lowercase against `BillConfiguration` and `AcademicYear.name` — there is no database-level referential integrity tying a `Payment` to a valid `BillConfiguration` or `AcademicYear`; that consistency is entirely enforced in `payments.service.ts` at write time (rejecting the create if no matching `BillConfiguration` exists).
 
 **Receipt sequence**: receipt numbers are minted from a raw Postgres sequence `payment_receipt_seq` (created via a manual migration, not modeled as a Prisma model) — see `backend/src/payments/payments.service.ts`.
+
+---
+
+## PaymentAccount
+
+A Paystack subaccount: an external settlement destination (mobile-money wallet or GhIPSS bank account) that online payments can be split into. Created/updated only through `payment-accounts.service.ts`, which mirrors every write to Paystack's subaccount API.
+
+Key fields: `subaccountCode` (Paystack's `ACCT_…`, `@unique` — the value used when splitting a charge), `businessName`, `settlementBank` (Paystack bank code) + `bankName` (human label resolved once at creation), `accountNumber`/`accountName` (resolve-confirmed, stored for audit), `percentageCharge` (Float, fixed at 5 server-side, never exposed in the UI), `currency` (default `GHS`), `isVerified` (mirrors Paystack's `is_verified`, reconciled on every read — Paystack has no webhook for it), `isActive`, first-class nullable copies of the remaining Paystack payload fields (`paystackId`, `bankId`, `domain`, `product`, `integrationId`, `settlementSchedule`, `managedByIntegration`, `migrated`), `metadata` (raw Paystack response), `createdById` (FK → `User.id`, `SetNull`).
+
+**Relations**: one-to-many to `BillConfiguration` (bills collecting into this account) and `Payment` (charges recorded as split into it). `@@unique([settlementBank, accountNumber, currency])` prevents registering the same destination twice.
 
 ---
 

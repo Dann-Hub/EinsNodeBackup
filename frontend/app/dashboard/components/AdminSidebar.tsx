@@ -16,7 +16,7 @@ import {
 } from "@/app/dashboard/views/admin/admin-tabs/icons";
 import { useAuth } from '@/context/AuthContext';
 import {
-    hasPermission, isAdmin, isExecutive, isPatron,
+    hasPermission, isAdmin, isExecutive,
     type PermissionedUser,
 } from '@/utils/permissions';
 
@@ -55,9 +55,9 @@ const menuItems: MenuItem[] = [
             { id: 'Summary', label: 'Summary', href: '/dashboard/payment/summary', visible: (u) => hasPermission(u, 'payments.view') },
             { id: 'Payment List', label: 'Payment List', href: '/dashboard/payment/list', visible: (u) => hasPermission(u, 'payments.view', 'payments.record') },
             { id: 'Bill Management', label: 'Bill Management', href: '/dashboard/payment/bill-management', visible: (u) => hasPermission(u, 'bills.manage') },
-            { id: 'Payment Accounts', label: 'Payment Accounts', href: '/dashboard/payment/payment-accounts', visible: isAdmin },
+            { id: 'Payment Accounts', label: 'Payment Accounts', href: '/dashboard/payment/payment-accounts', visible: (u) => hasPermission(u, 'payment-accounts.view') },
         ],
-        visible: (u) => hasPermission(u, 'payments.view', 'payments.record', 'bills.manage'),
+        visible: (u) => hasPermission(u, 'payments.view', 'payments.record', 'bills.manage', 'payment-accounts.view'),
     },
     {
         id: 'Announcement', label: 'Announcement', icon: <AnnouncementIcon />, href: '/dashboard/announcement',
@@ -76,9 +76,9 @@ const menuItems: MenuItem[] = [
         visible: (u) => hasPermission(u, 'audit.view'),
     },
     {
-        // Appointing/removing executives is the patron's job (admin superset)
+        // Staff plus positions granted executives.appoint (e.g. President)
         id: 'Executives', label: 'Executives', icon: <Award size={18} />, href: '/dashboard/executives',
-        visible: (u) => isAdmin(u) || isPatron(u),
+        visible: (u) => hasPermission(u, 'executives.appoint'),
     },
     { id: 'Users', label: 'Users', icon: <UsersIcon />, href: '/dashboard/users', visible: isAdmin },
     {
