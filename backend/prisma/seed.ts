@@ -32,14 +32,32 @@ async function seedProfilePhotoUrl(): Promise<string | undefined> {
   if (!fs.existsSync(source)) return undefined;
 
   const destination = 'seed-demo/profile.jpg';
-  const storage = new Storage();
-  await storage.bucket(bucketName).upload(source, {
-    destination,
-    resumable: false,
-    metadata: { contentType: 'image/jpeg' },
-  });
+  const publicUrl = `https://storage.googleapis.com/${bucketName}/${destination}`;
 
-  return `https://storage.googleapis.com/${bucketName}/${destination}`;
+  try {
+    const storage = new Storage();
+    await storage.bucket(bucketName).upload(source, {
+      destination,
+      resumable: false,
+      metadata: { contentType: 'image/jpeg' },
+    });
+    return publicUrl;
+  } catch (err) {
+    // No Google credentials on this machine (ADC/service account). The
+    // object key is stable, so if a previous run (or `gcloud storage cp`)
+    // already uploaded it, the URL still works — check and reuse it.
+    const head = await fetch(publicUrl, { method: 'HEAD' }).catch(() => null);
+    if (head?.ok) {
+      console.warn(
+        '⚠️  GCS upload failed (no credentials?) — reusing the existing seed photo object.',
+      );
+      return publicUrl;
+    }
+    console.warn(
+      `⚠️  GCS upload failed and no existing object found — skipping demo profile photo. (${err instanceof Error ? err.message : String(err)})`,
+    );
+    return undefined;
+  }
 }
 
 async function main() {
