@@ -3,7 +3,9 @@ import {
   Logger,
   NotFoundException,
   ConflictException,
+  ForbiddenException,
 } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
 import type { Request } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
@@ -48,6 +50,24 @@ export class ExecutivesService {
     return executive;
   }
 
+  // `executives.appoint` lets a position (e.g. President) manage
+  // appointments, but terms in positions that THEMSELVES grant appointment
+  // power stay staff-only — otherwise a president could mint or unseat other
+  // appointers. Admin/patron pass; everyone else (including an undefined
+  // actor) is refused.
+  private assertActorMayTouchPosition(
+    actor: AuthUser | undefined,
+    position: { title: string; permissions: string[] },
+  ) {
+    const isStaff =
+      actor?.role === UserRole.ADMIN || actor?.role === UserRole.PATRON;
+    if (!isStaff && position.permissions.includes('executives.appoint')) {
+      throw new ForbiddenException(
+        `Only an admin or patron can change who holds ${position.title} — that position carries appointment power.`,
+      );
+    }
+  }
+
   async create(dto: CreateExecutiveDto, actor?: AuthUser, req?: Request) {
     // 1. Resolve the member
     const member = await this.prisma.member.findFirst({
@@ -64,6 +84,17 @@ export class ExecutivesService {
         `Member with identifier ${dto.memberIdentifier} not found.`,
       );
     }
+
+    const position = await this.prisma.position.findUnique({
+      where: { id: dto.positionId },
+      select: { title: true, permissions: true },
+    });
+
+    if (!position) {
+      throw new NotFoundException(`Position not found.`);
+    }
+
+    this.assertActorMayTouchPosition(actor, position);
 
     // 2. Past terms and concurrent positions are both legitimate (handovers,
     // acting roles during a vacancy) — only a duplicate *current* term in the
@@ -143,6 +174,18 @@ export class ExecutivesService {
     // 1. Find the actual internal database ID
     const executive = await this.getExecutiveByIdentifier(identifier);
 
+    this.assertActorMayTouchPosition(actor, executive.position);
+    if (dto.positionId && dto.positionId !== executive.positionId) {
+      const newPosition = await this.prisma.position.findUnique({
+        where: { id: dto.positionId },
+        select: { title: true, permissions: true },
+      });
+      if (!newPosition) {
+        throw new NotFoundException(`Position not found.`);
+      }
+      this.assertActorMayTouchPosition(actor, newPosition);
+    }
+
     // 2. Clone the DTO, drop the identifier, and normalize date strings
     // (Prisma 7 rejects date-only strings for DateTime fields)
     const updateData: {
@@ -187,6 +230,8 @@ export class ExecutivesService {
 
   async remove(identifier: string, actor?: AuthUser, req?: Request) {
     const executive = await this.getExecutiveByIdentifier(identifier);
+
+    this.assertActorMayTouchPosition(actor, executive.position);
 
     await this.prisma.executive.delete({
       where: { id: executive.id },

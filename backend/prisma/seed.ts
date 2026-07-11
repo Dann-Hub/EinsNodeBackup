@@ -79,10 +79,13 @@ async function main() {
         'announcements.create',
         'announcements.publish',
         'events.manage',
+        // The president appoints/removes executives, but never into positions
+        // that themselves carry appointment power — that stays staff-only.
+        'executives.appoint',
       ],
     },
     {
-      // Same as President minus bills.manage
+      // Same as President minus bills.manage and executives.appoint
       title: 'Vice President',
       permissions: [
         'payments.view',
