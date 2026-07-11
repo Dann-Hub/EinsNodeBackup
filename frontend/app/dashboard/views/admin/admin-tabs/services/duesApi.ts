@@ -19,7 +19,7 @@ export interface BillPayload {
     itemName: string;
     amount: number;
     levels?: string[];               // empty = applies to all levels
-    paymentAccountId?: string | null; // null = settle into the main account
+    paymentAccountId: string; // required — every bill settles into a payment account
 }
 
 export const duesApi = {

@@ -103,8 +103,8 @@ const DuesConfigDashboard = () => {
     }, [searchQuery, yearFilter]);
 
     useEffect(() => {
-        // Accounts change rarely; one fetch per visit is enough. Silently keep
-        // an empty list on failure — the form then only offers "Main Account".
+        // Accounts change rarely; one fetch per visit is enough. On failure the
+        // list stays empty and the form points the admin at Payment Accounts.
         duesApi.getPaymentAccountOptions()
             .then((data: PaymentAccountOption[]) => setAccounts(data))
             .catch(() => setAccounts([]));
@@ -179,7 +179,7 @@ const DuesConfigDashboard = () => {
             itemName: formData.itemName,
             amount: parseFloat(formData.amount),
             levels: formData.levels,
-            paymentAccountId: formData.paymentAccountId || null,
+            paymentAccountId: formData.paymentAccountId,
         };
 
         const request = isEditMode && selectedConfig
@@ -481,11 +481,12 @@ const DuesConfigDashboard = () => {
                                     <FontAwesomeIcon icon={faUniversity}
                                                      className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint text-xs"/>
                                     <select
+                                        required
                                         className="w-full bg-panel border border-line rounded-md pl-10 pr-4 py-3.5 focus:border-navy-900 transition-all outline-none text-sm font-semibold appearance-none"
                                         value={formData.paymentAccountId}
                                         onChange={e => setFormData({...formData, paymentAccountId: e.target.value})}
                                     >
-                                        <option value="">Main Account (Default)</option>
+                                        <option value="" disabled>Select an account…</option>
                                         {accounts.map(acct => (
                                             <option key={acct.id} value={acct.id}>
                                                 {acct.businessName} — {acct.bankName}
@@ -494,7 +495,11 @@ const DuesConfigDashboard = () => {
                                         ))}
                                     </select>
                                 </div>
-                                <p className="text-[10px] text-ink-faint ml-1">Where online payments for this bill settle.</p>
+                                <p className="text-[10px] text-ink-faint ml-1">
+                                    {accounts.length === 0
+                                        ? 'No active payment accounts found — create one under Payment Accounts first.'
+                                        : 'Where online payments for this bill settle.'}
+                                </p>
                             </div>
 
                             <div className="space-y-1.5">
@@ -559,7 +564,7 @@ const DuesConfigDashboard = () => {
                             <DetailItem icon={faUniversity} label="Collection Account"
                                         value={selectedConfig.paymentAccount
                                             ? `${selectedConfig.paymentAccount.businessName} — ${selectedConfig.paymentAccount.bankName}`
-                                            : 'Main Account (Default)'}/>
+                                            : 'Not set (older bill)'}/>
                             <DetailItem icon={faClock} label="System Timestamp"
                                         value={new Date(selectedConfig.createdAt).toLocaleString()}/>
                             <DetailItem
