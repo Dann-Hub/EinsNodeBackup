@@ -54,6 +54,22 @@ export class PaymentAccountsService {
     );
   }
 
+  // Slim active-account list for pickers (e.g. choosing a bill's collection
+  // account). Exposes labels only — no subaccount codes or Paystack payloads —
+  // so it's safe for non-admin bill managers.
+  findOptions() {
+    return this.prisma.paymentAccount.findMany({
+      where: { isActive: true },
+      select: {
+        id: true,
+        businessName: true,
+        bankName: true,
+        accountNumber: true,
+      },
+      orderBy: { businessName: 'asc' },
+    });
+  }
+
   async findOne(id: string) {
     const account = await this.prisma.paymentAccount.findUnique({
       where: { id },

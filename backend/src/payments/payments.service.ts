@@ -1333,6 +1333,22 @@ export class PaymentsService {
     // 2. Safely extract an email.
     const email = member.email || 'finance@yourschool.com';
 
+    // Route the charge to the bill's collection account when one is set.
+    // paymentType carries the bill's itemName (see /pay and the member
+    // portal), so look the bill up by (year, itemName); bills without an
+    // account settle into the main Paystack balance as before.
+    const billConfig = await this.prisma.billConfiguration.findFirst({
+      where: {
+        year: dto.academicYear,
+        itemName: { equals: dto.paymentType, mode: 'insensitive' },
+      },
+      include: { paymentAccount: true },
+    });
+    const collectionAccount =
+      billConfig?.paymentAccount && billConfig.paymentAccount.isActive
+        ? billConfig.paymentAccount
+        : null;
+
     // 3. Await the Paystack response so we can log the generated reference
     const paystackResponse = await this.paystackService.initialize(
       email,
@@ -1344,6 +1360,9 @@ export class PaymentsService {
         purpose: dto.purpose,
         userId: user?.id || 'UNKNOWN',
       },
+      collectionAccount
+        ? { subaccount: collectionAccount.subaccountCode }
+        : undefined,
     );
 
     // 4. CREATE THE AUDIT LOG

@@ -13,6 +13,7 @@ import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { Can } from '../auth/can.decorator';
 import type { AuthRequest } from '../users/users.controller';
 import { PaymentAccountsService } from './payment-accounts.service';
 import { CreatePaymentAccountDto } from './dto/create-payment-account.dto';
@@ -21,12 +22,23 @@ import { ResolveAccountQueryDto } from './dto/resolve-account.dto';
 import { ListBanksQueryDto } from './dto/list-banks-query.dto';
 
 // Admin-only forever: Paystack subaccounts move real money and are never
-// grantable to a position permission.
+// grantable to a position permission. (Exception: GET /options is a
+// label-only picker feed for bill managers — it exposes no subaccount codes
+// and can't mutate anything.)
 @Controller('payment-accounts')
 export class PaymentAccountsController {
   constructor(
     private readonly paymentAccountsService: PaymentAccountsService,
   ) {}
+
+  // Active accounts as {id, businessName, bankName, accountNumber} for the
+  // bill form's "collection account" select. Gated on bills.manage, not
+  // ADMIN, because executives who manage bills need to pick from it.
+  @Get('options')
+  @Can('bills.manage')
+  findOptions() {
+    return this.paymentAccountsService.findOptions();
+  }
 
   @Get('banks')
   @UseGuards(JwtAuthGuard, RolesGuard)

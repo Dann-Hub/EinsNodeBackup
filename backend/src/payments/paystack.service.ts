@@ -20,6 +20,7 @@ export class PaystackService {
     email: string,
     amount: number,
     metadata: Record<string, unknown>,
+    options?: { subaccount?: string },
   ) {
     const response = await fetch(
       'https://api.paystack.co/transaction/initialize',
@@ -33,6 +34,9 @@ export class PaystackService {
           email,
           amount: amount * 100,
           metadata,
+          // Split settlement into the bill's collection subaccount; the
+          // split ratio is the subaccount's own percentage_charge.
+          ...(options?.subaccount ? { subaccount: options.subaccount } : {}),
         }),
       },
     );

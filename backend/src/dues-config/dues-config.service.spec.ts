@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   NotFoundException,
@@ -21,6 +22,9 @@ describe('DuesConfigService', () => {
       updateMany: jest.Mock;
       delete: jest.Mock;
     };
+    paymentAccount: {
+      findUnique: jest.Mock;
+    };
   };
   let academicYears: { getActive: jest.Mock };
   let auditLogs: { createLog: jest.Mock };
@@ -30,6 +34,11 @@ describe('DuesConfigService', () => {
     email: 'admin@example.com',
   } as ActiveUserPayload;
   const ACTIVE_YEAR = '2025/2026';
+  const ACCOUNT_INCLUDE = {
+    paymentAccount: {
+      select: { id: true, businessName: true, bankName: true },
+    },
+  };
 
   beforeEach(() => {
     prisma = {
@@ -41,6 +50,9 @@ describe('DuesConfigService', () => {
         update: jest.fn(),
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
         delete: jest.fn(),
+      },
+      paymentAccount: {
+        findUnique: jest.fn(),
       },
     };
     academicYears = {
@@ -69,7 +81,9 @@ describe('DuesConfigService', () => {
           itemName: 'Dues',
           year: ACTIVE_YEAR,
           isActive: true,
+          levels: [],
         }),
+        include: ACCOUNT_INCLUDE,
       });
       // Sync pass flips stale years off and current year on.
       expect(prisma.billConfiguration.updateMany).toHaveBeenCalledTimes(2);
@@ -81,6 +95,65 @@ describe('DuesConfigService', () => {
       await expect(
         service.create({ itemName: 'Dues', amount: 100 }, activeUser),
       ).rejects.toThrow(ConflictException);
+      expect(prisma.billConfiguration.create).not.toHaveBeenCalled();
+    });
+
+    it('stores the chosen levels and collection account', async () => {
+      prisma.billConfiguration.findFirst.mockResolvedValue(null);
+      prisma.paymentAccount.findUnique.mockResolvedValue({
+        id: 'acct-1',
+        isActive: true,
+      });
+      prisma.billConfiguration.create.mockResolvedValue({ id: 'cfg-1' });
+
+      await service.create(
+        {
+          itemName: 'Dues',
+          amount: 100,
+          levels: ['100', '200'],
+          paymentAccountId: 'acct-1',
+        },
+        activeUser,
+      );
+
+      expect(prisma.paymentAccount.findUnique).toHaveBeenCalledWith({
+        where: { id: 'acct-1' },
+      });
+      expect(prisma.billConfiguration.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          levels: ['100', '200'],
+          paymentAccountId: 'acct-1',
+        }),
+        include: ACCOUNT_INCLUDE,
+      });
+    });
+
+    it('rejects an unknown collection account', async () => {
+      prisma.billConfiguration.findFirst.mockResolvedValue(null);
+      prisma.paymentAccount.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.create(
+          { itemName: 'Dues', amount: 100, paymentAccountId: 'ghost' },
+          activeUser,
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.billConfiguration.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a deactivated collection account', async () => {
+      prisma.billConfiguration.findFirst.mockResolvedValue(null);
+      prisma.paymentAccount.findUnique.mockResolvedValue({
+        id: 'acct-1',
+        isActive: false,
+      });
+
+      await expect(
+        service.create(
+          { itemName: 'Dues', amount: 100, paymentAccountId: 'acct-1' },
+          activeUser,
+        ),
+      ).rejects.toThrow(BadRequestException);
       expect(prisma.billConfiguration.create).not.toHaveBeenCalled();
     });
   });
@@ -121,8 +194,34 @@ describe('DuesConfigService', () => {
       expect(prisma.billConfiguration.update).toHaveBeenCalledWith({
         where: { id: 'cfg-1' },
         data: { amount: 120, itemName: 'Dues' },
+        include: ACCOUNT_INCLUDE,
       });
       expect(result.id).toBe('cfg-1');
+    });
+
+    it('detaches the collection account when given an explicit null', async () => {
+      prisma.billConfiguration.findFirst.mockResolvedValue({
+        id: 'cfg-1',
+        year: ACTIVE_YEAR,
+        itemName: 'Dues',
+      });
+      prisma.billConfiguration.update.mockResolvedValue({ id: 'cfg-1' });
+
+      await service.update(
+        ACTIVE_YEAR,
+        'Dues',
+        { paymentAccountId: null },
+        activeUser,
+      );
+
+      // null skips the existence check (nothing to validate) …
+      expect(prisma.paymentAccount.findUnique).not.toHaveBeenCalled();
+      // … but is still written through, clearing the link.
+      expect(prisma.billConfiguration.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ paymentAccountId: null }),
+        }),
+      );
     });
   });
 
@@ -164,6 +263,7 @@ describe('DuesConfigService', () => {
 
       expect(prisma.billConfiguration.findFirst).toHaveBeenCalledWith({
         where: { year: '2025/2026', itemName: 'Annual Dues' },
+        include: ACCOUNT_INCLUDE,
       });
     });
 
@@ -199,6 +299,7 @@ describe('DuesConfigService', () => {
           isActive: true,
         },
         orderBy: { year: 'desc' },
+        include: ACCOUNT_INCLUDE,
       });
     });
   });
