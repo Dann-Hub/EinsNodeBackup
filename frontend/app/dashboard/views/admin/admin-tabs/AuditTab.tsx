@@ -41,7 +41,7 @@ interface MetaData {
 }
 
 // --- CONSTANTS ---
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+const BASE_URL = process.env.NEXT_PUBLIC_BACKEND_API_URL
 const API_PATH = '/api'; // FIX: Your NestJS setGlobalPrefix('api')
 
 const AuditLogDashboard = () => {
