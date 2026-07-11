@@ -156,7 +156,10 @@ export class PaymentsService {
         year: { equals: academicYear.trim(), mode: 'insensitive' },
       },
     });
-    return config ? Number(config.amount) : null;
+    // A bill with a null amount has no configured price — treat it as "no
+    // expected amount" rather than 0, which would otherwise mark every payment
+    // (including a 0 charge) as FULL.
+    return config && config.amount !== null ? Number(config.amount) : null;
   }
 
   /**
@@ -519,7 +522,10 @@ export class PaymentsService {
 
     const workbook = new Workbook();
     const worksheet = workbook.addWorksheet('Payments Report');
-    const EXCEL_PASSWORD = String(process.env.FILE_PASSWORD);
+    // Falling back to String(undefined) would protect the sheet with the
+    // literal password "undefined" when FILE_PASSWORD is unset — use an empty
+    // string (no protection) instead of a guessable one.
+    const EXCEL_PASSWORD = process.env.FILE_PASSWORD || '';
 
     worksheet.columns = [
       { header: 'Receipt No', key: 'receipt', width: 15 },
@@ -1248,9 +1254,14 @@ export class PaymentsService {
   }) {
     const { academicYear, paymentType, debtType } = filters;
 
-    // 1. Get the configuration for the expected amount
+    // 1. Get the configuration for the expected amount. Case-insensitive on
+    // itemName to match how payments are recorded/aggregated elsewhere — an
+    // exact match here silently 404s when the stored casing differs.
     const config = await this.prisma.billConfiguration.findFirst({
-      where: { year: academicYear, itemName: paymentType },
+      where: {
+        year: academicYear,
+        itemName: { equals: paymentType, mode: 'insensitive' },
+      },
     });
     if (!config)
       throw new NotFoundException(
@@ -1258,10 +1269,14 @@ export class PaymentsService {
       );
 
     // 2. Fetch members and their payments for this specific item/year
+    // (case-insensitive on paymentType, consistent with the config lookup).
     const members = await this.prisma.member.findMany({
       include: {
         payments: {
-          where: { paymentType, academicYear },
+          where: {
+            paymentType: { equals: paymentType, mode: 'insensitive' },
+            academicYear,
+          },
         },
       },
     });
@@ -1354,6 +1369,39 @@ export class PaymentsService {
       billConfig?.paymentAccount && billConfig.paymentAccount.isActive
         ? billConfig.paymentAccount
         : null;
+
+    // SECURITY: the amount is client-supplied and this endpoint is public, so
+    // cap it server-side against the bill's outstanding balance. Without this
+    // a payer could charge a token amount and — via the FULL/PARTIAL status
+    // now derived at record time — still be recorded against the bill.
+    // Skipped when there's no priced bill (e.g. donations), which are
+    // legitimately open-ended.
+    if (billConfig && billConfig.amount !== null) {
+      const expected = Number(billConfig.amount);
+      const prior = await this.prisma.payment.aggregate({
+        where: {
+          memberId: member.id,
+          paymentType: { equals: dto.paymentType.trim(), mode: 'insensitive' },
+          academicYear: {
+            equals: dto.academicYear.trim(),
+            mode: 'insensitive',
+          },
+        },
+        _sum: { amount: true },
+      });
+      const outstanding = expected - Number(prior._sum.amount || 0);
+      if (outstanding <= 0) {
+        throw new BadRequestException(
+          `This bill (${billConfig.itemName}, ${billConfig.year}) is already fully paid.`,
+        );
+      }
+      // Tolerate a one-pesewa rounding gap so an exact "pay full" isn't rejected.
+      if (Number(dto.amount) > outstanding + 0.01) {
+        throw new BadRequestException(
+          `Amount exceeds the outstanding balance of GHS ${outstanding.toFixed(2)} for ${billConfig.itemName} (${billConfig.year}).`,
+        );
+      }
+    }
 
     // 3. Await the Paystack response so we can log the generated reference
     const paystackResponse = await this.paystackService.initialize(
@@ -1569,6 +1617,35 @@ export class PaymentsService {
     }
     const split = this.computeSplit(data);
 
+    // Derive FULL vs PARTIAL the same way the manual create() path does:
+    // sum what this member has already paid toward this bill (type + year),
+    // add this charge, and compare to the bill's configured amount. Without
+    // this the schema default (FULL) was applied to every online payment, so
+    // an underpayment showed as fully paid. When there's no priced bill for
+    // the type/year (e.g. donations), leave it at FULL — there's nothing to
+    // be short of.
+    let paymentStatus: PaymentStatus = PaymentStatus.FULL;
+    if (paymentType && academicYear) {
+      const expected = await this.getExpectedAmount(
+        paymentType,
+        academicYear,
+        this.prisma,
+      );
+      if (expected !== null) {
+        const prior = await this.prisma.payment.aggregate({
+          where: {
+            memberId: memberProfile.id,
+            paymentType: { equals: paymentType.trim(), mode: 'insensitive' },
+            academicYear: { equals: academicYear.trim(), mode: 'insensitive' },
+          },
+          _sum: { amount: true },
+        });
+        const totalAfter = Number(prior._sum.amount || 0) + rawAmount;
+        paymentStatus =
+          totalAfter >= expected ? PaymentStatus.FULL : PaymentStatus.PARTIAL;
+      }
+    }
+
     // 4. Create Payment. The unique index on transactionId is the real
     // race guard: if the webhook and the callback confirmation both pass
     // the findUnique check above, the loser's insert throws P2002 and we
@@ -1580,6 +1657,7 @@ export class PaymentsService {
           amount: rawAmount,
           paymentType: paymentType,
           academicYear: academicYear,
+          paymentStatus,
           purpose: purpose,
           paymentMethod: 'ONLINE',
           paymentChannel: paymentChannel,

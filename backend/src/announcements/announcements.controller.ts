@@ -55,8 +55,11 @@ export class AnnouncementsController {
     return this.announcementsService.getPublished();
   }
 
-  // ALL USERS: Can read a specific announcement
+  // Fetch a single announcement by id, including unpublished drafts — so it's
+  // gated like the list route rather than left open to any logged-in member.
+  // The public homepage reads drafts-excluded data from GET /published.
   @Get(':id')
+  @Can('announcements.create', 'announcements.publish')
   findOne(@Param('id') id: string) {
     return this.announcementsService.findOne(id);
   }

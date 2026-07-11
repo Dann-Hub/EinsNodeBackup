@@ -28,7 +28,7 @@ describe('PaymentsService', () => {
     };
     member: { findFirst: jest.Mock };
     user: { findUnique: jest.Mock; findFirst: jest.Mock };
-    billConfiguration: { findMany: jest.Mock };
+    billConfiguration: { findMany: jest.Mock; findFirst: jest.Mock };
     paymentAccount: { findUnique: jest.Mock };
     $transaction: jest.Mock;
     $queryRaw: jest.Mock;
@@ -85,11 +85,16 @@ describe('PaymentsService', () => {
           amount: data.amount,
           receiptNumber: data.receiptNumber,
           transactionId: data.transactionId,
+          paymentStatus: data.paymentStatus,
         })),
       },
       member: { findFirst: jest.fn() },
       user: { findUnique: jest.fn(), findFirst: jest.fn() },
-      billConfiguration: { findMany: jest.fn().mockResolvedValue([]) },
+      billConfiguration: {
+        findMany: jest.fn().mockResolvedValue([]),
+        // Default: no priced bill, so recordVerifiedPayment leaves status FULL.
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
       paymentAccount: { findUnique: jest.fn().mockResolvedValue(null) },
       $transaction: jest
         .fn()
@@ -505,6 +510,28 @@ describe('PaymentsService', () => {
       // Not a split charge — no subaccount lookup, no account link.
       expect(prisma.paymentAccount.findUnique).not.toHaveBeenCalled();
       expect(data.paymentAccount).toBeUndefined();
+    });
+
+    it('records an online underpayment as PARTIAL, not the FULL default', async () => {
+      // Bill is priced at GHS 100; this charge is GHS 50 with no prior history.
+      prisma.billConfiguration.findFirst.mockResolvedValue({ amount: '100' });
+      prisma.payment.aggregate.mockResolvedValue({ _sum: { amount: null } });
+
+      await service.recordVerifiedPayment(paystackTxn);
+
+      const data = prisma.payment.create.mock.calls[0][0].data;
+      expect(data.paymentStatus).toBe(PaymentStatus.PARTIAL);
+    });
+
+    it('records an online payment that clears the balance as FULL', async () => {
+      // Bill is GHS 100; GHS 60 already paid + this GHS 50 charge clears it.
+      prisma.billConfiguration.findFirst.mockResolvedValue({ amount: '100' });
+      prisma.payment.aggregate.mockResolvedValue({ _sum: { amount: '60' } });
+
+      await service.recordVerifiedPayment(paystackTxn);
+
+      const data = prisma.payment.create.mock.calls[0][0].data;
+      expect(data.paymentStatus).toBe(PaymentStatus.FULL);
     });
 
     it('links a split charge to the local account matching its subaccount', async () => {
