@@ -170,7 +170,7 @@ A single dues/donation/fee transaction.
 | `transactionReference` | String? | client/offline reference |
 | `transactionId` | String? | Paystack transaction reference |
 | `notes` | String? | |
-| `metadata` | Json? | unused by current service code |
+| `metadata` | Json? | for Paystack-recorded split charges, holds `{ split: { gatewayFee, platformShare, subaccountShare, estimated } }` (GHS), computed at record time from Paystack's `fees_split` (or estimated from the subaccount percentage); otherwise unused |
 | `recordedById` | String? | FK → `User.id` (relation `"RecordedPayments"`) |
 | `paymentAccountId` | String? | FK → `PaymentAccount.id`, `onDelete: SetNull`; which subaccount the charge settled into, stamped at record time from Paystack's `subaccount` payload. Null for manual/offline payments and online rows recorded before the column existed. |
 | `paymentDate` | DateTime | default `now()` |

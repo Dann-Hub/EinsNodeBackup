@@ -13,7 +13,7 @@ import { ActiveUserPayload } from '../common/types/active-user.type';
 import { CreatePaymentAccountDto } from './dto/create-payment-account.dto';
 import { UpdatePaymentAccountDto } from './dto/update-payment-account.dto';
 import { BankChannel } from './dto/list-banks-query.dto';
-import { PaystackSettlement } from '../payments/payments.types';
+import { PaymentSplit, PaystackSettlement } from '../payments/payments.types';
 
 const GHANA_CURRENCY = 'GHS';
 // The platform's cut on every split payment is fixed; it is not
@@ -25,6 +25,9 @@ const SUBACCOUNT_PERCENTAGE_CHARGE = 5;
 // round-trips (1,000 batches ≈ years of weekly payouts).
 const SETTLEMENT_PAGE_SIZE = 100;
 const MAX_SETTLEMENT_PAGES = 10;
+
+// Cents-precision rounding for GHS sums built up in floating point.
+const roundMoney = (value: number) => Math.round(value * 100) / 100;
 
 @Injectable()
 export class PaymentAccountsService {
@@ -90,23 +93,41 @@ export class PaymentAccountsService {
   }
 
   /**
-   * Headline numbers for the account detail page: gross volume charged into
-   * the subaccount (from our own payment records) next to what Paystack has
-   * actually paid out (from their settlement API). The two are deliberately
-   * different bases — settlements are net of Paystack fees and the platform's
-   * percentage cut, so "received minus settled" is not meant to reach zero.
+   * Headline numbers for the account detail page. `netReceived` — the sum of
+   * what the subaccount was actually owed per charge, after the gateway fee
+   * and the platform's percentage cut — is the figure comparable to what
+   * Paystack's settlement API reports paid out / pending; `totalReceived` is
+   * the gross charge volume. Splits stored per payment at record time are
+   * exact; rows without one are reconstructed from the account's current
+   * percentage (`hasEstimates` flags when any were).
    */
   async getStats(id: string) {
     const account = await this.getAccountOrThrow(id);
 
-    const [received, settlements] = await Promise.all([
-      this.prisma.payment.aggregate({
+    const [payments, settlements] = await Promise.all([
+      this.prisma.payment.findMany({
         where: await this.transactionsWhere(id),
-        _sum: { amount: true },
-        _count: true,
+        select: { amount: true, metadata: true },
       }),
       this.fetchAllSettlements(account.subaccountCode),
     ]);
+
+    let totalReceived = 0;
+    let netReceived = 0;
+    let gatewayFees = 0;
+    let platformShare = 0;
+    let hasEstimates = false;
+    for (const payment of payments) {
+      const gross = Number(payment.amount);
+      const split =
+        this.readStoredSplit(payment.metadata) ??
+        this.estimateSplit(gross, account.percentageCharge);
+      totalReceived += gross;
+      netReceived += split.subaccountShare;
+      gatewayFees += split.gatewayFee ?? 0;
+      platformShare += split.platformShare;
+      if (split.estimated) hasEstimates = true;
+    }
 
     let totalSettled = 0;
     let settledCount = 0;
@@ -134,8 +155,14 @@ export class PaymentAccountsService {
     }
 
     return {
-      totalReceived: Number(received._sum.amount ?? 0),
-      transactionCount: received._count,
+      totalReceived: roundMoney(totalReceived),
+      netReceived: roundMoney(netReceived),
+      gatewayFees: roundMoney(gatewayFees),
+      // For estimated rows the gateway fee is unknown and stays inside the
+      // platform share, so this can slightly overstate the platform's take.
+      platformShare: roundMoney(platformShare),
+      hasEstimates,
+      transactionCount: payments.length,
       // Null when Paystack's settlement API was unreachable, so the UI can
       // say "unavailable" instead of a misleading zero.
       settlements: settlements
@@ -184,7 +211,7 @@ export class PaymentAccountsService {
 
   /** One page of the payments charged into the account, newest first. */
   async listTransactions(id: string, page = 1, perPage = 20) {
-    await this.getAccountOrThrow(id);
+    const account = await this.getAccountOrThrow(id);
     const where = await this.transactionsWhere(id);
 
     const [total, payments] = await this.prisma.$transaction([
@@ -208,13 +235,52 @@ export class PaymentAccountsService {
     ]);
 
     return {
-      data: payments,
+      data: payments.map((payment) => ({
+        ...payment,
+        split:
+          this.readStoredSplit(payment.metadata) ??
+          this.estimateSplit(Number(payment.amount), account.percentageCharge),
+      })),
       meta: {
         total,
         page,
         perPage,
         pageCount: Math.max(1, Math.ceil(total / perPage)),
       },
+    };
+  }
+
+  /** The split recorded on the payment at charge time, if any. */
+  private readStoredSplit(metadata: Prisma.JsonValue): PaymentSplit | null {
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+      return null;
+    }
+    const split = (metadata as { split?: unknown }).split;
+    if (!split || typeof split !== 'object' || Array.isArray(split)) {
+      return null;
+    }
+    const s = split as Record<string, unknown>;
+    if (typeof s.subaccountShare !== 'number') return null;
+    return {
+      gatewayFee: typeof s.gatewayFee === 'number' ? s.gatewayFee : null,
+      platformShare: typeof s.platformShare === 'number' ? s.platformShare : 0,
+      subaccountShare: s.subaccountShare,
+      estimated: s.estimated === true,
+    };
+  }
+
+  /**
+   * Fallback for rows recorded before splits were stored: the subaccount's
+   * cut is a clean (100 − percentage)% of gross, but the gateway fee is
+   * unknown, so it stays inside the platform share.
+   */
+  private estimateSplit(gross: number, percentageCharge: number): PaymentSplit {
+    const subaccountShare = roundMoney(gross * (1 - percentageCharge / 100));
+    return {
+      gatewayFee: null,
+      platformShare: roundMoney(gross - subaccountShare),
+      subaccountShare,
+      estimated: true,
     };
   }
 
@@ -294,7 +360,10 @@ export class PaymentAccountsService {
   /**
    * Paystack sets is_verified on their side once they've confirmed the
    * settlement account; there's no webhook for it, so we poll their
-   * subaccount endpoint on every list/fetch and reconcile our copy.
+   * subaccount endpoint on every list/fetch and reconcile our copy. The
+   * percentage charge is reconciled the same way — accounts created outside
+   * this app (or edited on the Paystack dashboard) can differ from the fixed
+   * 5%, and estimated transaction splits depend on the true value.
    */
   private async syncVerification(
     account: Prisma.PaymentAccountGetPayload<object>,
@@ -304,10 +373,20 @@ export class PaymentAccountsService {
         account.subaccountCode,
       );
 
-      if (remote.is_verified !== account.isVerified) {
+      const remotePercentage =
+        typeof remote.percentage_charge === 'number'
+          ? remote.percentage_charge
+          : account.percentageCharge;
+      if (
+        remote.is_verified !== account.isVerified ||
+        remotePercentage !== account.percentageCharge
+      ) {
         return await this.prisma.paymentAccount.update({
           where: { id: account.id },
-          data: { isVerified: remote.is_verified },
+          data: {
+            isVerified: remote.is_verified,
+            percentageCharge: remotePercentage,
+          },
         });
       }
     } catch (error) {

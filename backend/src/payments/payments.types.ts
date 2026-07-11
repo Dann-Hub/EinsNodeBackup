@@ -141,9 +141,33 @@ export interface PaystackTransactionData {
   };
   // Present when the charge was split into a subaccount; both the
   // charge.success webhook payload and the verify response carry it.
-  subaccount?: { subaccount_code?: string } | null;
+  subaccount?: {
+    subaccount_code?: string;
+    percentage_charge?: number;
+  } | null;
+  // Paystack's charge on the transaction, in subunits.
+  fees?: number | null;
+  // How the money was divided on a split charge. Paystack serializes this
+  // as a JSON *string* on some endpoints (e.g. GET /transaction) and as an
+  // object on others, so both are accepted. Keys in subunits:
+  // { paystack, integration, subaccount, params: {...} }.
+  fees_split?: string | Record<string, unknown> | null;
   // Include this so TS doesn't complain about other Paystack fields
   [key: string]: unknown;
+}
+
+/**
+ * GHS money breakdown of a split charge, stored in Payment.metadata.split
+ * at record time: what Paystack kept (gateway fee), what stayed in the main
+ * integration balance (platform share), and what the subaccount actually
+ * received. `estimated` is true when it was reconstructed from the
+ * subaccount percentage instead of Paystack's own fees_split.
+ */
+export interface PaymentSplit {
+  gatewayFee: number | null;
+  platformShare: number;
+  subaccountShare: number;
+  estimated: boolean;
 }
 
 export interface PaystackWebhookEvent {

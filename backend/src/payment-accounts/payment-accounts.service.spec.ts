@@ -235,6 +235,28 @@ describe('PaymentAccountsService', () => {
       expect(result[0].isVerified).toBe(true);
     });
 
+    it('reconciles percentageCharge when Paystack disagrees', async () => {
+      prisma.paymentAccount.findMany.mockResolvedValue([
+        {
+          id: 'acct-1',
+          subaccountCode: 'ACCT_test123',
+          isVerified: true,
+          percentageCharge: 5,
+        },
+      ]);
+      paystackService.getSubaccount.mockResolvedValue({
+        is_verified: true,
+        percentage_charge: 30,
+      });
+
+      await service.findAll();
+
+      expect(prisma.paymentAccount.update).toHaveBeenCalledWith({
+        where: { id: 'acct-1' },
+        data: { isVerified: true, percentageCharge: 30 },
+      });
+    });
+
     it('keeps the local row when the Paystack sync call fails', async () => {
       const account = {
         id: 'acct-1',
@@ -252,7 +274,11 @@ describe('PaymentAccountsService', () => {
   });
 
   describe('getStats', () => {
-    const account = { id: 'acct-1', subaccountCode: 'ACCT_test123' };
+    const account = {
+      id: 'acct-1',
+      subaccountCode: 'ACCT_test123',
+      percentageCharge: 30,
+    };
 
     const settlement = (
       status: string,
@@ -280,10 +306,22 @@ describe('PaymentAccountsService', () => {
     });
 
     it('sums received payments and splits settlements into settled vs pending', async () => {
-      prisma.payment.aggregate.mockResolvedValue({
-        _sum: { amount: '350.50' },
-        _count: 7,
-      });
+      prisma.payment.findMany.mockResolvedValue([
+        // Exact split stored at record time.
+        {
+          amount: '120',
+          metadata: {
+            split: {
+              gatewayFee: 2.34,
+              platformShare: 33.66,
+              subaccountShare: 84,
+              estimated: false,
+            },
+          },
+        },
+        // Legacy row: no stored split, estimated from percentageCharge (30%).
+        { amount: '100', metadata: null },
+      ]);
       paystackService.listSettlements.mockResolvedValue({
         status: true,
         message: 'ok',
@@ -299,8 +337,12 @@ describe('PaymentAccountsService', () => {
 
       const stats = await service.getStats('acct-1');
 
-      expect(stats.totalReceived).toBe(350.5);
-      expect(stats.transactionCount).toBe(7);
+      expect(stats.totalReceived).toBe(220);
+      expect(stats.netReceived).toBe(154); // 84 exact + 70 estimated
+      expect(stats.gatewayFees).toBe(2.34); // legacy row's fee is unknown
+      expect(stats.platformShare).toBe(63.66); // 33.66 exact + 30 estimated
+      expect(stats.hasEstimates).toBe(true);
+      expect(stats.transactionCount).toBe(2);
       expect(stats.settlements).toEqual({
         totalSettled: 150,
         settledCount: 2,
@@ -313,6 +355,27 @@ describe('PaymentAccountsService', () => {
         page: 1,
         perPage: 100,
       });
+    });
+
+    it('reports hasEstimates false when every row carries a stored split', async () => {
+      prisma.payment.findMany.mockResolvedValue([
+        {
+          amount: '120',
+          metadata: {
+            split: {
+              gatewayFee: 2.34,
+              platformShare: 33.66,
+              subaccountShare: 84,
+              estimated: false,
+            },
+          },
+        },
+      ]);
+
+      const stats = await service.getStats('acct-1');
+
+      expect(stats.netReceived).toBe(84);
+      expect(stats.hasEstimates).toBe(false);
     });
 
     it('walks Paystack pagination until the last page', async () => {
@@ -355,7 +418,7 @@ describe('PaymentAccountsService', () => {
 
       await service.getStats('acct-1');
 
-      expect(prisma.payment.aggregate).toHaveBeenCalledWith({
+      expect(prisma.payment.findMany).toHaveBeenCalledWith({
         where: {
           OR: [
             { paymentAccountId: 'acct-1' },
@@ -367,8 +430,7 @@ describe('PaymentAccountsService', () => {
             },
           ],
         },
-        _sum: { amount: true },
-        _count: true,
+        select: { amount: true, metadata: true },
       });
     });
   });
@@ -417,15 +479,44 @@ describe('PaymentAccountsService', () => {
   });
 
   describe('listTransactions', () => {
-    it('pages the account’s payments newest-first with member info', async () => {
+    it('pages the account’s payments newest-first with member info and a split per row', async () => {
       prisma.paymentAccount.findUnique.mockResolvedValue({
         id: 'acct-1',
         subaccountCode: 'ACCT_test123',
+        percentageCharge: 5,
       });
       prisma.payment.count.mockResolvedValue(41);
-      prisma.payment.findMany.mockResolvedValue([{ id: 'pay-1' }]);
+      prisma.payment.findMany.mockResolvedValue([
+        // Stored split wins; legacy row falls back to a 5% estimate.
+        {
+          id: 'pay-1',
+          amount: '120',
+          metadata: {
+            split: {
+              gatewayFee: 2.34,
+              platformShare: 33.66,
+              subaccountShare: 84,
+              estimated: false,
+            },
+          },
+        },
+        { id: 'pay-2', amount: '50', metadata: null },
+      ]);
 
       const result = await service.listTransactions('acct-1', 2, 20);
+
+      expect(result.data[0].split).toEqual({
+        gatewayFee: 2.34,
+        platformShare: 33.66,
+        subaccountShare: 84,
+        estimated: false,
+      });
+      expect(result.data[1].split).toEqual({
+        gatewayFee: null,
+        platformShare: 2.5,
+        subaccountShare: 47.5,
+        estimated: true,
+      });
 
       expect(prisma.payment.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
