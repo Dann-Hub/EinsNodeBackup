@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import Navbar from '@/components/Navbar';
 import AdminSidebar from './components/AdminSidebar';
+import AdminTopbar from './components/AdminTopbar';
 import Sidebar from './views/member/components/SideBarTab';
 
 // Nested/admin-only sections (prefix match; trailing slash keeps these
@@ -77,12 +78,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     if (isAdmin) {
         return (
-            <div className="h-screen flex flex-col bg-gray-50">
-                <Navbar />
-                <div className="relative flex-1 min-h-0 bg-panel text-ink flex overflow-hidden select-none">
-                    <AdminSidebar />
-                    <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-                        <main className="flex-1 p-6 md:p-8 lg:p-10 select-text max-w-7xl w-full mx-auto">
+            <div className="relative h-screen flex bg-panel text-ink overflow-hidden select-none">
+                <AdminSidebar />
+                <div className="flex-1 flex flex-col min-w-0">
+                    <AdminTopbar />
+                    <div className="flex-1 min-h-0 overflow-y-auto">
+                        <main className="p-6 md:p-8 lg:p-10 select-text max-w-7xl w-full mx-auto">
                             {children}
                         </main>
                     </div>

@@ -299,29 +299,29 @@ export default function EventsTab() {
 
     // --- Render States ---
     if (error) {
-        return <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700 border border-red-200">{error}</div>;
+        return <div className="rounded-md bg-red-50 p-4 text-sm text-red-700 border border-red-200">{error}</div>;
     }
 
     if (loading) {
         return (
-            <div className="text-center py-20 text-slate-500 font-semibold tracking-wide flex flex-col items-center gap-3">
-                <div className="w-6 h-6 border-2 border-t-[#facc15] border-transparent rounded-full animate-spin" />
+            <div className="text-center py-20 text-ink-muted font-semibold tracking-wide flex flex-col items-center gap-3">
+                <div className="w-6 h-6 border-2 border-t-amber-accent border-transparent rounded-full animate-spin" />
                 <span>Syncing event schedules...</span>
             </div>
         );
     }
 
     return (
-        <div className="space-y-8 animate-in fade-in slide-in-from-bottom-3 duration-500">
+        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-3 duration-500">
             {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-2">
-                <div className="flex flex-col gap-1.5">
-                    <h1 className="text-3xl font-black text-[#091530] tracking-tight">Events Management</h1>
-                    <p className="text-slate-500 text-sm">Plan, publish, and track association events.</p>
+            <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+                <div>
+                    <h1 className="font-display text-3xl font-bold text-ink tracking-tight">Events Management</h1>
+                    <p className="text-ink-muted mt-1 text-sm">Plan, publish, and track association events.</p>
                 </div>
                 <button
                     onClick={openCreateModal}
-                    className="px-5 py-3 bg-[#091530] text-white rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg hover:bg-[#0d1f45] transition-all active:scale-95 w-fit"
+                    className="px-6 py-2.5 bg-navy-950 text-ink-inverse rounded-md font-bold text-sm hover:bg-navy-900 transition-all w-fit"
                 >
                     <FontAwesomeIcon icon={faPlus} className="mr-2" />
                     Create Event
@@ -330,7 +330,7 @@ export default function EventsTab() {
 
             {/* Stat Cards */}
             {stats && (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 animate-in fade-in duration-500" style={{ animationDelay: '100ms' }}>
+                <div className="grid grid-cols-1 gap-px bg-line border border-line rounded-md overflow-hidden sm:grid-cols-2 lg:grid-cols-4 animate-in fade-in duration-500" style={{ animationDelay: '100ms' }}>
                     <StatCard title="TOTAL EVENTS" value={stats.totalEvents} subtitle="All events on record" />
                     <StatCard title="UPCOMING" value={stats.upcomingEvents} subtitle="Scheduled for the future" />
                     <StatCard title="PAST" value={stats.pastEvents} subtitle="Completed events" />
@@ -339,15 +339,15 @@ export default function EventsTab() {
             )}
 
             {/* Filter Tabs */}
-            <div className="flex gap-2 bg-white border border-slate-200/80 rounded-xl p-1.5 w-fit shadow-sm">
+            <div className="flex gap-1.5">
                 {(['ALL', 'UPCOMING', 'PAST'] as EventFilter[]).map((f) => (
                     <button
                         key={f}
                         onClick={() => setFilter(f)}
-                        className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest transition-colors ${
+                        className={`px-4 py-2 rounded-md text-xs font-bold uppercase tracking-widest transition-colors ${
                             filter === f
-                                ? 'bg-[#091530] text-white shadow-sm'
-                                : 'text-slate-500 hover:text-[#091530] hover:bg-slate-50'
+                                ? 'bg-navy-950 text-ink-inverse'
+                                : 'text-ink-muted hover:text-ink hover:bg-panel-alt'
                         }`}
                     >
                         {f === 'ALL' ? 'All' : f === 'UPCOMING' ? 'Upcoming' : 'Past'}
@@ -356,24 +356,24 @@ export default function EventsTab() {
             </div>
 
             {/* Events List */}
-            <div className="overflow-hidden rounded-2xl bg-white shadow-sm border border-slate-200/80 animate-in fade-in duration-500" style={{ animationDelay: '200ms' }}>
+            <div className="overflow-hidden rounded-md bg-card border border-line animate-in fade-in duration-500" style={{ animationDelay: '200ms' }}>
                 {filteredEvents.length > 0 ? (
                     <div className="overflow-x-auto">
-                        <table className="min-w-full divide-y divide-slate-100">
-                            <thead className="bg-slate-50/80">
-                            <tr>
-                                <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-widest">Event</th>
-                                <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-widest">Venue</th>
-                                <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-widest">Date & Time</th>
-                                <th scope="col" className="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-widest">Status</th>
-                                <th scope="col" className="px-6 py-4 text-right text-xs font-bold text-slate-500 uppercase tracking-widest">Actions</th>
+                        <table className="min-w-full">
+                            <thead>
+                            <tr className="bg-panel-alt">
+                                <th scope="col" className="px-6 py-3.5 text-left text-[11px] font-bold text-ink-faint uppercase tracking-wider">Event</th>
+                                <th scope="col" className="px-6 py-3.5 text-left text-[11px] font-bold text-ink-faint uppercase tracking-wider">Venue</th>
+                                <th scope="col" className="px-6 py-3.5 text-left text-[11px] font-bold text-ink-faint uppercase tracking-wider">Date & Time</th>
+                                <th scope="col" className="px-6 py-3.5 text-left text-[11px] font-bold text-ink-faint uppercase tracking-wider">Status</th>
+                                <th scope="col" className="px-6 py-3.5 text-right text-[11px] font-bold text-ink-faint uppercase tracking-wider">Actions</th>
                             </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100 bg-white">
+                            <tbody>
                             {filteredEvents.map((ev) => {
                                 const isUpcoming = new Date(ev.startDate).getTime() >= now;
                                 return (
-                                    <tr key={ev.id} className="hover:bg-slate-50/70 transition-colors">
+                                    <tr key={ev.id} className="border-t border-line-soft hover:bg-panel-alt/60 transition-colors">
                                         <td className="px-6 py-4">
                                             <div className="flex items-center gap-3">
                                                 {ev.thumbnailUrl ? (
@@ -381,44 +381,44 @@ export default function EventsTab() {
                                                     <img
                                                         src={ev.thumbnailUrl}
                                                         alt=""
-                                                        className="h-10 w-14 rounded-lg object-cover border border-slate-200 flex-shrink-0"
+                                                        className="h-10 w-14 rounded-md object-cover border border-line flex-shrink-0"
                                                     />
                                                 ) : (
-                                                    <div className="h-10 w-14 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center flex-shrink-0">
-                                                        <FontAwesomeIcon icon={faImage} className="text-slate-300 text-xs" />
+                                                    <div className="h-10 w-14 rounded-md bg-panel-alt border border-line flex items-center justify-center flex-shrink-0">
+                                                        <FontAwesomeIcon icon={faImage} className="text-ink-faint/50 text-xs" />
                                                     </div>
                                                 )}
                                                 <div className="min-w-0">
-                                                    <div className="text-sm font-semibold text-[#091530]">{ev.title}</div>
+                                                    <div className="text-sm font-semibold text-ink">{ev.title}</div>
                                                     {ev.description && (
-                                                        <div className="text-xs text-slate-400 mt-0.5 max-w-xs truncate">{ev.description}</div>
+                                                        <div className="text-xs text-ink-faint mt-0.5 max-w-xs truncate">{ev.description}</div>
                                                     )}
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-500">
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-ink-muted">
                                             {ev.venue ? (
                                                 <span className="inline-flex items-center gap-1.5">
-                                                    <FontAwesomeIcon icon={faMapMarkerAlt} className="text-slate-300 w-3 h-3" />
+                                                    <FontAwesomeIcon icon={faMapMarkerAlt} className="text-ink-faint/60 w-3 h-3" />
                                                     {ev.venue}
                                                 </span>
                                             ) : (
-                                                <span className="text-slate-300">—</span>
+                                                <span className="text-ink-faint/60">—</span>
                                             )}
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-500">
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-ink-muted">
                                             <span className="inline-flex items-center gap-1.5">
-                                                <FontAwesomeIcon icon={faClock} className="text-slate-300 w-3 h-3" />
+                                                <FontAwesomeIcon icon={faClock} className="text-ink-faint/60 w-3 h-3" />
                                                 {formatDateRange(ev.startDate, ev.endDate)}
                                             </span>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap">
                                             {isUpcoming ? (
-                                                <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-600 border border-emerald-100">
+                                                <span className="inline-flex items-center px-2.5 py-1 rounded text-[11px] font-bold uppercase bg-badge-green-bg text-badge-green-text">
                                                     Upcoming
                                                 </span>
                                             ) : (
-                                                <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-500 border border-slate-200">
+                                                <span className="inline-flex items-center px-2.5 py-1 rounded text-[11px] font-bold uppercase bg-panel-alt text-ink-muted border border-line">
                                                     Past
                                                 </span>
                                             )}
@@ -427,14 +427,14 @@ export default function EventsTab() {
                                             <div className="flex justify-end gap-1.5">
                                                 <button
                                                     onClick={() => openEditModal(ev)}
-                                                    className="h-8 w-8 rounded-lg flex items-center justify-center text-xs text-slate-400 hover:text-amber-500 hover:bg-amber-50 transition-all"
+                                                    className="h-8 w-8 rounded-md flex items-center justify-center text-xs text-ink-faint border border-transparent hover:border-line hover:text-ink transition-all"
                                                     title="Edit Event"
                                                 >
                                                     <FontAwesomeIcon icon={faEdit} />
                                                 </button>
                                                 <button
                                                     onClick={() => setEventToDelete(ev)}
-                                                    className="h-8 w-8 rounded-lg flex items-center justify-center text-xs text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all"
+                                                    className="h-8 w-8 rounded-md flex items-center justify-center text-xs text-ink-faint border border-transparent hover:border-line hover:text-danger transition-all"
                                                     title="Delete Event"
                                                 >
                                                     <FontAwesomeIcon icon={faTrash} />
@@ -449,8 +449,8 @@ export default function EventsTab() {
                     </div>
                 ) : (
                     <div className="py-20 text-center">
-                        <FontAwesomeIcon icon={faCalendarAlt} className="text-slate-200 text-4xl mb-4" />
-                        <p className="text-slate-400 font-bold text-sm">
+                        <FontAwesomeIcon icon={faCalendarAlt} className="text-ink-faint/30 text-4xl mb-4" />
+                        <p className="text-ink-muted font-bold text-sm">
                             {filter === 'ALL'
                                 ? 'No events created yet. Click "Create Event" to schedule one.'
                                 : filter === 'UPCOMING'
@@ -464,24 +464,24 @@ export default function EventsTab() {
             {/* Create / Edit Modal */}
             {isFormOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-slate-900/40 backdrop-blur-md">
-                    <div className="bg-white p-8 rounded-3xl w-full max-w-lg shadow-2xl relative max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200">
+                    <div className="bg-card p-8 rounded-lg border border-line w-full max-w-lg shadow-2xl relative max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200">
                         <button
                             onClick={() => !formLoading && setIsFormOpen(false)}
-                            className="absolute top-6 right-6 text-slate-300 hover:text-slate-900 transition-colors"
+                            className="absolute top-6 right-6 text-ink-faint hover:text-ink transition-colors"
                             disabled={formLoading}
                         >
                             <FontAwesomeIcon icon={faTimes} />
                         </button>
 
                         <div className="flex items-center gap-3 mb-6">
-                            <div className="h-10 w-10 bg-[#091530] text-white flex items-center justify-center rounded-xl shadow-md">
+                            <div className="h-10 w-10 bg-navy-950 text-amber-accent flex items-center justify-center rounded-md">
                                 <FontAwesomeIcon icon={editingEvent ? faEdit : faPlus} size="sm" />
                             </div>
                             <div>
-                                <h3 className="text-xl font-black text-slate-900">
+                                <h3 className="font-display text-xl font-bold text-ink">
                                     {editingEvent ? 'Edit Event' : 'Create New Event'}
                                 </h3>
-                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                <p className="text-[10px] font-bold text-ink-faint uppercase tracking-widest">
                                     Association Event Scheduling
                                 </p>
                             </div>
@@ -489,14 +489,14 @@ export default function EventsTab() {
 
                         <form onSubmit={handleSubmit} className="space-y-5" noValidate>
                             <div className="space-y-1.5">
-                                <label className="text-[11px] font-black uppercase text-slate-400 ml-1">
+                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">
                                     Event Title <span className="text-red-400">*</span>
                                 </label>
                                 <input
                                     required
                                     autoFocus
                                     maxLength={100}
-                                    className={`w-full bg-slate-50 border rounded-xl px-4 py-3 focus:ring-4 focus:ring-[#091530]/10 focus:border-[#091530] transition-all outline-none text-sm font-semibold ${formErrors.title ? 'border-red-300' : 'border-slate-200'}`}
+                                    className={`w-full bg-panel border rounded-md px-4 py-3 focus:border-navy-900 transition-all outline-none text-sm font-semibold ${formErrors.title ? 'border-red-300' : 'border-line'}`}
                                     placeholder="e.g. Annual General Meeting"
                                     value={formValues.title}
                                     onChange={(e) => setFormValues({ ...formValues, title: e.target.value })}
@@ -505,11 +505,11 @@ export default function EventsTab() {
                             </div>
 
                             <div className="space-y-1.5">
-                                <label className="text-[11px] font-black uppercase text-slate-400 ml-1">Description</label>
+                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Description</label>
                                 <textarea
                                     rows={3}
                                     maxLength={500}
-                                    className={`w-full bg-slate-50 border rounded-xl px-4 py-3 focus:ring-4 focus:ring-[#091530]/10 focus:border-[#091530] transition-all outline-none text-sm resize-none ${formErrors.description ? 'border-red-300' : 'border-slate-200'}`}
+                                    className={`w-full bg-panel border rounded-md px-4 py-3 focus:border-navy-900 transition-all outline-none text-sm resize-none ${formErrors.description ? 'border-red-300' : 'border-line'}`}
                                     placeholder="Brief details about the event (optional)"
                                     value={formValues.description}
                                     onChange={(e) => setFormValues({ ...formValues, description: e.target.value })}
@@ -518,14 +518,14 @@ export default function EventsTab() {
                                     {formErrors.description
                                         ? <p className="text-xs text-red-500">{formErrors.description}</p>
                                         : <span />}
-                                    <p className="text-[10px] text-slate-400 font-semibold">{formValues.description.length}/500</p>
+                                    <p className="text-[10px] text-ink-faint font-semibold">{formValues.description.length}/500</p>
                                 </div>
                             </div>
 
                             <div className="space-y-1.5">
-                                <label className="text-[11px] font-black uppercase text-slate-400 ml-1">Venue</label>
+                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Venue</label>
                                 <input
-                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:ring-4 focus:ring-[#091530]/10 focus:border-[#091530] transition-all outline-none text-sm"
+                                    className="w-full bg-panel border border-line rounded-md px-4 py-3 focus:border-navy-900 transition-all outline-none text-sm"
                                     placeholder="e.g. Main Auditorium (optional)"
                                     value={formValues.venue}
                                     onChange={(e) => setFormValues({ ...formValues, venue: e.target.value })}
@@ -534,23 +534,23 @@ export default function EventsTab() {
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div className="space-y-1.5">
-                                    <label className="text-[11px] font-black uppercase text-slate-400 ml-1">
+                                    <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">
                                         Starts <span className="text-red-400">*</span>
                                     </label>
                                     <input
                                         required
                                         type="datetime-local"
-                                        className={`w-full bg-slate-50 border rounded-xl px-4 py-3 focus:ring-4 focus:ring-[#091530]/10 focus:border-[#091530] transition-all outline-none text-sm ${formErrors.startDate ? 'border-red-300' : 'border-slate-200'}`}
+                                        className={`w-full bg-panel border rounded-md px-4 py-3 focus:border-navy-900 transition-all outline-none text-sm ${formErrors.startDate ? 'border-red-300' : 'border-line'}`}
                                         value={formValues.startDate}
                                         onChange={(e) => setFormValues({ ...formValues, startDate: e.target.value })}
                                     />
                                     {formErrors.startDate && <p className="text-xs text-red-500 ml-1">{formErrors.startDate}</p>}
                                 </div>
                                 <div className="space-y-1.5">
-                                    <label className="text-[11px] font-black uppercase text-slate-400 ml-1">Ends</label>
+                                    <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Ends</label>
                                     <input
                                         type="datetime-local"
-                                        className={`w-full bg-slate-50 border rounded-xl px-4 py-3 focus:ring-4 focus:ring-[#091530]/10 focus:border-[#091530] transition-all outline-none text-sm ${formErrors.endDate ? 'border-red-300' : 'border-slate-200'}`}
+                                        className={`w-full bg-panel border rounded-md px-4 py-3 focus:border-navy-900 transition-all outline-none text-sm ${formErrors.endDate ? 'border-red-300' : 'border-line'}`}
                                         value={formValues.endDate}
                                         onChange={(e) => setFormValues({ ...formValues, endDate: e.target.value })}
                                     />
@@ -559,33 +559,33 @@ export default function EventsTab() {
                             </div>
 
                             <div className="space-y-1.5">
-                                <label className="text-[11px] font-black uppercase text-slate-400 ml-1">Thumbnail</label>
+                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Thumbnail</label>
                                 <div className="flex items-center gap-3">
                                     {(thumbnailFile || editingEvent?.thumbnailUrl) && (
                                         /* eslint-disable-next-line @next/next/no-img-element */
                                         <img
                                             src={thumbnailFile ? URL.createObjectURL(thumbnailFile) : editingEvent!.thumbnailUrl!}
                                             alt="Thumbnail preview"
-                                            className="h-14 w-20 rounded-xl object-cover border border-slate-200 flex-shrink-0"
+                                            className="h-14 w-20 rounded-md object-cover border border-line flex-shrink-0"
                                         />
                                     )}
                                     <input
                                         type="file"
                                         accept="image/jpeg,image/png,image/gif,image/webp"
                                         onChange={handleThumbnailChange}
-                                        className={`w-full text-sm text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-slate-100 file:text-xs file:font-bold file:uppercase file:tracking-widest file:text-slate-600 hover:file:bg-slate-200 file:cursor-pointer bg-slate-50 border rounded-xl px-3 py-2 ${thumbnailError ? 'border-red-300' : 'border-slate-200'}`}
+                                        className={`w-full text-sm text-ink-muted file:mr-3 file:py-2 file:px-4 file:rounded-md file:border-0 file:bg-panel-alt file:text-xs file:font-bold file:uppercase file:tracking-widest file:text-ink-muted hover:file:bg-line-soft file:cursor-pointer bg-panel border rounded-md px-3 py-2 ${thumbnailError ? 'border-red-300' : 'border-line'}`}
                                     />
                                 </div>
                                 {thumbnailError
                                     ? <p className="text-xs text-red-500 ml-1">{thumbnailError}</p>
-                                    : <p className="text-[10px] text-slate-400 font-semibold ml-1">JPEG, PNG, GIF, or WEBP — max 5MB (optional)</p>}
+                                    : <p className="text-[10px] text-ink-faint font-semibold ml-1">JPEG, PNG, GIF, or WEBP — max 5MB (optional)</p>}
                             </div>
 
                             <div className="pt-2">
                                 <button
                                     type="submit"
                                     disabled={formLoading}
-                                    className="w-full py-4 bg-[#091530] text-white rounded-xl font-black text-[12px] uppercase tracking-widest hover:bg-[#0d1f45] transition-all shadow-lg active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                    className="w-full py-4 bg-navy-950 text-ink-inverse rounded-md font-bold text-[12px] uppercase tracking-widest hover:bg-navy-900 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                                 >
                                     {formLoading && (
                                         <div className="w-4 h-4 border-2 border-t-white border-white/30 rounded-full animate-spin" />
@@ -598,7 +598,7 @@ export default function EventsTab() {
                                     type="button"
                                     disabled={formLoading}
                                     onClick={() => setIsFormOpen(false)}
-                                    className="w-full mt-2 py-2 text-[10px] font-black text-slate-400 uppercase tracking-widest hover:text-slate-600 transition-colors disabled:opacity-50"
+                                    className="w-full mt-2 py-2 text-[10px] font-bold text-ink-faint uppercase tracking-widest hover:text-ink-muted transition-colors disabled:opacity-50"
                                 >
                                     Discard
                                 </button>
@@ -611,28 +611,28 @@ export default function EventsTab() {
             {/* Delete Confirmation Modal */}
             {eventToDelete && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-slate-900/40 backdrop-blur-md">
-                    <div className="bg-white p-8 rounded-3xl w-full max-w-sm shadow-2xl text-center animate-in fade-in zoom-in-95 duration-200">
-                        <div className="w-14 h-14 rounded-full bg-red-50 border border-red-100 flex items-center justify-center text-red-500 mx-auto mb-4">
+                    <div className="bg-card p-8 rounded-lg border border-line w-full max-w-sm shadow-2xl text-center animate-in fade-in zoom-in-95 duration-200">
+                        <div className="w-14 h-14 rounded-full bg-red-50 border border-red-100 flex items-center justify-center text-danger mx-auto mb-4">
                             <FontAwesomeIcon icon={faExclamationTriangle} />
                         </div>
-                        <h3 className="text-lg font-black text-slate-900 mb-2">Delete Event?</h3>
-                        <p className="text-sm text-slate-500 mb-6 leading-relaxed">
+                        <h3 className="font-display text-lg font-bold text-ink mb-2">Delete Event?</h3>
+                        <p className="text-sm text-ink-muted mb-6 leading-relaxed">
                             You are about to permanently delete{' '}
-                            <span className="font-bold text-slate-700">&quot;{eventToDelete.title}&quot;</span>.
+                            <span className="font-bold text-ink">&quot;{eventToDelete.title}&quot;</span>.
                             This action cannot be undone.
                         </p>
                         <div className="flex gap-3">
                             <button
                                 onClick={() => setEventToDelete(null)}
                                 disabled={deleteLoading}
-                                className="flex-1 py-3 bg-slate-100 text-slate-600 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-slate-200 transition-colors disabled:opacity-50"
+                                className="flex-1 py-3 bg-panel-alt text-ink-muted rounded-md font-bold text-xs uppercase tracking-widest hover:bg-line-soft transition-colors disabled:opacity-50"
                             >
                                 Cancel
                             </button>
                             <button
                                 onClick={handleDelete}
                                 disabled={deleteLoading}
-                                className="flex-1 py-3 bg-red-600 text-white rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-red-700 transition-colors active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                className="flex-1 py-3 bg-red-600 text-white rounded-md font-bold text-xs uppercase tracking-widest hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                             >
                                 {deleteLoading && (
                                     <div className="w-3.5 h-3.5 border-2 border-t-white border-white/30 rounded-full animate-spin" />
@@ -649,13 +649,12 @@ export default function EventsTab() {
 
 // StatCard Sub-Component (matches DashboardTab pattern)
 function StatCard({ title, value, subtitle }: { title: string; value: number; subtitle: string; }) {
+    const display = value < 100 ? String(value).padStart(2, '0') : value.toLocaleString();
     return (
-        <div className="rounded-2xl bg-white p-6 shadow-sm border border-slate-200/80 transition-all duration-300 hover:shadow-md hover:border-[#facc15]/50 hover:-translate-y-0.5 group">
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">{title}</p>
-            <p className="mt-3 text-3xl font-black text-[#091530] group-hover:text-[#facc15] transition-colors">
-                {value.toLocaleString()}
-            </p>
-            <p className="mt-2 text-xs text-slate-500 leading-relaxed">{subtitle}</p>
+        <div className="bg-card p-5 transition-colors group">
+            <p className="text-[11.5px] font-bold text-ink-faint uppercase tracking-wider">{title}</p>
+            <p className="font-display mt-1.5 text-[34px] leading-tight font-bold text-ink">{display}</p>
+            <p className="mt-1 text-xs text-ink-muted leading-relaxed">{subtitle}</p>
         </div>
     );
 }
