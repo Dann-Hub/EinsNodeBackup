@@ -8,6 +8,7 @@ import {
   PaystackSubaccount,
   PaystackListResponse,
   PaystackSingleResponse,
+  PaystackTransactionData,
 } from './payments.types';
 
 @Injectable()
@@ -54,6 +55,31 @@ export class PaystackService {
       `Paystack transaction initialized for ${email}: ref=${responseData.data?.reference}`,
     );
 
+    return responseData.data;
+  }
+
+  /**
+   * Server-side source of truth for a charge's outcome. Used by the
+   * browser-callback confirmation path: the client only supplies a
+   * reference; the status/amount/metadata all come from Paystack here.
+   */
+  async verifyTransaction(reference: string): Promise<PaystackTransactionData> {
+    const response = await fetch(
+      `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+      {
+        headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` },
+      },
+    );
+
+    if (!response.ok) {
+      this.logger.error(
+        `Paystack transaction verify failed: HTTP ${response.status} for ref=${reference}`,
+      );
+      throw new Error('Failed to verify Paystack transaction');
+    }
+
+    const responseData =
+      (await response.json()) as PaystackSingleResponse<PaystackTransactionData>;
     return responseData.data;
   }
 

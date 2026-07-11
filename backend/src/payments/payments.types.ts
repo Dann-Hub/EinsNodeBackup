@@ -92,21 +92,28 @@ export interface PaystackSingleResponse<T> {
   data: T;
 }
 
+// Shared shape of a charge as Paystack reports it — both in charge.success
+// webhook events and in GET /transaction/verify responses.
+export interface PaystackTransactionData {
+  reference: string;
+  amount: number;
+  // Present on verify responses ('success' | 'failed' | 'abandoned' | ...);
+  // charge.success webhooks imply it.
+  status?: string;
+  customer?: { email?: string };
+  channel?: string;
+  metadata: {
+    memberIdentifier: string;
+    paymentType: string;
+    academicYear: string;
+    purpose?: string;
+    userId: string;
+  };
+  // Include this so TS doesn't complain about other Paystack fields
+  [key: string]: unknown;
+}
+
 export interface PaystackWebhookEvent {
   event: string;
-  data: {
-    reference: string;
-    amount: number;
-    customer?: { email?: string };
-    channel?: string;
-    metadata: {
-      memberIdentifier: string;
-      paymentType: string;
-      academicYear: string;
-      purpose?: string;
-      userId: string;
-    };
-    // Include this so TS doesn't complain about other Paystack fields
-    [key: string]: unknown;
-  };
+  data: PaystackTransactionData;
 }

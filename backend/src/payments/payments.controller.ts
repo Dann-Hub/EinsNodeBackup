@@ -168,6 +168,19 @@ export class PaymentsController {
     return await this.paymentsService.initializePayment(dto, req?.user);
   }
 
+  // PUBLIC: the browser calls this from Paystack's onSuccess callback so the
+  // payment is recorded even when webhook delivery fails. Safe anonymously:
+  // the service re-verifies the reference against Paystack's API (the caller
+  // supplies nothing but the reference) and recording is idempotent on it.
+  // Throttled since it triggers an outbound Paystack call per request.
+  @Public()
+  @Post('confirm/:reference')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async confirmTransaction(@Param('reference') reference: string) {
+    return this.paymentsService.confirmTransaction(reference);
+  }
+
   // PUBLIC: called by Paystack's servers — authenticity is enforced by the
   // HMAC signature check over the raw body, not by a session.
   @Public()

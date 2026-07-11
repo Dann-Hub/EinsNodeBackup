@@ -165,7 +165,7 @@ model Payment {
   purpose              String?
   receiptNumber        String?       @unique
   transactionReference String?
-  transactionId        String?
+  transactionId        String?       @unique // Paystack reference — unique so the webhook and the browser-callback confirmation can't both record the same charge
   notes                String?
   metadata             Json?
   recordedById         String?
