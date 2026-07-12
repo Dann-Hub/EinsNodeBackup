@@ -64,10 +64,6 @@ export default function SecuritySettings() {
             } else {
                 setMessage('An unexpected error occurred.');
             }
-        } finally {
-            if (status !== 'success') {
-                setStatus('idle');
-            }
         }
     };
 

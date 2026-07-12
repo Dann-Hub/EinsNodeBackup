@@ -59,18 +59,17 @@ describe('AuthService', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
-  const registerDto = (overrides: Partial<RegisterDto> = {}): RegisterDto =>
-    ({
-      identifier: 'ue123456',
-      email: 'kofi@example.com',
-      phone: '0244000000',
-      password: PASSWORD,
-      memberDetails: {
-        firstName: 'Kofi',
-        lastName: 'Mensah',
-      },
-      ...overrides,
-    }) as RegisterDto;
+  const registerDto = (overrides: Partial<RegisterDto> = {}): RegisterDto => ({
+    identifier: 'ue123456',
+    email: 'kofi@example.com',
+    phone: '0244000000',
+    password: PASSWORD,
+    memberDetails: {
+      firstName: 'Kofi',
+      lastName: 'Mensah',
+    },
+    ...overrides,
+  });
 
   describe('register', () => {
     const mockTransactionSuccess = () => {

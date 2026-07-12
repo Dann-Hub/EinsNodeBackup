@@ -45,7 +45,7 @@ describe('PaymentsService', () => {
   let membersService: { findOne: jest.Mock };
   let auditLogs: { createLog: jest.Mock };
   let duesConfigService: { getActive: jest.Mock };
-  let paystackService: { verifyTransaction: jest.Mock };
+  let paystackService: { verifyTransaction: jest.Mock; initialize: jest.Mock };
 
   const activeUser = {
     id: 'admin-1',
@@ -112,7 +112,12 @@ describe('PaymentsService', () => {
     duesConfigService = {
       getActive: jest.fn().mockResolvedValue({ year: '2025/2026' }),
     };
-    paystackService = { verifyTransaction: jest.fn() };
+    paystackService = {
+      verifyTransaction: jest.fn(),
+      initialize: jest
+        .fn()
+        .mockResolvedValue({ reference: 'ref-1', access_code: 'ac-1' }),
+    };
 
     service = new PaymentsService(
       prisma as unknown as PrismaService,
@@ -656,6 +661,98 @@ describe('PaymentsService', () => {
         receiptNumber: 'ONL-1',
         amount: 50,
       });
+    });
+  });
+
+  describe('initializePayment', () => {
+    const initDto = (amount: number): CreatePaymentDto => ({
+      memberIdentifier: 'UE123456',
+      amount,
+      paymentType: 'DUES',
+      academicYear: '2025/2026',
+      paymentMethod: 'ONLINE',
+    });
+
+    it('clamps the charge to the outstanding balance instead of rejecting', async () => {
+      // Bill is GHS 100 with GHS 60 already paid; the /pay page (which can't
+      // see history anonymously) asks for the full 100 — charge only the 40.
+      prisma.billConfiguration.findFirst.mockResolvedValue({
+        amount: '100',
+        itemName: 'DUES',
+        year: '2025/2026',
+        paymentAccount: null,
+      });
+      prisma.payment.aggregate.mockResolvedValue({ _sum: { amount: '60' } });
+
+      await service.initializePayment(initDto(100));
+
+      expect(paystackService.initialize).toHaveBeenCalledWith(
+        expect.any(String),
+        40,
+        expect.any(Object),
+        undefined,
+      );
+    });
+
+    it('rejects a payment against a bill that is already settled', async () => {
+      prisma.billConfiguration.findFirst.mockResolvedValue({
+        amount: '100',
+        itemName: 'DUES',
+        year: '2025/2026',
+        paymentAccount: null,
+      });
+      prisma.payment.aggregate.mockResolvedValue({ _sum: { amount: '100' } });
+
+      await expect(service.initializePayment(initDto(1))).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(paystackService.initialize).not.toHaveBeenCalled();
+    });
+
+    it('matches the bill trimmed/case-insensitively so the cap cannot be sidestepped', async () => {
+      // A trailing space or casing difference in the client-sent fields must
+      // hit the same bill the record-time attachment would — otherwise the
+      // cap silently fails open.
+      prisma.billConfiguration.findFirst.mockResolvedValue({
+        amount: '100',
+        itemName: 'DUES',
+        year: '2025/2026',
+        paymentAccount: null,
+      });
+      prisma.payment.aggregate.mockResolvedValue({ _sum: { amount: '60' } });
+
+      await service.initializePayment({
+        ...initDto(100),
+        paymentType: 'dues ',
+        academicYear: '2025/2026 ',
+      });
+
+      const where = prisma.billConfiguration.findFirst.mock.calls[0][0].where;
+      expect(where.year).toEqual({
+        equals: '2025/2026',
+        mode: 'insensitive',
+      });
+      expect(where.itemName).toEqual({ equals: 'dues', mode: 'insensitive' });
+      expect(paystackService.initialize).toHaveBeenCalledWith(
+        expect.any(String),
+        40,
+        expect.any(Object),
+        undefined,
+      );
+    });
+
+    it('passes the amount through untouched when no priced bill matches', async () => {
+      // Donations and other un-priced items are legitimately open-ended.
+      prisma.billConfiguration.findFirst.mockResolvedValue(null);
+
+      await service.initializePayment(initDto(250));
+
+      expect(paystackService.initialize).toHaveBeenCalledWith(
+        expect.any(String),
+        250,
+        expect.any(Object),
+        undefined,
+      );
     });
   });
 });
