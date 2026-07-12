@@ -106,14 +106,18 @@ export default function CollectionGallery({
             // the generic download proxy.
             const isDrive = photo.imageUrl.includes('/gallery/drive/');
             const gridSrc = isDrive ? `${photo.imageUrl}?sz=w800` : photo.imageUrl;
+            // Lightbox slides use a wide resized variant (served via a CDN
+            // redirect) — far faster than the multi-MB original, which stays
+            // reachable through the download button.
+            const slideSrc = isDrive ? `${photo.imageUrl}?sz=w2000` : photo.imageUrl;
             const downloadUrl = isDrive
               ? `${photo.imageUrl}?download=1`
               : `${API_BASE}/gallery/download?src=${encodeURIComponent(photo.imageUrl)}`;
             return (
             <a
               key={`${photo.imageUrl}-${i}`}
-              href={photo.imageUrl}
-              data-src={photo.imageUrl}
+              href={slideSrc}
+              data-src={slideSrc}
               data-download-url={downloadUrl}
               data-sub-html={photo.caption ? `<p>${photo.caption}</p>` : undefined}
               className="group relative mb-1.5 block cursor-pointer break-inside-avoid"
