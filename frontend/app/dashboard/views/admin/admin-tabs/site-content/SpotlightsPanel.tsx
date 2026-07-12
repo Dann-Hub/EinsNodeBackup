@@ -13,6 +13,7 @@ interface Spotlight {
     body: string;
     photoUrl: string | null;
     published: boolean;
+    updatedAt: string;
 }
 
 interface FormValues {
@@ -48,23 +49,21 @@ function SpotlightCard({
     spotlight: Spotlight | null;
     onSaved: () => void;
 }) {
-    const [form, setForm] = useState<FormValues>(EMPTY_FORM);
+    // Initialized from the fetched row; the parent remounts this card (via
+    // key) whenever the row changes, so no effect-based sync is needed.
+    const [form, setForm] = useState<FormValues>(() =>
+        spotlight
+            ? {
+                  name: spotlight.name,
+                  title: spotlight.title,
+                  body: spotlight.body,
+                  published: spotlight.published,
+              }
+            : EMPTY_FORM,
+    );
     const [saving, setSaving] = useState(false);
     const [uploading, setUploading] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
-
-    useEffect(() => {
-        setForm(
-            spotlight
-                ? {
-                      name: spotlight.name,
-                      title: spotlight.title,
-                      body: spotlight.body,
-                      published: spotlight.published,
-                  }
-                : EMPTY_FORM,
-        );
-    }, [spotlight]);
 
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -281,10 +280,23 @@ export default function SpotlightsPanel() {
 
     const byType = (type: SpotlightType) => spotlights.find((s) => s.type === type) ?? null;
 
+    // key remounts a card when its row changes so the form re-initializes
+    const cardKey = (type: SpotlightType) => `${type}-${byType(type)?.updatedAt ?? 'new'}`;
+
     return (
         <div className="grid md:grid-cols-2 gap-6 items-start">
-            <SpotlightCard type="PATRON" spotlight={byType('PATRON')} onSaved={() => void fetchSpotlights()} />
-            <SpotlightCard type="PERSONALITY" spotlight={byType('PERSONALITY')} onSaved={() => void fetchSpotlights()} />
+            <SpotlightCard
+                key={cardKey('PATRON')}
+                type="PATRON"
+                spotlight={byType('PATRON')}
+                onSaved={() => void fetchSpotlights()}
+            />
+            <SpotlightCard
+                key={cardKey('PERSONALITY')}
+                type="PERSONALITY"
+                spotlight={byType('PERSONALITY')}
+                onSaved={() => void fetchSpotlights()}
+            />
         </div>
     );
 }
