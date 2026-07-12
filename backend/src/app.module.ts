@@ -19,6 +19,7 @@ import { DuesConfigModule } from './dues-config/dues-config.module';
 import { EventsModule } from './events/events.module';
 import { ExecutivesModule } from './executives/executives.module';
 import { GalleryModule } from './gallery/gallery.module';
+import { GoogleOauthModule } from './google-oauth/google-oauth.module';
 import { HomeModule } from './home/home.module';
 import { OpportunitiesModule } from './opportunities/opportunities.module';
 import { SpotlightsModule } from './spotlights/spotlights.module';
@@ -56,6 +57,7 @@ import { ScheduleModule } from '@nestjs/schedule';
     EventsModule,
     ExecutivesModule,
     GalleryModule,
+    GoogleOauthModule,
     HomeModule,
     OpportunitiesModule,
     SpotlightsModule,
