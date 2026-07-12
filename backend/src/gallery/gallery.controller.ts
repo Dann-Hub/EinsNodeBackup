@@ -75,12 +75,14 @@ export class GalleryController {
     return this.galleryService.getDriveStatus();
   }
 
-  // PUBLIC: proxies a photo out of a linked Drive folder. `sz` requests a
-  // resized thumbnail (grid), `download` streams it as an attachment. Only
-  // files inside a collection's folder are served.
+  // PUBLIC: serves a photo out of a linked Drive folder. `sz` requests a
+  // resized thumbnail (302 to Google's CDN — cheap), `download` streams it
+  // as an attachment. Only files inside a collection's folder are served.
+  // The limit must clear a whole big collection grid in one page view
+  // (600+ images fire at once), and is per-client thanks to trust proxy.
   @Public()
   @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { limit: 300, ttl: 60000 } })
+  @Throttle({ default: { limit: 2000, ttl: 60000 } })
   @Get('drive/:fileId')
   streamDrivePhoto(
     @Param('fileId') fileId: string,
