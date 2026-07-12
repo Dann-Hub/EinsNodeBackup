@@ -10,6 +10,7 @@ export interface EventItem {
   title: string;
   location: string;
   thumbnailUrl: string | null;
+  status?: string;
 }
 
 export default function EventsGrid({ items }: { items: EventItem[] }) {
@@ -39,8 +40,18 @@ export default function EventsGrid({ items }: { items: EventItem[] }) {
               />
             )}
             <div className="p-5">
-              <div className="mb-2 text-[12.5px] font-semibold" style={{ color: maroon }}>
-                {event.date}
+              <div className="mb-2 flex items-center gap-2">
+                <span className="text-[12.5px] font-semibold" style={{ color: maroon }}>
+                  {event.date}
+                </span>
+                {event.status && (
+                  <span
+                    className="rounded-full px-[9px] py-[2px] text-[10.5px] font-semibold uppercase tracking-[0.07em]"
+                    style={{ background: 'oklch(95% 0.04 85)', color: 'oklch(45% 0.09 85)' }}
+                  >
+                    {event.status}
+                  </span>
+                )}
               </div>
               <div className="text-[14.5px] text-[oklch(20%_0.01_80)]">{event.title}</div>
               <div className="mt-[6px] text-[12.5px] text-[oklch(50%_0.01_80)]">{event.location}</div>

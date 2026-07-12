@@ -7,8 +7,15 @@ export default function Footer() {
     const pathname = usePathname();
     const currentYear = new Date().getFullYear();
 
-    // The dashboard, login, and homepage use their own full-height chrome, so the site footer is hidden there.
-    if (pathname?.startsWith('/dashboard') || pathname === '/login' || pathname === '/') {
+    // The dashboard, login, and homepage use their own full-height chrome, and
+    // the public pages render SiteFooter via PublicShell, so this footer is hidden there.
+    const publicPrefixes = ['/events', '/announcements', '/opportunities', '/gallery', '/executives'];
+    if (
+        pathname?.startsWith('/dashboard') ||
+        pathname === '/login' ||
+        pathname === '/' ||
+        publicPrefixes.some((p) => pathname?.startsWith(p))
+    ) {
         return null;
     }
 
