@@ -12,6 +12,11 @@ import type { Request, Response } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { StorageService } from '../storage/storage.service';
+import {
+  DriveApiError,
+  DriveService,
+  type DriveFile,
+} from '../drive/drive.service';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 
 import { CreateGalleryItemDto } from './dto/create-gallery-item.dto';
@@ -29,6 +34,20 @@ const collectionsOrder = [
   { createdAt: 'desc' as const },
 ];
 
+// Browser-facing path (relative to the API base) that proxies a Drive photo;
+// the frontend prefixes it with its own API base URL.
+const drivePhotoPath = (fileId: string) => `/gallery/drive/${fileId}`;
+
+// Maps a Drive file to the same shape as a GalleryItem row so the public
+// pages render both sources identically.
+const drivePhotoItem = (file: DriveFile, index: number) => ({
+  id: file.id,
+  caption: file.name.replace(/\.[^.]+$/, ''),
+  imageUrl: drivePhotoPath(file.id),
+  sortOrder: index,
+  source: 'drive' as const,
+});
+
 @Injectable()
 export class GalleryService {
   private readonly logger = new Logger(GalleryService.name);
@@ -37,6 +56,7 @@ export class GalleryService {
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
     private readonly storage: StorageService,
+    private readonly drive: DriveService,
   ) {}
 
   private logAudit(
@@ -63,11 +83,35 @@ export class GalleryService {
       );
   }
 
-  // PUBLIC: gallery grid — admin-defined order first, newest first within a rank
-  findAll() {
-    return this.prisma.galleryItem.findMany({
+  // PUBLIC: homepage gallery preview — legacy uploaded items first, then
+  // photos pulled live from the newest published Drive-backed collections
+  async findAll() {
+    const items = await this.prisma.galleryItem.findMany({
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
     });
+
+    const limit = 12;
+    if (items.length >= limit) return items;
+
+    const driveCollections = await this.prisma.galleryCollection.findMany({
+      where: { published: true, driveFolderId: { not: null } },
+      orderBy: collectionsOrder,
+      select: { driveFolderId: true },
+      take: 3,
+    });
+
+    const drivePhotos: ReturnType<typeof drivePhotoItem>[] = [];
+    for (const c of driveCollections) {
+      if (items.length + drivePhotos.length >= limit) break;
+      const files = await this.drive.listImagesSafe(c.driveFolderId!);
+      drivePhotos.push(
+        ...files
+          .slice(0, limit - items.length - drivePhotos.length)
+          .map(drivePhotoItem),
+      );
+    }
+
+    return [...items, ...drivePhotos];
   }
 
   // PUBLIC: proxies a gallery photo with Content-Disposition: attachment so
@@ -129,6 +173,89 @@ export class GalleryService {
     Readable.fromWeb(upstream.body as WebReadableStream).pipe(res);
   }
 
+  // A Drive file is only served if it lives in one of the linked collection
+  // folders — this keeps the photo proxy from becoming an open Drive proxy.
+  private async findDriveFile(fileId: string): Promise<DriveFile | null> {
+    const collections = await this.prisma.galleryCollection.findMany({
+      where: { driveFolderId: { not: null } },
+      select: { driveFolderId: true },
+    });
+    for (const c of collections) {
+      const files = await this.drive.listImagesSafe(c.driveFolderId!);
+      const hit = files.find((f) => f.id === fileId);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  // PUBLIC: streams a photo out of a linked Drive folder. `width` serves a
+  // resized thumbnail (falling back to the original bytes), `download` adds
+  // Content-Disposition: attachment for the lightbox download button.
+  async streamDrivePhoto(
+    fileId: string,
+    opts: { width?: number; download?: boolean },
+    res: Response,
+  ) {
+    if (!/^[\w-]{10,}$/.test(fileId)) {
+      throw new BadRequestException('Invalid photo id');
+    }
+    const file = await this.findDriveFile(fileId);
+    if (!file) {
+      throw new NotFoundException('Unknown gallery photo');
+    }
+
+    const width = opts.width
+      ? Math.min(2400, Math.max(100, Math.floor(opts.width)))
+      : undefined;
+    let upstream = width ? await this.drive.fetchThumbnail(file, width) : null;
+    if (!upstream) {
+      try {
+        upstream = await this.drive.fetchFileMedia(fileId);
+      } catch (err) {
+        this.logger.error(`Drive photo fetch failed: ${String(err)}`);
+        throw new BadGatewayException(
+          'Could not fetch the photo from Google Drive',
+        );
+      }
+    }
+
+    res.setHeader(
+      'Content-Type',
+      upstream.headers.get('content-type') ?? file.mimeType ?? 'image/jpeg',
+    );
+    const length = upstream.headers.get('content-length');
+    if (length) res.setHeader('Content-Length', length);
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    if (opts.download) {
+      const safe = file.name.replace(/[^\w.\- ]/g, '').trim() || 'photo.jpg';
+      res.setHeader('Content-Disposition', `attachment; filename="${safe}"`);
+    }
+    Readable.fromWeb(upstream.body as WebReadableStream).pipe(res);
+  }
+
+  // Resolves cover + photo count for a collection, folding in the live Drive
+  // listing when the collection is folder-backed.
+  private async collectionSummary<
+    T extends {
+      driveFolderId: string | null;
+      coverImageUrl: string | null;
+      items: { imageUrl: string }[];
+      _count: { items: number };
+    },
+  >({ items, _count, ...c }: T) {
+    const driveFiles = c.driveFolderId
+      ? await this.drive.listImagesSafe(c.driveFolderId)
+      : [];
+    return {
+      ...c,
+      coverImageUrl:
+        c.coverImageUrl ??
+        items[0]?.imageUrl ??
+        (driveFiles[0] ? drivePhotoPath(driveFiles[0].id) : null),
+      photoCount: _count.items + driveFiles.length,
+    };
+  }
+
   // PUBLIC: the /gallery collections index — published only, cover falls back
   // to the collection's first photo
   async findCollections() {
@@ -140,14 +267,11 @@ export class GalleryService {
         _count: { select: { items: true } },
       },
     });
-    return collections.map(({ items, _count, ...c }) => ({
-      ...c,
-      coverImageUrl: c.coverImageUrl ?? items[0]?.imageUrl ?? null,
-      photoCount: _count.items,
-    }));
+    return Promise.all(collections.map((c) => this.collectionSummary(c)));
   }
 
-  // PUBLIC: one collection with all of its photos, for /gallery/[slug]
+  // PUBLIC: one collection with all of its photos (legacy uploads + the live
+  // Drive folder listing), for /gallery/[slug]
   async findCollectionBySlug(slug: string) {
     const collection = await this.prisma.galleryCollection.findFirst({
       where: { slug, published: true },
@@ -156,10 +280,19 @@ export class GalleryService {
     if (!collection) {
       throw new NotFoundException(`Gallery collection "${slug}" not found`);
     }
+    const driveFiles = collection.driveFolderId
+      ? await this.drive.listImagesSafe(collection.driveFolderId)
+      : [];
+    const items = [
+      ...collection.items,
+      ...driveFiles.map((f, i) =>
+        drivePhotoItem(f, collection.items.length + i),
+      ),
+    ];
     return {
       ...collection,
-      coverImageUrl:
-        collection.coverImageUrl ?? collection.items[0]?.imageUrl ?? null,
+      items,
+      coverImageUrl: collection.coverImageUrl ?? items[0]?.imageUrl ?? null,
     };
   }
 
@@ -172,11 +305,7 @@ export class GalleryService {
         _count: { select: { items: true } },
       },
     });
-    return collections.map(({ items, _count, ...c }) => ({
-      ...c,
-      coverImageUrl: c.coverImageUrl ?? items[0]?.imageUrl ?? null,
-      photoCount: _count.items,
-    }));
+    return Promise.all(collections.map((c) => this.collectionSummary(c)));
   }
 
   private async uniqueSlug(title: string) {
@@ -196,17 +325,62 @@ export class GalleryService {
     }
   }
 
+  // The service-account email admins must share their Drive folder with.
+  async getDriveAccount() {
+    return { email: await this.drive.getServiceAccountEmail() };
+  }
+
+  // Resolves a pasted folder link/ID and verifies the backend can read it,
+  // turning Drive errors into actionable messages for the admin.
+  private async resolveDriveFolder(input: string) {
+    const folderId = this.drive.extractFolderId(input);
+    if (!folderId) {
+      throw new BadRequestException(
+        'That does not look like a Google Drive folder link or ID.',
+      );
+    }
+    try {
+      const folder = await this.drive.getFolder(folderId);
+      if (folder.mimeType !== 'application/vnd.google-apps.folder') {
+        throw new BadRequestException(
+          'That Drive link points to a file — paste a folder link instead.',
+        );
+      }
+      return folder;
+    } catch (err) {
+      if (err instanceof DriveApiError) {
+        if (err.status === 403 || err.status === 404) {
+          const email = await this.drive.getServiceAccountEmail();
+          throw new BadRequestException(
+            `We can't access that folder. Share it${
+              email ? ` with ${email}` : ''
+            } (Viewer is enough), then try again.`,
+          );
+        }
+        this.logger.error(`Drive folder check failed: ${err.message}`);
+        throw new BadGatewayException(
+          'Google Drive is not reachable right now — try again shortly.',
+        );
+      }
+      throw err;
+    }
+  }
+
   async createCollection(
     dto: CreateGalleryCollectionDto,
     actor?: AuthUser,
     req?: Request,
   ) {
+    const folder = await this.resolveDriveFolder(dto.driveFolder);
+
     const collection = await this.prisma.galleryCollection.create({
       data: {
         title: dto.title,
         slug: await this.uniqueSlug(dto.title),
         eventDate: dto.eventDate ? new Date(dto.eventDate) : null,
         sortOrder: dto.sortOrder ?? 0,
+        driveFolderId: folder.id,
+        driveFolderName: folder.name,
       },
     });
 
@@ -237,7 +411,10 @@ export class GalleryService {
       throw new NotFoundException(`Gallery collection ${id} not found`);
     }
 
-    const { eventDate, title, ...rest } = dto;
+    const { eventDate, title, driveFolder, ...rest } = dto;
+    const folder = driveFolder
+      ? await this.resolveDriveFolder(driveFolder)
+      : null;
     const updated = await this.prisma.galleryCollection.update({
       where: { id },
       data: {
@@ -246,8 +423,15 @@ export class GalleryService {
         ...(eventDate !== undefined && {
           eventDate: eventDate ? new Date(eventDate) : null,
         }),
+        ...(folder && {
+          driveFolderId: folder.id,
+          driveFolderName: folder.name,
+        }),
       },
     });
+    if (folder && before.driveFolderId && before.driveFolderId !== folder.id) {
+      this.drive.invalidate(before.driveFolderId);
+    }
 
     this.logAudit(
       'UPDATE',

@@ -325,6 +325,10 @@ model GalleryCollection {
   coverImageUrl String? // falls back to the collection's first photo
   published     Boolean       @default(true)
   sortOrder     Int           @default(0)
+  // Google Drive folder the photos live in (shared with the backend's
+  // service account). Photos are listed live from Drive — nothing is uploaded.
+  driveFolderId   String?
+  driveFolderName String?
   items         GalleryItem[]
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt

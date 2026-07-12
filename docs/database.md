@@ -310,9 +310,32 @@ Homepage feature blocks (patron, personality of the week). **One row per type** 
 
 ---
 
+## GalleryCollection
+
+A Pixieset-style photo collection (one per event). Photos are **not stored** — each collection is
+linked to a Google Drive folder shared with the backend's service account, and the file listing is
+fetched live from the Drive API.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | String (UUID) | PK |
+| `title` | String | |
+| `slug` | String | unique; derived from the title |
+| `eventDate` | DateTime? | |
+| `coverImageUrl` | String? | falls back to the collection's first photo |
+| `published` | Boolean | default `true` |
+| `sortOrder` | Int | default `0` |
+| `driveFolderId` | String? | Google Drive folder the photos live in |
+| `driveFolderName` | String? | folder name snapshot (shown in the admin panel) |
+| `items` | GalleryItem[] | legacy uploaded photos; cascade-deleted with the collection |
+| `createdAt` / `updatedAt` | DateTime | auto |
+
+---
+
 ## GalleryItem
 
-Public photo gallery rows; images live in GCS `gallery/`.
+Legacy uploaded gallery rows (images in GCS `gallery/`); still rendered, but new photos come from
+the collection's Drive folder instead.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -320,6 +343,7 @@ Public photo gallery rows; images live in GCS `gallery/`.
 | `caption` | String | |
 | `imageUrl` | String | |
 | `sortOrder` | Int | default `0`; public list orders `sortOrder` asc, then `createdAt` desc |
+| `collectionId` | String? | FK → GalleryCollection; `onDelete: Cascade` |
 | `createdAt` | DateTime | auto |
 
 ---

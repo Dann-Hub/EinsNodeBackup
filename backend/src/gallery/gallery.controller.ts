@@ -67,6 +67,37 @@ export class GalleryController {
     return this.galleryService.findCollectionsAdmin();
   }
 
+  // ADMIN: the service-account email to share Drive photo folders with
+  @Get('drive/account')
+  @Can('gallery.manage')
+  getDriveAccount() {
+    return this.galleryService.getDriveAccount();
+  }
+
+  // PUBLIC: proxies a photo out of a linked Drive folder. `sz` requests a
+  // resized thumbnail (grid), `download` streams it as an attachment. Only
+  // files inside a collection's folder are served.
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 300, ttl: 60000 } })
+  @Get('drive/:fileId')
+  streamDrivePhoto(
+    @Param('fileId') fileId: string,
+    @Query('sz') sz: string | undefined,
+    @Query('download') download: string | undefined,
+    @Res() res: Response,
+  ) {
+    const width = sz ? Number(/^w?(\d+)$/.exec(sz)?.[1]) : undefined;
+    return this.galleryService.streamDrivePhoto(
+      fileId,
+      {
+        width: Number.isFinite(width) ? width : undefined,
+        download: download === '1' || download === 'true',
+      },
+      res,
+    );
+  }
+
   // PUBLIC: one collection with its photos, for /gallery/[slug]
   @Public()
   @Get('collections/:slug')

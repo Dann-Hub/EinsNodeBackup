@@ -100,18 +100,27 @@ export default function CollectionGallery({
           pinterest={true}
           elementClassNames="columns-1 gap-1.5 sm:columns-2 lg:columns-3"
         >
-          {photos.map((photo, i) => (
+          {photos.map((photo, i) => {
+            // Drive-proxied photos support resized thumbnails (?sz=) and a
+            // direct attachment mode (?download=1); other hosts go through
+            // the generic download proxy.
+            const isDrive = photo.imageUrl.includes('/gallery/drive/');
+            const gridSrc = isDrive ? `${photo.imageUrl}?sz=w800` : photo.imageUrl;
+            const downloadUrl = isDrive
+              ? `${photo.imageUrl}?download=1`
+              : `${API_BASE}/gallery/download?src=${encodeURIComponent(photo.imageUrl)}`;
+            return (
             <a
               key={`${photo.imageUrl}-${i}`}
               href={photo.imageUrl}
               data-src={photo.imageUrl}
-              data-download-url={`${API_BASE}/gallery/download?src=${encodeURIComponent(photo.imageUrl)}`}
+              data-download-url={downloadUrl}
               data-sub-html={photo.caption ? `<p>${photo.caption}</p>` : undefined}
               className="group relative mb-1.5 block cursor-pointer break-inside-avoid"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={photo.imageUrl}
+                src={gridSrc}
                 alt={photo.caption || title}
                 loading="lazy"
                 className="h-auto w-full transition-opacity duration-300 group-hover:opacity-90"
@@ -124,7 +133,8 @@ export default function CollectionGallery({
                 </span>
               )}
             </a>
-          ))}
+            );
+          })}
         </LightGallery>
       </div>
     </>
