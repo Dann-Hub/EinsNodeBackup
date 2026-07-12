@@ -53,6 +53,33 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 
 ---
 
+## google-oauth (auth/google)
+
+`google-oauth/google-oauth.controller.ts` + `google-oauth.service.ts`. Server-side Google OAuth
+(authorization-code flow) for connecting **one** Google account to the app — the service account
+covers read-only Drive listing (see `drive/`), so this exists for what the SA can't do (chiefly
+Drive uploads: service accounts have zero storage quota). Requires `GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` env vars (503 otherwise); scope defaults to full
+`drive`, overridable via `GOOGLE_OAUTH_SCOPES`.
+
+| Method | Path | Guard | Purpose |
+|---|---|---|---|
+| GET | `/auth/google` | ADMIN | Sets a 10-min `g_oauth_state` CSRF cookie and 302s to Google's consent page (`access_type=offline&prompt=consent` so a refresh token is always returned). |
+| GET | `/auth/google/callback` | none (public, state-cookie-validated) | Google redirects here; validates `state` against the cookie, exchanges the code, resolves the account email via Drive `about`, stores the refresh token, then redirects to `FRONTEND_URL/dashboard?google=connected` (or `?google=error&reason=...`). `OptionalJwtAuthGuard` names the admin in the audit log when their session cookie rides along. |
+| GET | `/auth/google/status` | ADMIN | `{ connected, email, scope, connectedAt }` — never the token. |
+| DELETE | `/auth/google` | ADMIN | Revokes the refresh token at Google (best effort) and deletes it. |
+
+The refresh token lives in `SystemSetting` under the key `secret.google_oauth`. Keys with the
+`secret.` prefix are invisible to the whole settings API (filtered in `SettingsService.getAll`,
+404 from `get`/`update`) so the token never reaches an admin's browser. Other backend code mints
+Drive access tokens for the connected account via `GoogleOauthService.getAccessToken()` (cached
+until expiry; 503 when nothing is connected — the module exports the service for this).
+
+While the Google Cloud OAuth consent screen is in **Testing** status, refresh tokens expire after
+7 days and only listed test users can complete the flow; publishing the app lifts both limits.
+
+---
+
 ## members
 
 `members/members.controller.ts` + `members.service.ts`. CRUD for `Member` records, self-service profile lookup, bulk Excel import, and photo upload to GCS.
@@ -370,9 +397,9 @@ Controller-level `@UseGuards(JwtAuthGuard, RolesGuard)` — **every route requir
 
 | Method | Path | Roles | Purpose |
 |---|---|---|---|
-| GET | `/settings` | ADMIN | All settings. |
-| GET | `/settings/:key` | ADMIN | One setting (404 if absent). |
-| PUT | `/settings` | ADMIN | Upsert by `key`. |
+| GET | `/settings` | ADMIN | All settings **except `secret.*` keys** (server-side credentials, e.g. the Google OAuth refresh token). |
+| GET | `/settings/:key` | ADMIN | One setting (404 if absent — `secret.*` keys always 404). |
+| PUT | `/settings` | ADMIN | Upsert by `key` (`secret.*` keys 404, they are not writable over HTTP). |
 
 Controller-level `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(ADMIN)` — admin-only forever — no public reads, even though `HomeService`/`PaymentsService` read individual values (`getValue()`) internally via direct service injection, bypassing the controller's guard entirely (which is expected — internal service calls don't go through HTTP guards).
 

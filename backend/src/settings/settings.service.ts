@@ -16,6 +16,9 @@ export class SettingsService {
 
   async getAll(): Promise<SystemSetting[]> {
     return this.prisma.systemSetting.findMany({
+      // `secret.`-prefixed rows hold server-side credentials (e.g. the
+      // Google OAuth refresh token) — they must never reach the admin UI.
+      where: { NOT: { key: { startsWith: 'secret.' } } },
       orderBy: {
         key: 'asc',
       },
@@ -23,9 +26,11 @@ export class SettingsService {
   }
 
   async get(key: string): Promise<SystemSetting> {
-    const setting = await this.prisma.systemSetting.findUnique({
-      where: { key },
-    });
+    const setting = key.startsWith('secret.')
+      ? null
+      : await this.prisma.systemSetting.findUnique({
+          where: { key },
+        });
 
     if (!setting) {
       throw new NotFoundException(`Setting with key "${key}" not found`);
@@ -47,6 +52,9 @@ export class SettingsService {
     dto: UpdateSettingDto,
     activeUser: ActiveUserPayload,
   ): Promise<SystemSetting> {
+    if (dto.key.startsWith('secret.')) {
+      throw new NotFoundException(`Setting with key "${dto.key}" not found`);
+    }
     const updatedSetting = await this.prisma.systemSetting.upsert({
       where: {
         key: dto.key,
