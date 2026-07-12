@@ -1,45 +1,47 @@
 /* White Pixieset-style treatment for the collection lightbox. lightGallery
-   ships dark; `addClass="lg-pixieset"` lands on .lg-outer, and the backdrop
-   (a sibling of .lg-outer) is overridden globally — this is the only
-   lightGallery instance on the site. */
+   ships dark; this is the only lightGallery instance on the site, so the
+   overrides target .lg-outer/.lg-backdrop directly (the React wrapper does
+   not reliably apply `addClass` to the outer container). The doubled
+   .lg-outer.lg-outer class raises specificity above the library defaults. */
 
 .lg-backdrop {
   background-color: #fff;
 }
 
-.lg-outer.lg-pixieset .lg-toolbar {
+.lg-outer.lg-outer .lg-toolbar {
   background: none;
 }
 
-.lg-outer.lg-pixieset .lg-icon {
+.lg-outer.lg-outer .lg-icon {
   background: none;
   color: #a6a6a6;
   transition: color 0.2s ease;
 }
 
-.lg-outer.lg-pixieset .lg-icon:hover {
+.lg-outer.lg-outer .lg-icon:hover {
   color: #1e1e1e;
 }
 
-.lg-outer.lg-pixieset .lg-counter {
+.lg-outer.lg-outer .lg-counter {
   color: #8c8c8c;
   font-size: 12px;
   letter-spacing: 0.08em;
 }
 
-.lg-outer.lg-pixieset .lg-prev,
-.lg-outer.lg-pixieset .lg-next {
+.lg-outer.lg-outer .lg-prev,
+.lg-outer.lg-outer .lg-next {
   background: none;
   border-radius: 0;
   color: #a6a6a6;
 }
 
-.lg-outer.lg-pixieset .lg-prev:hover:not(.disabled),
-.lg-outer.lg-pixieset .lg-next:hover:not(.disabled) {
+.lg-outer.lg-outer .lg-prev:hover:not(.disabled),
+.lg-outer.lg-outer .lg-next:hover:not(.disabled) {
   color: #1e1e1e;
 }
 
-.lg-outer.lg-pixieset .lg-sub-html {
+.lg-outer.lg-outer .lg-sub-html,
+.lg-sub-html {
   background: none;
   color: #8c8c8c;
   font-size: 11.5px;
@@ -49,25 +51,24 @@
   padding: 12px 40px 18px;
 }
 
-.lg-outer.lg-pixieset .lg-thumb-outer {
+.lg-outer.lg-outer .lg-thumb-outer {
   background-color: #fff;
 }
 
-.lg-outer.lg-pixieset .lg-thumb-item {
+.lg-outer.lg-outer .lg-thumb-item {
   border-radius: 0;
   border-color: #fff;
 }
 
-.lg-outer.lg-pixieset .lg-thumb-item.active,
-.lg-outer.lg-pixieset .lg-thumb-item:hover {
+.lg-outer.lg-outer .lg-thumb-item.active,
+.lg-outer.lg-outer .lg-thumb-item:hover {
   border-color: #1e1e1e;
 }
 
-.lg-outer.lg-pixieset .lg-progress-bar .lg-progress {
-  background-color: #1e1e1e;
+.lg-outer.lg-outer .lg-progress-bar {
+  background-color: #e5e5e5;
 }
 
-/* The autoplay progress bar track sits on white now */
-.lg-outer.lg-pixieset .lg-progress-bar {
-  background-color: #e5e5e5;
+.lg-outer.lg-outer .lg-progress-bar .lg-progress {
+  background-color: #1e1e1e;
 }
