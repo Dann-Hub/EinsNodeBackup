@@ -22,7 +22,12 @@ export default function SpotlightSection({
         }`}
       >
         <div className={`g-split-photo w-full ${reverse ? 'order-last' : ''}`}>
-          <LeaderPhoto photoUrl={spotlight.photoUrl} name={spotlight.name} />
+          <LeaderPhoto
+            photoUrl={spotlight.photoUrl}
+            name={spotlight.name}
+            frameClass="aspect-[3/4] rounded-[12px]"
+            sizes="(max-width: 860px) 80vw, 260px"
+          />
         </div>
         <div>
           <span

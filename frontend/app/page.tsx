@@ -4,7 +4,7 @@ import PublicShell from '@/components/PublicShell';
 import AnnouncementsGrid from '@/components/AnnouncementsGrid';
 import EventsGrid from '@/components/EventsGrid';
 import HeroCarousel from '@/components/HeroCarousel';
-import LeaderPhoto from '@/components/LeaderPhoto';
+import PortraitCard from '@/components/PortraitCard';
 import OpportunityCard from '@/components/OpportunityCard';
 import SpotlightSection from '@/components/SpotlightSection';
 import GalleryTiles from '@/components/GalleryTiles';
@@ -213,13 +213,9 @@ export default async function Home() {
       <div id="leadership" className="g-pad px-16 pb-20">
         <SectionHeading title="Leadership" viewAll={{ href: '/executives', label: 'Past executives' }} />
         {leadership.length > 0 ? (
-          <div className="g-leaders grid max-w-[800px] grid-cols-3 gap-6">
+          <div className="g-cards4 grid grid-cols-4 gap-x-6 gap-y-12">
             {leadership.map((person) => (
-              <div key={person.id} className="text-center">
-                <LeaderPhoto photoUrl={person.photoUrl} name={person.name} />
-                <div className="text-sm font-semibold text-[oklch(20%_0.01_80)]">{person.name}</div>
-                <div className="mt-[3px] text-[12.5px] text-[oklch(50%_0.01_80)]">{person.role}</div>
-              </div>
+              <PortraitCard key={person.id} name={person.name} role={person.role} photoUrl={person.photoUrl} />
             ))}
           </div>
         ) : (
