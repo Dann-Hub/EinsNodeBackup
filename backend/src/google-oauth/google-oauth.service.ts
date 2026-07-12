@@ -13,10 +13,12 @@ const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const DRIVE_ABOUT_URL =
   'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)';
 
-// Full Drive scope: the service account already covers read-only listing
-// (see DriveService), so the whole point of connecting an account is the
-// abilities the SA lacks — chiefly uploads (SAs have zero storage quota).
-const DEFAULT_SCOPE = 'https://www.googleapis.com/auth/drive';
+// Read-only: the gallery only lists folders and streams photo bytes, and
+// requesting the narrowest scope that works keeps Google's app verification
+// as light as possible (drive.readonly is still a restricted scope, but the
+// consent screen honestly says "view" — no edit/create/delete). Override via
+// GOOGLE_OAUTH_SCOPES if write access is ever needed (e.g. Drive uploads).
+const DEFAULT_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 
 // SystemSetting row holding the connection. The `secret.` prefix is what
 // SettingsService filters out of the admin settings API — renaming it
@@ -46,9 +48,10 @@ interface TokenResponse {
 
 /**
  * Server-side Google OAuth (authorization-code flow) for connecting one
- * Google account to the app — e.g. so gallery uploads land in that
- * account's Drive. Stores the refresh token in SystemSetting under a
- * `secret.`-prefixed key that the settings API never returns.
+ * Google account to the app — so gallery folders on that account work
+ * without any sharing step (DriveService prefers this token). Stores the
+ * refresh token in SystemSetting under a `secret.`-prefixed key that the
+ * settings API never returns.
  */
 @Injectable()
 export class GoogleOauthService {
