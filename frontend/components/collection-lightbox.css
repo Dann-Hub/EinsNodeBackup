@@ -1,0 +1,73 @@
+/* White Pixieset-style treatment for the collection lightbox. lightGallery
+   ships dark; `addClass="lg-pixieset"` lands on .lg-outer, and the backdrop
+   (a sibling of .lg-outer) is overridden globally — this is the only
+   lightGallery instance on the site. */
+
+.lg-backdrop {
+  background-color: #fff;
+}
+
+.lg-outer.lg-pixieset .lg-toolbar {
+  background: none;
+}
+
+.lg-outer.lg-pixieset .lg-icon {
+  background: none;
+  color: #a6a6a6;
+  transition: color 0.2s ease;
+}
+
+.lg-outer.lg-pixieset .lg-icon:hover {
+  color: #1e1e1e;
+}
+
+.lg-outer.lg-pixieset .lg-counter {
+  color: #8c8c8c;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.lg-outer.lg-pixieset .lg-prev,
+.lg-outer.lg-pixieset .lg-next {
+  background: none;
+  border-radius: 0;
+  color: #a6a6a6;
+}
+
+.lg-outer.lg-pixieset .lg-prev:hover:not(.disabled),
+.lg-outer.lg-pixieset .lg-next:hover:not(.disabled) {
+  color: #1e1e1e;
+}
+
+.lg-outer.lg-pixieset .lg-sub-html {
+  background: none;
+  color: #8c8c8c;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 12px 40px 18px;
+}
+
+.lg-outer.lg-pixieset .lg-thumb-outer {
+  background-color: #fff;
+}
+
+.lg-outer.lg-pixieset .lg-thumb-item {
+  border-radius: 0;
+  border-color: #fff;
+}
+
+.lg-outer.lg-pixieset .lg-thumb-item.active,
+.lg-outer.lg-pixieset .lg-thumb-item:hover {
+  border-color: #1e1e1e;
+}
+
+.lg-outer.lg-pixieset .lg-progress-bar .lg-progress {
+  background-color: #1e1e1e;
+}
+
+/* The autoplay progress bar track sits on white now */
+.lg-outer.lg-pixieset .lg-progress-bar {
+  background-color: #e5e5e5;
+}
