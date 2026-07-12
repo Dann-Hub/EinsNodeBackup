@@ -20,41 +20,44 @@ export default function EventsGrid({ items }: { items: EventItem[] }) {
 
   return (
     <>
-      <div className="g-grid3 grid grid-cols-3 gap-5">
+      <div className="g-grid3 grid grid-cols-3 gap-[22px]">
         {visible.map((event) => (
-          <div key={event.title} className="overflow-hidden rounded-[10px] border border-[oklch(90%_0.01_80)]">
+          <div
+            key={event.title}
+            className="overflow-hidden rounded-[12px] border border-[oklch(90%_0.01_80)] bg-white transition-shadow hover:shadow-[0_16px_34px_-22px_rgba(40,20,10,0.45)]"
+          >
             {event.thumbnailUrl ? (
               /* eslint-disable-next-line @next/next/no-img-element */
               <img
                 src={event.thumbnailUrl}
                 alt=""
-                className="h-[90px] w-full object-cover"
+                className="h-[150px] w-full object-cover"
               />
             ) : (
               <div
-                className="h-[90px]"
+                className="h-[150px]"
                 style={{
                   background:
-                    'repeating-linear-gradient(45deg,oklch(90% 0.02 20),oklch(90% 0.02 20) 8px,oklch(94% 0.02 20) 8px,oklch(94% 0.02 20) 16px)',
+                    'repeating-linear-gradient(45deg,oklch(90% 0.02 20),oklch(90% 0.02 20) 9px,oklch(94% 0.02 20) 9px,oklch(94% 0.02 20) 18px)',
                 }}
               />
             )}
-            <div className="p-5">
-              <div className="mb-2 flex items-center gap-2">
-                <span className="text-[12.5px] font-semibold" style={{ color: maroon }}>
+            <div className="p-[22px]">
+              <div className="mb-[9px] flex items-center gap-[10px]">
+                <span className="text-xs font-bold tracking-[0.08em]" style={{ color: maroon }}>
                   {event.date}
                 </span>
                 {event.status && (
                   <span
-                    className="rounded-full px-[9px] py-[2px] text-[10.5px] font-semibold uppercase tracking-[0.07em]"
+                    className="rounded-full px-[9px] py-[3px] text-[10.5px] font-bold uppercase tracking-[0.08em]"
                     style={{ background: 'oklch(95% 0.04 85)', color: 'oklch(45% 0.09 85)' }}
                   >
                     {event.status}
                   </span>
                 )}
               </div>
-              <div className="text-[14.5px] text-[oklch(20%_0.01_80)]">{event.title}</div>
-              <div className="mt-[6px] text-[12.5px] text-[oklch(50%_0.01_80)]">{event.location}</div>
+              <div className="text-lg font-semibold text-[oklch(20%_0.01_80)]">{event.title}</div>
+              <div className="mt-[6px] text-[14.5px] text-[oklch(52%_0.01_80)]">{event.location}</div>
             </div>
           </div>
         ))}

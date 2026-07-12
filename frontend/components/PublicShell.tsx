@@ -25,11 +25,11 @@ export default function PublicShell({ children }: { children: React.ReactNode })
           .g-hero { grid-template-columns: 1fr !important; }
           .g-hero-img { min-height: 220px !important; order: -1; }
           .g-hero-text { padding: 56px 24px !important; }
-          .g-h1 { font-size: 32px !important; }
+          .g-h1 { font-size: 36px !important; }
           .g-grid3 { grid-template-columns: 1fr !important; }
           .g-cards4 { grid-template-columns: 1fr 1fr !important; }
           .g-stats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)) !important; }
-          .g-leaders { grid-template-columns: repeat(3, 1fr) !important; gap: 12px !important; }
+          .g-leaders { grid-template-columns: repeat(2, 1fr) !important; gap: 16px !important; }
           .g-split { grid-template-columns: 1fr !important; }
           .g-split-photo { max-width: 280px; }
           .g-gallery { grid-template-columns: 1fr 1fr !important; }

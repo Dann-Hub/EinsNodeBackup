@@ -17,33 +17,35 @@ export default function SpotlightSection({
       className={`g-pad border-t border-[oklch(92%_0.01_80)] px-16 py-20 ${tinted ? 'bg-[oklch(98%_0.005_80)]' : ''}`}
     >
       <div
-        className={`g-split grid max-w-[900px] items-start gap-12 ${
-          reverse ? 'grid-cols-[1fr_260px]' : 'grid-cols-[260px_1fr]'
+        className={`g-split grid ${
+          reverse
+            ? 'grid-cols-[1fr_320px] items-center gap-16'
+            : 'grid-cols-[300px_1fr] items-start gap-14'
         }`}
       >
         <div className={`g-split-photo w-full ${reverse ? 'order-last' : ''}`}>
           <LeaderPhoto
             photoUrl={spotlight.photoUrl}
             name={spotlight.name}
-            frameClass="aspect-[3/4] rounded-[12px]"
-            sizes="(max-width: 860px) 80vw, 260px"
+            frameClass="aspect-[15/19] rounded-[14px] shadow-[0_20px_40px_-24px_rgba(40,20,10,0.35)]"
+            sizes="(max-width: 860px) 80vw, 320px"
           />
         </div>
         <div>
           <span
-            className="mb-5 inline-block rounded-full px-3 py-[5px] text-[11px] font-semibold uppercase tracking-[0.1em]"
+            className="mb-[22px] inline-block rounded-full px-[13px] py-[6px] text-[11.5px] font-bold uppercase tracking-[0.12em]"
             style={{ background: 'oklch(95% 0.04 85)', color: 'oklch(45% 0.09 85)' }}
           >
             {spotlight.badge}
           </span>
-          <h2 className="mb-[6px] font-[family-name:var(--font-newsreader)] text-[28px] font-medium text-[oklch(18%_0.01_80)]">
+          <h2 className="mb-2 font-[family-name:var(--font-newsreader)] text-[36px] font-medium leading-[1.12] text-[oklch(18%_0.01_80)]">
             {spotlight.name}
           </h2>
-          <div className="mb-5 text-[13.5px] font-semibold" style={{ color: 'oklch(32% 0.13 20)' }}>
+          <div className="mb-[22px] text-[15.5px] font-bold" style={{ color: 'oklch(32% 0.13 20)' }}>
             {spotlight.title}
           </div>
           {spotlight.paragraphs.map((p) => (
-            <p key={p} className="mb-3 max-w-[560px] text-[14.5px] leading-[1.75] text-[oklch(40%_0.01_80)]">
+            <p key={p} className="mb-4 max-w-[44em] text-[16.5px] leading-[1.7] text-[oklch(38%_0.01_80)]">
               {p}
             </p>
           ))}

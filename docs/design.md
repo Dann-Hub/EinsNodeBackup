@@ -22,8 +22,8 @@ should reuse these classes so they inherit the mobile behavior; a new layout sha
 
 - **Display / headings**: Newsreader (serif), loaded in PublicShell via `next/font`
   (weights 400/500/600, italic available), used as
-  `font-[family-name:var(--font-newsreader)]`. Homepage h1 is 46px (32px mobile), section
-  headings 28px at weight 500 — medium, never bold.
+  `font-[family-name:var(--font-newsreader)]`. Homepage h1 is 58px (36px mobile), section
+  headings 34px at weight 500 — medium, never bold.
 - **Body/UI**: Inter, inherited from the root layout. Small UI text runs 13–14.5px;
   eyebrow labels are 12.5px semibold uppercase with `tracking-[0.14em]`.
 
@@ -47,8 +47,8 @@ there is no shared token module for the public palette (unlike the dashboard).
 
 ### Recurring patterns
 
-- **SectionHeading** (homepage-local component): Newsreader 28px title left, optional maroon
-  "View all →" link right, `mb-[30px]`.
+- **SectionHeading** (homepage-local component): Newsreader 34px title left, optional maroon
+  "View all →" link right, `mb-[34px]`.
 - **PageHeader** (`components/PageHeader.tsx`): title + subtitle header used by the public
   subpages.
 - **SpotlightSection**: photo + prose spotlight; `tinted` adds the off-white background,
@@ -57,8 +57,10 @@ there is no shared token module for the public palette (unlike the dashboard).
   maroon members-portal band (gold CTA) → leadership → gallery tiles → newsletter strip.
 - **Gallery** is Pixieset-inspired: `/gallery` is a centered wordmark over a grid of square
   cover cards (2/3/4 columns by width); `/gallery/[slug]` renders `CollectionGallery`.
-- Cards use `rounded-[14px]` (bands/cards) or `rounded-[7px]`–`rounded-[8px]` (buttons, small
-  chips); shadows are avoided in favor of hairline borders.
+- Cards use `rounded-[12px]`–`rounded-[16px]` (cards/bands) or `rounded-[9px]` (buttons, small
+  chips). Cards keep hairline borders but gain a soft warm shadow on hover
+  (`hover:shadow-[0_16px_34px_-22px_rgba(40,20,10,0.45)]`); portrait photos (spotlights,
+  leadership) carry a resting shadow of the same family.
 
 ## Admin dashboard (`/dashboard/*`)
 

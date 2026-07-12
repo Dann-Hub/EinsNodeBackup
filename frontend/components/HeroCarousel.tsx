@@ -20,7 +20,7 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
 
   return (
     <div
-      className="g-hero-img relative min-h-[480px] overflow-hidden"
+      className="g-hero-img relative min-h-[540px] overflow-hidden"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
@@ -50,16 +50,20 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
           )}
         </div>
       ))}
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[120px]"
+        style={{ background: 'linear-gradient(to top, rgba(20,10,12,0.62), transparent)' }}
+      />
       {slides.length > 1 && (
-        <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 gap-[7px]">
+        <div className="absolute bottom-[26px] right-[26px] flex gap-[7px]">
           {slides.map((slide, i) => (
             <button
               key={slide.caption}
               type="button"
               aria-label={`Show slide ${i + 1}`}
               onClick={() => setIndex(i)}
-              className="h-[8px] w-[8px] rounded-full transition-colors"
-              style={{ background: i === index ? 'oklch(32% 0.13 20)' : 'oklch(80% 0.02 80)' }}
+              className="h-[7px] w-[7px] rounded-full transition-colors"
+              style={{ background: i === index ? '#fff' : 'rgba(255,255,255,0.45)' }}
             />
           ))}
         </div>

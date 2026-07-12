@@ -17,11 +17,16 @@ export default function AnnouncementsGrid({ items }: { items: Announcement[] }) 
 
   return (
     <>
-      <div className="g-grid3 grid grid-cols-3 gap-5">
+      <div className="g-grid3 grid grid-cols-3 gap-[22px]">
         {visible.map((item) => (
-          <div key={item.text} className="rounded-[10px] border border-[oklch(90%_0.01_80)] bg-white p-6">
-            <div className="mb-[10px] text-xs font-semibold text-[oklch(50%_0.01_80)]">{item.date}</div>
-            <div className="text-[14.5px] leading-[1.55] text-[oklch(22%_0.01_80)]">{item.text}</div>
+          <div
+            key={item.text}
+            className="rounded-[12px] border border-[oklch(90%_0.01_80)] bg-white p-[26px] transition-shadow hover:shadow-[0_14px_30px_-22px_rgba(40,20,10,0.4)]"
+          >
+            <div className="mb-[14px] text-[11.5px] font-bold uppercase tracking-[0.08em] text-[oklch(58%_0.01_80)]">
+              {item.date}
+            </div>
+            <div className="text-[17px] font-semibold leading-[1.35] text-[oklch(22%_0.01_80)]">{item.text}</div>
           </div>
         ))}
       </div>
