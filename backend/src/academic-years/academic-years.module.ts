@@ -2,9 +2,10 @@ import { Module } from '@nestjs/common';
 import { AcademicYearsController } from './academic-years.controller';
 import { AcademicYearsService } from './academic-years.service';
 import { PrismaModule } from '../prisma/prisma.module';
+import { MembersModule } from '../members/members.module';
 
 @Module({
-  imports: [PrismaModule], // Removed the self-import bug here
+  imports: [PrismaModule, MembersModule], // Removed the self-import bug here
   controllers: [AcademicYearsController],
   providers: [AcademicYearsService],
   exports: [AcademicYearsService], // Exported so other modules can use getActive()

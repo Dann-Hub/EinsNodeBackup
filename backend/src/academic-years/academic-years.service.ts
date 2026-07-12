@@ -8,12 +8,16 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAcademicYearDto } from './dto/create-academic-year.dto';
 import { Cron } from '@nestjs/schedule';
+import { MembersService } from '../members/members.service';
 
 @Injectable()
 export class AcademicYearsService {
   private readonly logger = new Logger(AcademicYearsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly membersService: MembersService,
+  ) {}
 
   async create(dto: CreateAcademicYearDto) {
     const existing = await this.prisma.academicYear.findUnique({
@@ -37,39 +41,57 @@ export class AcademicYearsService {
     return created;
   }
 
-  async activate(id: string) {
-    return this.prisma.$transaction(async (tx) => {
-      const year = await tx.academicYear.findUnique({
-        where: { id },
-      });
+  // promoteMembers is only set by the automated rollover: a manual activation
+  // (admin switching years, possibly back to an older one) must never bump
+  // every member's level as a side effect.
+  async activate(id: string, options?: { promoteMembers?: boolean }) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const year = await tx.academicYear.findUnique({
+          where: { id },
+        });
 
-      if (!year) {
-        throw new NotFoundException('Academic year not found');
-      }
+        if (!year) {
+          throw new NotFoundException('Academic year not found');
+        }
 
-      if (year.isActive) {
-        return year;
-      }
+        if (year.isActive) {
+          return year;
+        }
 
-      await tx.academicYear.updateMany({
-        where: { isActive: true },
-        data: { isActive: false },
-      });
+        await tx.academicYear.updateMany({
+          where: { isActive: true },
+          data: { isActive: false },
+        });
 
-      const activated = await tx.academicYear.update({
-        where: { id },
-        data: { isActive: true },
-      });
+        const activated = await tx.academicYear.update({
+          where: { id },
+          data: { isActive: true },
+        });
 
-      this.logger.log(`Academic year activated: ${activated.name}`);
+        // Passing `tx` ensures the promotion happens within the same
+        // database transaction as the year switch.
+        if (options?.promoteMembers) {
+          await this.membersService.promoteAllMembers(tx);
+        }
 
-      return activated;
-    });
+        this.logger.log(`Academic year activated: ${activated.name}`);
+
+        return activated;
+      },
+      {
+        // Bulk updating hundreds of students might take a moment, so we extend the transaction timeout
+        timeout: 30000,
+      },
+    );
   }
 
   // ⚡ THE AUTOMATED CRON JOB ⚡
   // Runs at 00:00 (midnight) on September 1st, every year.
-  @Cron('0 0 1 9 *')
+  // second | minute | hour | day of month | month | day of week
+  @Cron('0 0 0 1 9 *', {
+    timeZone: 'Africa/Accra',
+  })
   async handleAutomatedAcademicYearRollover() {
     const currentYear = new Date().getFullYear(); // e.g., 2026
     const nextYear = currentYear + 1; // e.g., 2027
@@ -91,8 +113,9 @@ export class AcademicYearsService {
       });
     }
 
-    // 3. Activate it using your existing robust transaction logic
-    await this.activate(targetYear.id);
+    // 3. Activate it and promote members — the rollover is the only path
+    // that promotes.
+    await this.activate(targetYear.id, { promoteMembers: true });
 
     // 4. Alert all connected clients that the year has changed!
 

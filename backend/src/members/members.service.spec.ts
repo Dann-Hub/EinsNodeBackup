@@ -18,6 +18,7 @@ describe('MembersService', () => {
       findUnique: jest.Mock;
       findMany: jest.Mock;
       update: jest.Mock;
+      updateMany: jest.Mock;
       delete: jest.Mock;
       count: jest.Mock;
     };
@@ -41,6 +42,7 @@ describe('MembersService', () => {
         findUnique: jest.fn(),
         findMany: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
         delete: jest.fn(),
         count: jest.fn(),
       },
@@ -429,6 +431,51 @@ describe('MembersService', () => {
       expect(where.OR[0]).toEqual({
         firstName: { contains: 'ama', mode: 'insensitive' },
       });
+    });
+  });
+
+  describe('promoteAllMembers', () => {
+    it('promotes each level once, descending, and graduates level 500', async () => {
+      await service.promoteAllMembers();
+
+      const calls = prisma.member.updateMany.mock.calls.map((c) => c[0]);
+      // Descending order prevents a member being promoted twice in one run.
+      expect(calls.map((c) => c.where.level)).toEqual([
+        '500',
+        '400',
+        '300',
+        '200',
+        '100',
+      ]);
+
+      expect(calls[0].data).toEqual({
+        memberCategory: 'ALUMNI',
+        membershipStatus: 'GRADUATE',
+      });
+      expect(calls[1].data).toEqual({ level: '500' });
+      expect(calls[4].data).toEqual({
+        level: '200',
+        memberCategory: 'CONTINUING',
+      });
+
+      // Alumni and deceased members are never touched.
+      for (const call of calls) {
+        expect(call.where.memberCategory).toEqual({ not: 'ALUMNI' });
+        expect(call.where.membershipStatus).toEqual({ not: 'DECEASED' });
+      }
+    });
+
+    it('runs against the provided transaction client when given one', async () => {
+      const tx = {
+        member: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      };
+
+      await service.promoteAllMembers(
+        tx as unknown as Prisma.TransactionClient,
+      );
+
+      expect(tx.member.updateMany).toHaveBeenCalledTimes(5);
+      expect(prisma.member.updateMany).not.toHaveBeenCalled();
     });
   });
 });

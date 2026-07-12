@@ -649,4 +649,61 @@ export class MembersService {
     if (!member) throw new NotFoundException('Member profile not found');
     return member;
   }
+
+  /**
+   * Promotes all members one academic level (100..500; graduation at 500).
+   * Executed in descending order (500 -> 400 -> ... -> 100) so a member is
+   * never promoted twice in one run. Alumni and deceased members are
+   * untouched. Only called from the automated academic-year rollover.
+   */
+  async promoteAllMembers(txClient?: Prisma.TransactionClient) {
+    const db = txClient || this.prisma;
+
+    // Prevent re-processing existing alumni, and never rewrite the status of
+    // a deceased member.
+    const eligible = {
+      memberCategory: { not: 'ALUMNI' },
+      membershipStatus: { not: 'DECEASED' },
+    } as const;
+
+    // 1. Level 500 -> ALUMNI & GRADUATE
+    await db.member.updateMany({
+      where: { level: '500', ...eligible },
+      data: {
+        memberCategory: 'ALUMNI',
+        membershipStatus: 'GRADUATE',
+      },
+    });
+
+    // 2. Level 400 -> 500
+    await db.member.updateMany({
+      where: { level: '400', ...eligible },
+      data: { level: '500' },
+    });
+
+    // 3. Level 300 -> 400
+    await db.member.updateMany({
+      where: { level: '300', ...eligible },
+      data: { level: '400' },
+    });
+
+    // 4. Level 200 -> 300
+    await db.member.updateMany({
+      where: { level: '200', ...eligible },
+      data: { level: '300' },
+    });
+
+    // 5. Level 100 -> 200 (Transition from FRESHER to CONTINUING)
+    await db.member.updateMany({
+      where: { level: '100', ...eligible },
+      data: {
+        level: '200',
+        memberCategory: 'CONTINUING',
+      },
+    });
+
+    this.logger.log(
+      'All eligible members have been promoted to the next academic level.',
+    );
+  }
 }
