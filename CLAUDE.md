@@ -17,7 +17,8 @@ workspace and not wired into the app's build/deploy pipeline yet.
 
 For deep implementation reference beyond this file, see `docs/README.md` — it links to
 `docs/backend.md` (every controller route, guard, and request/response shape), `docs/database.md`
-(full Prisma schema), and `docs/frontend.md` (routing map, auth gating), and lists
+(full Prisma schema), `docs/frontend.md` (routing map, auth gating), and `docs/design.md`
+(the two visual design systems and their conventions), and lists
 known bugs found while documenting the source.
 
 ## Commands
@@ -66,10 +67,11 @@ docker compose up --build
 
 ### Backend (`backend/src/`)
 One NestJS module per domain, each typically with its own `.controller.ts` + `.service.ts` (+
-`.spec.ts`): `auth`, `users`, `members`, `payments`, `dues-config`, `academic-years`, `executives`,
-`positions`, `events`, `announcements`, `settings`, `audit-logs`, `reports`, `dashboard`, `storage`,
-`home`, plus `prisma` (the `PrismaService` wrapper, `@Global()` so it's injectable anywhere without
-re-importing).
+`.spec.ts`): `auth`, `users`, `members`, `payments`, `payment-accounts`, `dues-config`,
+`academic-years`, `executives`, `positions`, `events`, `announcements`, `opportunities`,
+`spotlights`, `gallery`, `drive`, `google-oauth`, `settings`, `audit-logs`, `reports`, `dashboard`,
+`storage`, `home`, plus `prisma` (the `PrismaService` wrapper, `@Global()` so it's injectable
+anywhere without re-importing) and `common` (shared helpers).
 
 Key cross-cutting facts (see `docs/backend.md` for the full route-by-route reference):
 - Global prefix `/api`, set in `main.ts`. Global cross-cutting pieces: `ValidationPipe({
@@ -89,13 +91,30 @@ Key cross-cutting facts (see `docs/backend.md` for the full route-by-route refer
 - Receipt PDFs (PDFKit) embed a QR code pointing at the guard-free `GET /payments/verify/:receiptNumber`
   endpoint; receipt numbers come from a raw Postgres sequence (not a Prisma model) plus a random suffix
   specifically to resist enumeration, and that endpoint is rate-limited via `@Throttle`.
+- The public photo gallery is backed by Google Drive folders (`gallery` + `drive` modules): admins
+  connect a Google account via OAuth (`google-oauth` module, per-user `GoogleAccount` rows,
+  `drive.readonly` scope) and the service account `einsnode-drive@` is a hidden fallback. Sized
+  photo requests are redirected to Google's CDN (`lh3.googleusercontent.com`) rather than proxied.
 - Migrations are never run on container boot (Cloud Run instances scale concurrently/to zero); run
   `prisma migrate deploy` out-of-band against the target database before deploying a schema change.
 
 ### Frontend (`frontend/app/`, App Router)
-- Route groups: public marketing/payment/verification pages at the top level (`/`, `/login`,
-  `/register`, `/pay`, `/payment/dues`, `/payment/donations`, `/verify/[receiptNo]`), and the
-  authenticated app under `/dashboard/*`.
+- Route groups: public marketing/payment/verification pages at the top level (`/`,
+  `/announcements`, `/events`, `/executives`, `/gallery`, `/gallery/[slug]`, `/opportunities`,
+  `/login`, `/register`, `/pay`, `/payment/dues`, `/payment/donations`, `/verify/[receiptNo]`),
+  and the authenticated app under `/dashboard/*`. Public pages render inside
+  `components/PublicShell.tsx` (nav + footer + serif display font) and fetch server-side via
+  `lib/public-api.ts`, which falls back to placeholder content from `lib/public-content.ts` when
+  the backend is unreachable or a table is still empty.
+- **SEO conventions**: `lib/site.ts` is the single source of the canonical site URL
+  (`https://gesauenr.com`, overridable via `NEXT_PUBLIC_SITE_URL`) and site name/description.
+  The root layout sets `metadataBase`, a `%s | GESA-UENR` title template, and Open Graph/Twitter
+  defaults, so page-level `metadata` should use short titles (`title: 'Events'`) and declare
+  `alternates: { canonical: '/route' }`. Client-component pages (`/pay`, `/payment/*`, `/login`,
+  `/register`) carry metadata in a thin `layout.tsx` instead. `app/robots.ts` disallows the
+  authenticated/infinite routes; `app/sitemap.ts` lists every public route plus published gallery
+  collections — **add new public pages to the sitemap and give them a canonical**. The homepage
+  emits Organization JSON-LD.
 - **Auth/route gating is entirely client-side**, in `app/dashboard/layout.tsx` — there is no
   `middleware.ts`. It reads `useAuth()`, redirects unauthenticated users to `/login`, and further
   splits admin (`ADMIN`/`SUPER_ADMIN`) vs. member UI/routes via prefix/path allow-lists inside that
@@ -119,6 +138,12 @@ Backend and frontend are separate Docker images/Cloud Run services, but **both b
 root as build context** (the pnpm workspace needs the root lockfile plus every member's
 `package.json`), not from within `backend/`/`frontend/`. See the root `README.md` for the full
 Cloud Run deployment walkthrough (Artifact Registry, GCS bucket IAM, env vars).
+
+Production runs on the custom domain **gesauenr.com** (`www.` → frontend, `api.gesauenr.com` →
+backend, all via Cloud Run domain mappings). Deploys are CI-from-main: pushing/merging to `main`
+triggers `cloudbuild.yaml`, which rebuilds both images and deploys. The frontend must be rebuilt —
+not just redeployed — to change `NEXT_PUBLIC_*` values (they're baked into the bundle as Docker
+build args).
 
 ## Dependency notes
 

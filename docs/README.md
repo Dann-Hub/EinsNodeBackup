@@ -12,6 +12,9 @@ behavior, as implemented today.
   index, plus notable business rules (cascades, denormalization, sequences).
 - [`frontend.md`](./frontend.md) — Next.js routing map (public vs. admin vs. member), the
   client-side auth/route-gating logic and page-level features.
+- [`design.md`](./design.md) — the two visual design systems (public GESA editorial style vs.
+  the Modern Navy dashboard): palettes, typography, responsive `g-*` layout classes, and the
+  conventions for adding new UI to each.
 
 ## Known issues found while documenting
 
