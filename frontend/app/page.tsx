@@ -15,6 +15,7 @@ import {
   personality as dummyPersonality,
   recentEvents as dummyRecentEvents,
 } from '@/lib/public-content';
+import { SITE_URL } from '@/lib/site';
 import {
   getAnnouncements,
   getEvents,
@@ -27,6 +28,30 @@ import {
 } from '@/lib/public-api';
 
 const maroon = 'oklch(32% 0.13 20)';
+
+export const metadata = {
+  alternates: { canonical: '/' },
+};
+
+// Sitewide Organization entity for search engines, rendered once on the
+// homepage as JSON-LD.
+const organizationJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Organization',
+  name: 'Ghana Engineering Students’ Association — UENR',
+  alternateName: 'GESA-UENR',
+  url: SITE_URL,
+  logo: `${SITE_URL}/logo.jpg`,
+  parentOrganization: {
+    '@type': 'CollegeOrUniversity',
+    name: 'University of Energy and Natural Resources',
+    address: {
+      '@type': 'PostalAddress',
+      addressLocality: 'Sunyani',
+      addressCountry: 'GH',
+    },
+  },
+};
 
 function SectionHeading({ title, viewAll }: { title: string; viewAll?: { href: string; label: string } }) {
   return (
@@ -81,6 +106,10 @@ export default async function Home() {
 
   return (
     <PublicShell>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+      />
       {/* HERO */}
       <div className="g-hero grid grid-cols-2">
         <div className="g-hero-text flex flex-col justify-center px-16 py-[100px]">

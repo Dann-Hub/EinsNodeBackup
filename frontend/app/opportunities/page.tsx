@@ -5,8 +5,9 @@ import { opportunities as dummyOpportunities } from '@/lib/public-content';
 import { getOpportunities } from '@/lib/public-api';
 
 export const metadata = {
-  title: 'Opportunities | GESA-UENR',
+  title: 'Opportunities',
   description: 'Scholarships, internships, and graduate programmes for engineering students.',
+  alternates: { canonical: '/opportunities' },
 };
 
 export default async function OpportunitiesPage() {
