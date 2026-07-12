@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { GraduationCap, Lightbulb, Users, Zap } from 'lucide-react';
 import PublicShell from '@/components/PublicShell';
 import AnnouncementsGrid from '@/components/AnnouncementsGrid';
 import EventsGrid from '@/components/EventsGrid';
@@ -10,7 +9,6 @@ import SpotlightSection from '@/components/SpotlightSection';
 import GalleryTiles from '@/components/GalleryTiles';
 import {
   demoGalleryCollections,
-  featureCards,
   heroSlides as dummyHeroSlides,
   opportunities as dummyOpportunities,
   patron as dummyPatron,
@@ -26,17 +24,9 @@ import {
   getOpportunities,
   getPastEvents,
   getSpotlights,
-  getStats,
 } from '@/lib/public-api';
 
 const maroon = 'oklch(32% 0.13 20)';
-
-const featureIcons = {
-  users: Users,
-  graduation: GraduationCap,
-  lightbulb: Lightbulb,
-  zap: Zap,
-};
 
 function SectionHeading({ title, viewAll }: { title: string; viewAll?: { href: string; label: string } }) {
   return (
@@ -58,7 +48,6 @@ export default async function Home() {
     announcements,
     events,
     leadership,
-    stats,
     heroImageUrls,
     pastEvents,
     apiOpportunities,
@@ -68,7 +57,6 @@ export default async function Home() {
     getAnnouncements(),
     getEvents(),
     getLeadership(),
-    getStats(),
     getHeroImageUrls(),
     getPastEvents(),
     getOpportunities(),
@@ -90,15 +78,6 @@ export default async function Home() {
     apiGalleryCollections.length > 0
       ? apiGalleryCollections
       : demoGalleryCollections;
-
-  const stats3 = [
-    {
-      value: stats.memberCount > 0 ? `${stats.memberCount.toLocaleString()}+` : '0',
-      label: 'Registered members',
-    },
-    { value: stats.chapterCount != null ? String(stats.chapterCount) : '—', label: 'Regional chapters' },
-    { value: stats.foundingYear != null ? String(stats.foundingYear) : '—', label: 'Founded' },
-  ];
 
   return (
     <PublicShell>
@@ -123,7 +102,7 @@ export default async function Home() {
               Become a member
             </Link>
             <Link
-              href="#about"
+              href="#announcements"
               className="rounded-[7px] border border-[oklch(78%_0.01_80)] px-[30px] py-[15px] text-[14.5px] text-[oklch(20%_0.01_80)]"
             >
               Learn more
@@ -131,44 +110,6 @@ export default async function Home() {
           </div>
         </div>
         <HeroCarousel slides={slides} />
-      </div>
-
-      {/* ABOUT */}
-      <div id="about" className="g-pad border-t border-[oklch(92%_0.01_80)] px-16 py-20">
-        <h2 className="mb-[18px] font-[family-name:var(--font-newsreader)] text-[28px] font-medium text-[oklch(18%_0.01_80)]">
-          Our mission
-        </h2>
-        <p className="mb-9 max-w-[720px] text-[15px] leading-[1.75] text-[oklch(40%_0.01_80)]">
-          GESA upholds engineering standards, supports professional development, and connects engineers with the
-          institutions and communities that rely on their work.
-        </p>
-        <div className="g-stats mb-12 grid max-w-[800px] grid-cols-3 gap-6">
-          {stats3.map((stat) => (
-            <div key={stat.label} className="rounded-[10px] border border-[oklch(90%_0.01_80)] p-6">
-              <div className="font-[family-name:var(--font-newsreader)] text-[28px] font-semibold" style={{ color: maroon }}>
-                {stat.value}
-              </div>
-              <div className="mt-[6px] text-[13px] text-[oklch(48%_0.01_80)]">{stat.label}</div>
-            </div>
-          ))}
-        </div>
-        <div className="g-cards4 grid grid-cols-4 gap-5">
-          {featureCards.map((card) => {
-            const Icon = featureIcons[card.icon];
-            return (
-              <div key={card.title} className="rounded-[10px] border border-[oklch(90%_0.01_80)] p-6">
-                <div
-                  className="mb-4 flex h-10 w-10 items-center justify-center rounded-[9px]"
-                  style={{ background: 'oklch(95% 0.03 20)', color: maroon }}
-                >
-                  <Icon size={19} />
-                </div>
-                <div className="text-[14.5px] font-semibold text-[oklch(20%_0.01_80)]">{card.title}</div>
-                <p className="mt-2 text-[13px] leading-[1.6] text-[oklch(48%_0.01_80)]">{card.blurb}</p>
-              </div>
-            );
-          })}
-        </div>
       </div>
 
       {/* PERSONALITY OF THE WEEK */}
