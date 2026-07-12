@@ -93,7 +93,6 @@ export default function CollectionGallery({
         <LightGallery
           plugins={[lgZoom, lgThumbnail, lgAutoplay, lgFullscreen, lgHash]}
           galleryId={slug}
-          addClass="lg-pixieset"
           speed={300}
           download={false}
           elementClassNames="columns-1 gap-1.5 sm:columns-2 lg:columns-3"
