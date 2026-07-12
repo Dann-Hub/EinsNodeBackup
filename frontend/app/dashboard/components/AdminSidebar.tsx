@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-    Award, ChevronDown, ChevronRight, CreditCard, History,
+    Award, ChevronDown, ChevronRight, CreditCard, Globe, History,
     Menu, SettingsIcon, User as UserIcon, UsersIcon, X
 } from 'lucide-react';
 import {
@@ -66,6 +66,10 @@ const menuItems: MenuItem[] = [
     {
         id: 'Events', label: 'Events', icon: <EventsIcon />, href: '/dashboard/events',
         visible: (u) => hasPermission(u, 'events.manage'),
+    },
+    {
+        id: 'Site Content', label: 'Site Content', icon: <Globe size={18} />, href: '/dashboard/content',
+        visible: (u) => hasPermission(u, 'opportunities.manage', 'gallery.manage', 'spotlights.manage'),
     },
     {
         id: 'Report', label: 'Report', icon: <ReportIcon />, href: '/dashboard/report',

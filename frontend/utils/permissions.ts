@@ -12,6 +12,9 @@ export type Permission =
     | 'announcements.create'
     | 'announcements.publish'
     | 'events.manage'
+    | 'opportunities.manage'
+    | 'gallery.manage'
+    | 'spotlights.manage'
     | 'reports.view'
     | 'audit.view'
     | 'executives.appoint'
@@ -76,6 +79,9 @@ const ROUTE_RULES: RouteRule[] = [
     { prefix: '/dashboard/payment/', allowed: (u) => hasPermission(u, 'payments.view', 'payments.record', 'bills.manage') },
     { prefix: '/dashboard/announcement', allowed: (u) => hasPermission(u, 'announcements.create', 'announcements.publish') },
     { prefix: '/dashboard/events', allowed: (u) => hasPermission(u, 'events.manage') },
+    // Public-site content (opportunities/spotlights/gallery; the hero-images
+    // panel inside is additionally admin-only, enforced by the backend)
+    { prefix: '/dashboard/content', allowed: (u) => hasPermission(u, 'opportunities.manage', 'gallery.manage', 'spotlights.manage') },
     { prefix: '/dashboard/report', allowed: (u) => hasPermission(u, 'reports.view') },
     { prefix: '/dashboard/audit', allowed: (u) => hasPermission(u, 'audit.view') },
     // Staff (patron/admin) plus positions granted executives.appoint (e.g. President)
