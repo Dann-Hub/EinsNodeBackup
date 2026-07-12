@@ -3,17 +3,13 @@
 import { useRef } from 'react';
 import { ChevronDown } from 'lucide-react';
 import LightGallery from 'lightgallery/react';
-import lgZoom from 'lightgallery/plugins/zoom';
-import lgThumbnail from 'lightgallery/plugins/thumbnail';
 import lgAutoplay from 'lightgallery/plugins/autoplay';
-import lgFullscreen from 'lightgallery/plugins/fullscreen';
+import lgShare from 'lightgallery/plugins/share';
 import lgHash from 'lightgallery/plugins/hash';
 
 import 'lightgallery/css/lightgallery.css';
-import 'lightgallery/css/lg-zoom.css';
-import 'lightgallery/css/lg-thumbnail.css';
 import 'lightgallery/css/lg-autoplay.css';
-import 'lightgallery/css/lg-fullscreen.css';
+import 'lightgallery/css/lg-share.css';
 import './collection-lightbox.css';
 
 import type { GalleryPhoto } from '@/lib/public-content';
@@ -91,10 +87,13 @@ export default function CollectionGallery({
           </p>
         </div>
         <LightGallery
-          plugins={[lgZoom, lgThumbnail, lgAutoplay, lgFullscreen, lgHash]}
+          plugins={[lgAutoplay, lgShare, lgHash]}
           galleryId={slug}
           speed={300}
-          download={false}
+          download={true}
+          facebook={true}
+          twitter={true}
+          pinterest={true}
           elementClassNames="columns-1 gap-1.5 sm:columns-2 lg:columns-3"
         >
           {photos.map((photo, i) => (
@@ -103,7 +102,7 @@ export default function CollectionGallery({
               href={photo.imageUrl}
               data-src={photo.imageUrl}
               data-sub-html={photo.caption ? `<p>${photo.caption}</p>` : undefined}
-              className="group relative mb-1.5 block break-inside-avoid cursor-zoom-in"
+              className="group relative mb-1.5 block cursor-pointer break-inside-avoid"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
