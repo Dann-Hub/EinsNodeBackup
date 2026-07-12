@@ -15,6 +15,19 @@ import {
     LogOut,
 } from 'lucide-react';
 
+interface DriveAccount {
+    email: string;
+    connectedAt: string;
+    /** Legacy connection with no owner — shown to every admin. */
+    shared?: boolean;
+}
+
+interface DriveStatus {
+    connected: boolean;
+    email: string | null;
+    accounts: DriveAccount[];
+}
+
 interface GalleryCollection {
     id: string;
     title: string;
@@ -41,10 +54,10 @@ export default function GalleryPanel() {
     const [collections, setCollections] = useState<GalleryCollection[]>([]);
     const [loading, setLoading] = useState(true);
 
-    // Google Drive connection state (OAuth consent flow, never the
-    // service account)
-    const [driveStatus, setDriveStatus] = useState<{ connected: boolean; email: string | null } | null>(null);
-    const [disconnecting, setDisconnecting] = useState(false);
+    // Google Drive connections (OAuth consent flow, never the service
+    // account). Owner-scoped: only the accounts this user connected.
+    const [driveStatus, setDriveStatus] = useState<DriveStatus | null>(null);
+    const [disconnecting, setDisconnecting] = useState<string | null>(null);
 
     // Collection create / edit / delete state
     const [newTitle, setNewTitle] = useState('');
@@ -94,26 +107,33 @@ export default function GalleryPanel() {
             void fetchAll();
             void fetch(`${API_BASE}/drive/status`, { credentials: 'include' })
                 .then((res) => (res.ok ? res.json() : null))
-                .then((data: { connected: boolean; email: string | null } | null) => setDriveStatus(data))
+                .then((data: DriveStatus | null) => setDriveStatus(data))
                 .catch(() => setDriveStatus(null));
         }, 0);
         return () => clearTimeout(timer);
     }, [fetchAll]);
 
-    const handleDisconnectDrive = async () => {
-        setDisconnecting(true);
+    const handleDisconnectDrive = async (email: string) => {
+        setDisconnecting(email);
         try {
-            const res = await fetch(`${API_ROOT}/auth/google`, {
+            const res = await fetch(`${API_ROOT}/auth/google?email=${encodeURIComponent(email)}`, {
                 method: 'DELETE',
                 credentials: 'include',
             });
             if (!res.ok) throw new Error(`Error ${res.status}: Disconnect failed`);
-            setDriveStatus({ connected: false, email: null });
-            toast.success('Google Drive disconnected');
+            setDriveStatus((prev) => {
+                const accounts = (prev?.accounts ?? []).filter((a) => a.email !== email);
+                return {
+                    connected: accounts.length > 0,
+                    email: accounts[0]?.email ?? null,
+                    accounts,
+                };
+            });
+            toast.success(`Disconnected ${email}`);
         } catch (err: unknown) {
             toast.error(err instanceof Error ? err.message : 'Failed to disconnect.');
         } finally {
-            setDisconnecting(false);
+            setDisconnecting(null);
         }
     };
 
@@ -241,35 +261,45 @@ export default function GalleryPanel() {
                 <p className="text-xs text-ink-faint mt-2">
                     Photos added to the folder later appear on the site automatically (within a few minutes).
                 </p>
-                {driveStatus?.connected ? (
-                    <div className="mt-3 flex items-center gap-2 bg-panel border border-line rounded-md px-3 py-2">
+                {(driveStatus?.accounts ?? []).map((account) => (
+                    <div
+                        key={account.email}
+                        className="mt-3 flex items-center gap-2 bg-panel border border-line rounded-md px-3 py-2"
+                    >
                         <HardDrive className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                         <span className="text-xs text-ink-muted shrink-0">Connected as</span>
                         <code className="text-xs font-semibold text-ink truncate flex-1">
-                            {driveStatus.email ?? 'Google account'}
+                            {account.email}
                         </code>
+                        {account.shared && (
+                            <span
+                                title="Connected before per-account ownership — visible to every admin until reconnected"
+                                className="text-[10px] uppercase tracking-wider text-ink-faint bg-panel-alt rounded px-1.5 py-0.5 shrink-0"
+                            >
+                                shared
+                            </span>
+                        )}
                         <button
-                            onClick={() => void handleDisconnectDrive()}
-                            disabled={disconnecting}
-                            title="Disconnect Google Drive"
+                            onClick={() => void handleDisconnectDrive(account.email)}
+                            disabled={disconnecting !== null}
+                            title={`Disconnect ${account.email}`}
                             className="p-1.5 rounded-md text-ink-faint hover:text-red-600 hover:bg-panel-alt transition-all shrink-0 disabled:opacity-50"
                         >
-                            {disconnecting ? (
+                            {disconnecting === account.email ? (
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             ) : (
                                 <LogOut className="h-3.5 w-3.5" />
                             )}
                         </button>
                     </div>
-                ) : (
-                    <a
-                        href={`${API_ROOT}/auth/google`}
-                        className="mt-3 inline-flex items-center gap-2 bg-navy-950 text-ink-inverse text-xs font-bold rounded-md px-4 py-2.5 hover:bg-navy-900 transition-all"
-                    >
-                        <HardDrive className="h-3.5 w-3.5" />
-                        Connect Google Drive
-                    </a>
-                )}
+                ))}
+                <a
+                    href={`${API_ROOT}/auth/google`}
+                    className="mt-3 inline-flex items-center gap-2 bg-navy-950 text-ink-inverse text-xs font-bold rounded-md px-4 py-2.5 hover:bg-navy-900 transition-all"
+                >
+                    <HardDrive className="h-3.5 w-3.5" />
+                    {driveStatus?.connected ? 'Connect another Google account' : 'Connect Google Drive'}
+                </a>
             </div>
 
             {/* COLLECTIONS */}

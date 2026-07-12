@@ -67,12 +67,13 @@ export class GalleryController {
     return this.galleryService.findCollectionsAdmin();
   }
 
-  // ADMIN: whether a Google account is connected for Drive access (the
-  // connect flow itself lives at /auth/google and is admin-only).
+  // Whether Google accounts are connected for Drive access (the connect
+  // flow itself lives at /auth/google and is admin-only). Owner-scoped:
+  // callers only see the accounts they connected themselves.
   @Get('drive/status')
   @Can('gallery.manage')
-  getDriveStatus() {
-    return this.galleryService.getDriveStatus();
+  getDriveStatus(@CurrentUser() user: AuthUser) {
+    return this.galleryService.getDriveStatus(user.id);
   }
 
   // PUBLIC: serves a photo out of a linked Drive folder. `sz` requests a

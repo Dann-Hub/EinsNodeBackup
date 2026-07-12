@@ -343,11 +343,16 @@ export class GalleryService {
     }
   }
 
-  // Whether an admin has connected a Google account for Drive access, and
-  // which one. The service account fallback is never surfaced here.
-  async getDriveStatus() {
-    const status = await this.googleOauth.getStatus();
-    return { connected: status.connected, email: status.email };
+  // The caller's connected Google accounts for Drive access — owner-scoped,
+  // so nobody sees connections other users made (ownerless legacy rows
+  // excepted). The service account fallback is never surfaced here.
+  async getDriveStatus(forUserId?: string) {
+    const status = await this.googleOauth.getStatus(forUserId);
+    return {
+      connected: status.connected,
+      email: status.email,
+      accounts: status.accounts,
+    };
   }
 
   // Resolves a pasted folder link/ID and verifies the backend can read it,
@@ -373,9 +378,7 @@ export class GalleryService {
           const status = await this.googleOauth.getStatus();
           throw new BadRequestException(
             status.connected
-              ? `We can't access that folder with the connected Google account${
-                  status.email ? ` (${status.email})` : ''
-                } — use a folder that account can view, or connect the account that owns it.`
+              ? `None of the connected Google accounts can access that folder — use a folder one of them can view, or connect the account that owns it.`
               : 'Connect a Google account first (button above), then try again.',
           );
         }
