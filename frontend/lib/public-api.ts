@@ -269,6 +269,19 @@ interface GalleryItemDto {
   imageUrl: string;
 }
 
+// Drive-backed photos come back as paths relative to the API base
+// (/gallery/drive/<fileId>); resolve them against the browser-facing base
+// (the same-origin /api rewrite in dev, the real backend URL in prod) and
+// optionally request a resized variant via ?sz=.
+const BROWSER_API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL || '/api';
+
+function resolvePhotoUrl(url: string, size?: number): string;
+function resolvePhotoUrl(url: string | null, size?: number): string | null;
+function resolvePhotoUrl(url: string | null, size?: number) {
+  if (!url || !url.startsWith('/')) return url;
+  return `${BROWSER_API_BASE}${url}${size ? `?sz=w${size}` : ''}`;
+}
+
 export async function getGalleryItems(): Promise<GalleryItem[]> {
   try {
     const res = await fetch(`${API_URL}/gallery`, {
@@ -278,7 +291,7 @@ export async function getGalleryItems(): Promise<GalleryItem[]> {
     const data: GalleryItemDto[] = await res.json();
     return data.map((g, i) => ({
       caption: g.caption,
-      imageUrl: g.imageUrl,
+      imageUrl: resolvePhotoUrl(g.imageUrl, 800),
       hue: [20, 85, 150][i % 3],
     }));
   } catch {
@@ -311,7 +324,7 @@ export async function getGalleryCollections(): Promise<
       title: c.title,
       slug: c.slug,
       eventDate: c.eventDate,
-      coverImageUrl: c.coverImageUrl,
+      coverImageUrl: resolvePhotoUrl(c.coverImageUrl, 1200),
       photoCount: c.photoCount,
     }));
   } catch {
@@ -333,11 +346,11 @@ export async function getGalleryCollection(
       title: data.title,
       slug: data.slug,
       eventDate: data.eventDate,
-      coverImageUrl: data.coverImageUrl,
+      coverImageUrl: resolvePhotoUrl(data.coverImageUrl, 2000),
       photoCount: data.items.length,
       photos: data.items.map((i) => ({
         caption: i.caption,
-        imageUrl: i.imageUrl,
+        imageUrl: resolvePhotoUrl(i.imageUrl),
       })),
     };
   } catch {

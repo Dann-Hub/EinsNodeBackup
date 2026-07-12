@@ -299,14 +299,30 @@ Appointing/removing executives is the patron's job (staff advisor) with admin as
 
 ## gallery
 
-`gallery/gallery.controller.ts` + `gallery.service.ts`. Public photo gallery (`GalleryItem` rows, images in GCS `gallery/`).
+`gallery/gallery.controller.ts` + `gallery.service.ts` (+ `drive/drive.service.ts`). Public photo
+gallery organized into `GalleryCollection`s. Photos are **not uploaded**: each collection is linked
+to a Google Drive folder (`driveFolderId`) that the admin shares with the backend's service account
+(Viewer). Listings come live from the Drive API (drive.readonly scope, same ADC credential chain as
+GCS; `GOOGLE_DRIVE_KEY_FILE` optionally points at a dedicated key file) with a 5-minute in-memory
+cache, and image bytes are streamed through `/gallery/drive/:fileId` — only files inside a linked
+folder are served (not an open proxy). Legacy `GalleryItem` rows (old GCS uploads) still render but
+have no admin UI anymore.
 
 | Method | Path | Guard | Purpose |
 |---|---|---|---|
-| GET | `/gallery` | none (public) | All items, `sortOrder` asc then newest first. |
-| POST | `/gallery` | `@Can('gallery.manage')` | Multipart create: `image` file + `caption` (+ `sortOrder?`). |
-| PATCH | `/gallery/:id` | `@Can('gallery.manage')` | Update caption/sortOrder. |
-| DELETE | `/gallery/:id` | `@Can('gallery.manage')` | Delete the row (the GCS object is left in place). |
+| GET | `/gallery` | none (public) | Homepage preview: legacy items + photos from the newest published Drive collections (≤12). |
+| GET | `/gallery/collections` | none (public) | Published collections with live photo counts; cover falls back to the first photo. |
+| GET | `/gallery/collections/:slug` | none (public) | One collection with all photos (legacy items + Drive listing). |
+| GET | `/gallery/drive/:fileId` | none (public, throttled 300/min) | Streams a Drive photo. `?sz=w<px>` = resized thumbnail, `?download=1` = attachment. |
+| GET | `/gallery/download?src=` | none (public, throttled 30/min) | Attachment proxy for legacy/demo image URLs. |
+| GET | `/gallery/admin/collections` | `@Can('gallery.manage')` | Every collection, drafts included. |
+| GET | `/gallery/drive/account` | `@Can('gallery.manage')` | The service-account email to share Drive folders with (null on non-SA creds). |
+| POST | `/gallery/collections` | `@Can('gallery.manage')` | Create: `title`, required `driveFolder` (link or ID — validated against Drive), `eventDate?`, `sortOrder?`. |
+| PATCH | `/gallery/collections/:id` | `@Can('gallery.manage')` | Update title/date/sortOrder/published/cover; `driveFolder` re-links the folder. |
+| DELETE | `/gallery/collections/:id` | `@Can('gallery.manage')` | Remove the collection (Drive folder untouched). |
+| POST | `/gallery` | `@Can('gallery.manage')` | Legacy multipart upload (no admin UI). |
+| PATCH | `/gallery/:id` | `@Can('gallery.manage')` | Legacy item update. |
+| DELETE | `/gallery/:id` | `@Can('gallery.manage')` | Legacy item delete (GCS object left in place). |
 
 ---
 
