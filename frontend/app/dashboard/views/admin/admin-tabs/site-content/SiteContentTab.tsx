@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { hasPermission, isAdmin } from '@/utils/permissions';
 import OpportunitiesPanel from './OpportunitiesPanel';
@@ -22,6 +22,19 @@ export default function SiteContentTab() {
     ];
     const visiblePanels = panels.filter((p) => p.visible);
     const [active, setActive] = useState<PanelId>(visiblePanels[0]?.id ?? 'opportunities');
+
+    // Deep-link support (?panel=gallery) — used by the Google Drive consent
+    // flow to land the admin back on the panel they started from.
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            const requested = new URLSearchParams(window.location.search).get('panel') as PanelId | null;
+            if (requested && panels.some((p) => p.id === requested && p.visible)) {
+                setActive(requested);
+            }
+        }, 0);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user]);
 
     return (
         <div className="text-ink">

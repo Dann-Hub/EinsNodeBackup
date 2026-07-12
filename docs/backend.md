@@ -65,7 +65,7 @@ Drive uploads: service accounts have zero storage quota). Requires `GOOGLE_CLIEN
 | Method | Path | Guard | Purpose |
 |---|---|---|---|
 | GET | `/auth/google` | ADMIN | Sets a 10-min `g_oauth_state` CSRF cookie and 302s to Google's consent page (`access_type=offline&prompt=consent` so a refresh token is always returned). |
-| GET | `/auth/google/callback` | none (public, state-cookie-validated) | Google redirects here; validates `state` against the cookie, exchanges the code, resolves the account email via Drive `about`, stores the refresh token, then redirects to `FRONTEND_URL/dashboard?google=connected` (or `?google=error&reason=...`). `OptionalJwtAuthGuard` names the admin in the audit log when their session cookie rides along. |
+| GET | `/auth/google/callback` | none (public, state-cookie-validated) | Google redirects here; validates `state` against the cookie, exchanges the code, resolves the account email via Drive `about`, stores the refresh token, then redirects to `FRONTEND_URL/dashboard/content?panel=gallery&google=connected` (or `&google=error&reason=...`) so the admin lands back on the gallery panel. `OptionalJwtAuthGuard` names the admin in the audit log when their session cookie rides along. |
 | GET | `/auth/google/status` | ADMIN | `{ connected, email, scope, connectedAt }` — never the token. |
 | DELETE | `/auth/google` | ADMIN | Revokes the refresh token at Google (best effort) and deletes it. |
 

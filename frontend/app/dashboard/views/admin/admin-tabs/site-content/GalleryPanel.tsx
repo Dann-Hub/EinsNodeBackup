@@ -72,6 +72,23 @@ export default function GalleryPanel() {
         }
     }, []);
 
+    // Feedback after the Google consent round-trip, then scrub the query so
+    // a refresh doesn't repeat the toast.
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        const google = params.get('google');
+        if (!google) return;
+        if (google === 'connected') {
+            toast.success('Google Drive connected');
+        } else {
+            const reason = params.get('reason');
+            toast.error(`Google Drive connection failed${reason ? ` (${reason})` : ''}.`);
+        }
+        ['google', 'reason', 'panel'].forEach((k) => params.delete(k));
+        const qs = params.toString();
+        window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''));
+    }, []);
+
     useEffect(() => {
         const timer = setTimeout(() => {
             void fetchAll();
