@@ -63,12 +63,23 @@ export class ExecutivesController {
     return this.executivesService.endAllCurrentTerms(user, req);
   }
 
-  // `?current=true` narrows to active officeholders — used by the public homepage
+  // `?current=true` narrows to active officeholders — used by the public
+  // homepage. `?year=<academic year name>` narrows to one administration —
+  // used by the public executives archive.
   @Public()
   @Get()
   @HttpCode(HttpStatus.OK)
-  findAll(@Query('current') current?: string) {
-    return this.executivesService.findAll(current === 'true');
+  findAll(@Query('current') current?: string, @Query('year') year?: string) {
+    return this.executivesService.findAll(current === 'true', year);
+  }
+
+  // PUBLIC: academic years that have executive terms — must be declared
+  // before the ':identifier' catch-all below.
+  @Public()
+  @Get('years')
+  @HttpCode(HttpStatus.OK)
+  findYears() {
+    return this.executivesService.findYearsWithExecutives();
   }
 
   // --- REFACTORED: Now accepts :identifier ---

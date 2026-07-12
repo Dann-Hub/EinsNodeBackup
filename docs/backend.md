@@ -153,6 +153,9 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 | GET | `/home/stats` | none (public) | `{ memberCount, chapterCount, foundingYear }` — `chapterCount`/`foundingYear` come from `SystemSetting` keys `CHAPTER_COUNT`/`FOUNDING_YEAR`, `memberCount` is a live `Member` count. |
 | GET | `/home/hero-image` | none (public) | `{ url }` from `SystemSetting` key `HERO_IMAGE_URL`. |
 | POST | `/home/hero-image` | `@Roles(ADMIN)` — admin-only forever | Uploads a new hero image (`FileInterceptor('image', imageUploadOptions)`) to GCS `hero-images/` and updates the setting. |
+| GET | `/home/hero-images` | none (public) | `{ urls }` for the homepage hero carousel — JSON array in `SystemSetting` key `HERO_IMAGE_URLS`, with the legacy `HERO_IMAGE_URL` folded in as the first slide when set. |
+| POST | `/home/hero-images` | `@Roles(ADMIN)` | Uploads and appends a carousel photo (max 8). |
+| DELETE | `/home/hero-images?url=` | `@Roles(ADMIN)` | Removes a carousel photo by URL (clears the legacy key too when it matches). |
 
 ---
 
@@ -216,12 +219,13 @@ Entire controller is gated `@Roles(ADMIN)` — admin-only forever, never grantab
 |---|---|---|---|
 | POST | `/executives` | `@Can('executives.appoint')` | Create a term; resolves the member by index/reference number, 404s on an unknown `positionId`. Full term history and concurrent positions are supported — only a duplicate *current* term in the *same position* is rejected (409). |
 | POST | `/executives/end-current-terms` | ADMIN, **PATRON** | **Handover**: ends every current term (`isCurrent=false`, `endDate=now`) in one shot; returns `{ ended }`. Deliberately a standalone human action — academic-year activation and the September cron never end terms as a side effect. Stays **staff-only** even for `executives.appoint` holders. |
-| GET | `/executives?current=true` | none (public) | List all, or only `isCurrent: true` — used by the public homepage. |
+| GET | `/executives?current=true&year=` | none (public) | List all, only `isCurrent: true` (public homepage), or one administration via `year=<AcademicYear.name>` (public executives archive). |
+| GET | `/executives/years` | none (public) | `[{ name, isActive }]` — academic years that have at least one executive term; drives the year selector on the public executives page. Declared before `:identifier`. |
 | GET | `/executives/:identifier` | none (public) | Lookup by the member's index/reference number (prefers the current term, falls back to the most recent). |
 | PATCH | `/executives/:identifier` | `@Can('executives.appoint')` | Update (targets the current/most-recent term). |
 | DELETE | `/executives/:identifier` | `@Can('executives.appoint')` | Remove. |
 
-`CreateExecutiveDto`: `memberIdentifier`, `positionId` (UUID), `startDate` (ISO date), `endDate?`, `isCurrent?`.
+`CreateExecutiveDto`: `memberIdentifier`, `positionId` (UUID), `startDate` (ISO date), `endDate?`, `isCurrent?`. New terms are auto-linked to the active `AcademicYear` (`Executive.academicYearId`) so the public archive can group administrations; legacy rows may have `academicYearId = null`.
 
 Appointing/removing executives is the patron's job (staff advisor) with admin as the superset, **plus any position granted `executives.appoint`** (the seed grants it to President). **Anti-escalation rule** (`ExecutivesService.assertActorMayTouchPosition`): a non-staff appointer gets 403 on creating, updating (either side of a position move), or deleting a term whose position itself grants `executives.appoint` — so a president can appoint the rest of the slate but can't mint or unseat other appointers, and can't end their own presidency. Position `permissions` edits remain admin-only (see `positions`), so an appointer can't launder power through a position edit either. All four mutations audit-log and call `PermissionsService.invalidate()` so access changes take effect on the next request.
 
@@ -260,6 +264,49 @@ Appointing/removing executives is the patron's job (staff advisor) with admin as
 | DELETE | `/announcements/:id` | `@Can('announcements.publish')` | Delete. |
 
 `CreateAnnouncementDto`: `title`, `content`, `published?` (defaults `true` at the DB level). All three mutations now audit-log with the actor (and their position, if executive).
+
+---
+
+## opportunities
+
+`opportunities/opportunities.controller.ts` + `opportunities.service.ts`. Scholarship/internship/graduate-programme board shown on the public homepage and `/opportunities` page.
+
+| Method | Path | Guard | Purpose |
+|---|---|---|---|
+| POST | `/opportunities` | `@Can('opportunities.manage')` | Create. |
+| GET | `/opportunities` | `@Can('opportunities.manage')` | List all, unpublished included. |
+| GET | `/opportunities/published` | none (public) | Published only, nearest deadline first (nulls last). |
+| GET | `/opportunities/:id` | `@Can('opportunities.manage')` | Single row. |
+| PATCH | `/opportunities/:id` | `@Can('opportunities.manage')` | Update. |
+| DELETE | `/opportunities/:id` | `@Can('opportunities.manage')` | Delete. |
+
+`CreateOpportunityDto`: `title`, `category` (`SCHOLARSHIP`/`INTERNSHIP`/`GRADUATE`), `description`, `deadline?` (ISO date), `link?` (URL), `published?`.
+
+---
+
+## spotlights
+
+`spotlights/spotlights.controller.ts` + `spotlights.service.ts`. The homepage patron and personality-of-the-week feature blocks — one `Spotlight` row per `SpotlightType`, written by upsert rather than accumulating rows.
+
+| Method | Path | Guard | Purpose |
+|---|---|---|---|
+| GET | `/spotlights/published` | none (public) | Published spotlights (at most one per type). |
+| GET | `/spotlights` | `@Can('spotlights.manage')` | All rows, unpublished included. |
+| PUT | `/spotlights/:type` | `@Can('spotlights.manage')` | Upsert by type (`PATRON`/`PERSONALITY`, validated by `ParseEnumPipe`). Body: `name`, `title`, `body` (paragraphs separated by blank lines), `published?`. |
+| POST | `/spotlights/:type/photo` | `@Can('spotlights.manage')` | Photo upload to GCS `spotlights/` — 404s if the spotlight row doesn't exist yet. |
+
+---
+
+## gallery
+
+`gallery/gallery.controller.ts` + `gallery.service.ts`. Public photo gallery (`GalleryItem` rows, images in GCS `gallery/`).
+
+| Method | Path | Guard | Purpose |
+|---|---|---|---|
+| GET | `/gallery` | none (public) | All items, `sortOrder` asc then newest first. |
+| POST | `/gallery` | `@Can('gallery.manage')` | Multipart create: `image` file + `caption` (+ `sortOrder?`). |
+| PATCH | `/gallery/:id` | `@Can('gallery.manage')` | Update caption/sortOrder. |
+| DELETE | `/gallery/:id` | `@Can('gallery.manage')` | Delete the row (the GCS object is left in place). |
 
 ---
 
@@ -353,9 +400,10 @@ Entire module gated `@Can('reports.view')` at class level.
 - `GET /members/:identifier` — public via `OptionalJwtAuthGuard`, response redacted for non-privileged/anonymous callers.
 - `GET /payments/verify/:receiptNumber` — public by design (QR-code target), rate-limited to 5/min.
 - `POST /payments/initialize`, `POST /payments/webhook` — public by design (checkout + signed webhook).
-- `GET /home/stats`, `GET /home/hero-image` — public homepage data.
+- `GET /home/stats`, `GET /home/hero-image`, `GET /home/hero-images` — public homepage data.
+- `GET /opportunities/published`, `GET /spotlights/published`, `GET /gallery` — public homepage/content feeds.
 - `GET /positions`, `GET /positions/:title` — public reference data.
-- `GET /executives`, `GET /executives/:identifier` — public reference data.
+- `GET /executives`, `GET /executives/years`, `GET /executives/:identifier` — public reference data.
 - `GET /events`, `GET /events/upcoming`, `GET /events/past`, `GET /events/:id` — public reference data.
 - `GET /announcements/published` — public feed.
 - `GET /dues-config` — public by design: the anonymous `/pay` portal fetches active pricing from it pre-auth. (`/dues-config/active` now requires authentication; `/dues-config/:year` requires `bills.manage`.)

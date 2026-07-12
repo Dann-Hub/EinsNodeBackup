@@ -20,6 +20,11 @@ export const PERMISSIONS = [
   'announcements.create',
   'announcements.publish',
   'events.manage',
+  // Public-site content: opportunities board, photo gallery, and the
+  // patron/personality spotlight blocks on the homepage.
+  'opportunities.manage',
+  'gallery.manage',
+  'spotlights.manage',
   'reports.view',
   'audit.view',
   // Appoint/remove executives — grantable to a position (e.g. the President).

@@ -1,14 +1,19 @@
 import PublicShell from '@/components/PublicShell';
 import PageHeader from '@/components/PageHeader';
 import OpportunityCard from '@/components/OpportunityCard';
-import { opportunities } from '@/lib/public-content';
+import { opportunities as dummyOpportunities } from '@/lib/public-content';
+import { getOpportunities } from '@/lib/public-api';
 
 export const metadata = {
   title: 'Opportunities | GESA-UENR',
   description: 'Scholarships, internships, and graduate programmes for engineering students.',
 };
 
-export default function OpportunitiesPage() {
+export default async function OpportunitiesPage() {
+  const apiOpportunities = await getOpportunities();
+  const opportunities =
+    apiOpportunities.length > 0 ? apiOpportunities : dummyOpportunities;
+
   return (
     <PublicShell>
       <PageHeader

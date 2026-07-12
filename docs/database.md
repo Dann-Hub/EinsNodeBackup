@@ -125,9 +125,10 @@ A member's term in a given position.
 | `startDate` | DateTime | required |
 | `endDate` | DateTime? | |
 | `isCurrent` | Boolean | default `true` |
+| `academicYearId` | String? | FK → `AcademicYear.id`; auto-set to the active academic year on create, nullable for legacy rows |
 | `createdAt` / `updatedAt` | DateTime | auto |
 
-**Relations**: many-to-one to both `Member` and `Position`. **Cascade delete**: deleting a `Member` deletes their `Executive` term rows automatically (no cascade declared on the `Position` side — deleting a `Position` with existing `Executive` rows referencing it would fail/require app-level handling).
+**Relations**: many-to-one to `Member`, `Position`, and optionally `AcademicYear`. **Cascade delete**: deleting a `Member` deletes their `Executive` term rows automatically (no cascade declared on the `Position` side — deleting a `Position` with existing `Executive` rows referencing it would fail/require app-level handling).
 
 Service-level business rule (not schema-enforced): `executives.service.ts` keeps **full term history** and allows **concurrent positions** (acting roles during a vacancy); the only creation conflict is a duplicate *current* term for the same member in the same position. The handover action `POST /executives/end-current-terms` flips every current row to `isCurrent: false, endDate: now` in one shot — academic-year activation never does this implicitly.
 
@@ -273,6 +274,53 @@ Tracks each `YYYY/YYYY` cycle and which one is currently active.
 | `createdAt` | DateTime | default `now()`; **no `updatedAt`** |
 
 No relations (linked to `Payment`/`BillConfiguration` only by matching the `name`/`year` string, not a real FK). Exactly one row is expected to have `isActive: true` at a time — enforced in application code (`activate()` runs `updateMany` to flip all others false inside a transaction before activating the target), not by a DB constraint.
+
+---
+
+## Opportunity
+
+Public opportunities board (scholarships/internships/graduate programmes).
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | String (UUID) | PK |
+| `title` | String | |
+| `category` | `OpportunityCategory` enum | `SCHOLARSHIP` / `INTERNSHIP` / `GRADUATE` |
+| `description` | String | |
+| `deadline` | DateTime? | published list orders by this, nulls last |
+| `link` | String? | external application/details URL |
+| `published` | Boolean | default `true` |
+| `createdAt` / `updatedAt` | DateTime | auto |
+
+---
+
+## Spotlight
+
+Homepage feature blocks (patron, personality of the week). **One row per type** — `type` is `@unique` and writes are upserts.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | String (UUID) | PK |
+| `type` | `SpotlightType` enum | `PATRON` / `PERSONALITY`, unique |
+| `name` / `title` | String | person + role line |
+| `body` | String | paragraphs separated by blank lines |
+| `photoUrl` | String? | GCS `spotlights/` upload |
+| `published` | Boolean | default `true` |
+| `createdAt` / `updatedAt` | DateTime | auto |
+
+---
+
+## GalleryItem
+
+Public photo gallery rows; images live in GCS `gallery/`.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | String (UUID) | PK |
+| `caption` | String | |
+| `imageUrl` | String | |
+| `sortOrder` | Int | default `0`; public list orders `sortOrder` asc, then `createdAt` desc |
+| `createdAt` | DateTime | auto |
 
 ---
 

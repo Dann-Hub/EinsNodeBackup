@@ -2,6 +2,8 @@ import {
   Controller,
   Get,
   Post,
+  Delete,
+  Query,
   UseGuards,
   UseInterceptors,
   UploadedFile,
@@ -56,5 +58,42 @@ export class HomeController {
     const result = await this.homeService.setHeroImage(file, req.user);
 
     return result;
+  }
+
+  // PUBLIC: every hero carousel photo, legacy single image included
+  @Public()
+  @Get('hero-images')
+  @HttpCode(HttpStatus.OK)
+  getHeroImages() {
+    return this.homeService.getHeroImages();
+  }
+
+  // ADMIN ONLY: append a photo to the hero carousel
+  @Post('hero-images')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @UseInterceptors(FileInterceptor('image', imageUploadOptions))
+  async addHeroImage(
+    @UploadedFile() file: Express.Multer.File,
+    @Request() req: AuthRequest,
+  ) {
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+
+    return this.homeService.addHeroImage(file, req.user);
+  }
+
+  // ADMIN ONLY: remove a photo from the hero carousel by its URL
+  @Delete('hero-images')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  removeHeroImage(@Query('url') url: string, @Request() req: AuthRequest) {
+    if (!url) {
+      throw new BadRequestException('Query parameter "url" is required');
+    }
+
+    return this.homeService.removeHeroImage(url, req.user);
   }
 }

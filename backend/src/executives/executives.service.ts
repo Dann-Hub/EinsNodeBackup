@@ -116,6 +116,13 @@ export class ExecutivesService {
     // 3. Extract the identifier out of the DTO so Prisma doesn't trip on it.
     // Dates arrive as ISO strings (sometimes date-only, which Prisma 7
     // rejects for DateTime) — normalize to Date objects.
+    // New terms belong to the administration of the currently active
+    // academic year (if one is set) so the public archive can group them.
+    const activeYear = await this.prisma.academicYear.findFirst({
+      where: { isActive: true },
+      select: { id: true },
+    });
+
     const executive = await this.prisma.executive.create({
       data: {
         positionId: dto.positionId,
@@ -123,6 +130,7 @@ export class ExecutivesService {
         endDate: dto.endDate ? new Date(dto.endDate) : undefined,
         isCurrent: dto.isCurrent,
         memberId: member.id,
+        academicYearId: activeYear?.id,
       },
       include: { member: true, position: true },
     });
@@ -152,12 +160,26 @@ export class ExecutivesService {
     return executive;
   }
 
-  findAll(current?: boolean) {
+  findAll(current?: boolean, year?: string) {
     return this.prisma.executive.findMany({
-      where: current ? { isCurrent: true } : undefined,
+      where: {
+        ...(current ? { isCurrent: true } : {}),
+        ...(year ? { academicYear: { name: year } } : {}),
+      },
       include: { member: true, position: true },
       orderBy: { startDate: 'asc' },
     });
+  }
+
+  // Academic years that have at least one executive term attached — drives
+  // the year selector on the public executives page.
+  async findYearsWithExecutives() {
+    const years = await this.prisma.academicYear.findMany({
+      where: { executives: { some: {} } },
+      orderBy: { name: 'desc' },
+      select: { name: true, isActive: true },
+    });
+    return years;
   }
 
   // --- REFACTORED: Use the smart lookup ---

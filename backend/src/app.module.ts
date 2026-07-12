@@ -18,7 +18,10 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { DuesConfigModule } from './dues-config/dues-config.module';
 import { EventsModule } from './events/events.module';
 import { ExecutivesModule } from './executives/executives.module';
+import { GalleryModule } from './gallery/gallery.module';
 import { HomeModule } from './home/home.module';
+import { OpportunitiesModule } from './opportunities/opportunities.module';
+import { SpotlightsModule } from './spotlights/spotlights.module';
 import { MembersModule } from './members/members.module';
 import { PaymentAccountsModule } from './payment-accounts/payment-accounts.module';
 import { PaymentsModule } from './payments/payments.module';
@@ -52,7 +55,10 @@ import { ScheduleModule } from '@nestjs/schedule';
     DuesConfigModule,
     EventsModule,
     ExecutivesModule,
+    GalleryModule,
     HomeModule,
+    OpportunitiesModule,
+    SpotlightsModule,
     MembersModule,
     PaymentAccountsModule,
     PaymentsModule,
