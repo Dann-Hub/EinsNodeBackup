@@ -7,15 +7,19 @@ import {
   Param,
   Delete,
   Req,
+  Res,
+  Query,
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
   UseInterceptors,
   UploadedFile,
+  UseGuards,
   BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import type { Request } from 'express';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import type { Request, Response } from 'express';
 import { GalleryService } from './gallery.service';
 import { CreateGalleryItemDto } from './dto/create-gallery-item.dto';
 import { UpdateGalleryItemDto } from './dto/update-gallery-item.dto';
@@ -43,6 +47,17 @@ export class GalleryController {
   @Get('collections')
   findCollections() {
     return this.galleryService.findCollections();
+  }
+
+  // PUBLIC: streams a gallery photo as an attachment — cross-origin image
+  // hosts (GCS, Unsplash demo) ignore the <a download> attribute, so the
+  // lightbox download button points here instead
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @Get('download')
+  download(@Query('src') src: string, @Res() res: Response) {
+    return this.galleryService.streamDownload(src, res);
   }
 
   // ADMIN: every collection, drafts included

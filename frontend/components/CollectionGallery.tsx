@@ -14,6 +14,10 @@ import './collection-lightbox.css';
 
 import type { GalleryPhoto } from '@/lib/public-content';
 
+// Browser-facing API base: the same-origin /api rewrite in dev, the real
+// backend URL in production builds
+const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL || '/api';
+
 interface CollectionGalleryProps {
   slug: string;
   title: string;
@@ -101,6 +105,7 @@ export default function CollectionGallery({
               key={`${photo.imageUrl}-${i}`}
               href={photo.imageUrl}
               data-src={photo.imageUrl}
+              data-download-url={`${API_BASE}/gallery/download?src=${encodeURIComponent(photo.imageUrl)}`}
               data-sub-html={photo.caption ? `<p>${photo.caption}</p>` : undefined}
               className="group relative mb-1.5 block cursor-pointer break-inside-avoid"
             >

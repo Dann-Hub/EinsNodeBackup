@@ -1,10 +1,13 @@
 import {
+  BadGatewayException,
   BadRequestException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import { Readable } from 'stream';
+import type { ReadableStream as WebReadableStream } from 'stream/web';
+import type { Request, Response } from 'express';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
@@ -65,6 +68,65 @@ export class GalleryService {
     return this.prisma.galleryItem.findMany({
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
     });
+  }
+
+  // PUBLIC: proxies a gallery photo with Content-Disposition: attachment so
+  // the lightbox download button saves the file instead of opening it. Only
+  // URLs that exist in the gallery tables (or the Unsplash demo host, while
+  // the gallery is empty) are served — this is not an open proxy.
+  async streamDownload(src: string, res: Response) {
+    if (!src) {
+      throw new BadRequestException('Missing src');
+    }
+    let url: URL;
+    try {
+      url = new URL(src);
+    } catch {
+      throw new BadRequestException('Invalid src URL');
+    }
+    if (url.protocol !== 'https:') {
+      throw new BadRequestException('Only https sources are supported');
+    }
+
+    const isDemo = url.hostname === 'images.unsplash.com';
+    if (!isDemo) {
+      const known =
+        (await this.prisma.galleryItem.findFirst({
+          where: { imageUrl: src },
+          select: { id: true },
+        })) ??
+        (await this.prisma.galleryCollection.findFirst({
+          where: { coverImageUrl: src },
+          select: { id: true },
+        }));
+      if (!known) {
+        throw new NotFoundException('Unknown gallery image');
+      }
+    }
+
+    const upstream = await fetch(src).catch(() => null);
+    if (!upstream?.ok || !upstream.body) {
+      throw new BadGatewayException('Could not fetch the image');
+    }
+
+    const contentType =
+      upstream.headers.get('content-type') ?? 'application/octet-stream';
+    const ext = contentType.includes('png')
+      ? 'png'
+      : contentType.includes('webp')
+        ? 'webp'
+        : 'jpg';
+    const base =
+      url.pathname
+        .split('/')
+        .pop()
+        ?.replace(/[^\w.-]/g, '') || 'photo';
+    const filename = base.includes('.') ? base : `${base}.${ext}`;
+
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    Readable.fromWeb(upstream.body as WebReadableStream).pipe(res);
   }
 
   // PUBLIC: the /gallery collections index — published only, cover falls back
