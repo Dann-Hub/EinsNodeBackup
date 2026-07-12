@@ -15,8 +15,19 @@ async function bootstrap() {
   });
   const logger = new Logger('bootstrap');
 
-  // Security
-  app.use((helmet as unknown as () => any)());
+  // Security. CORP must be cross-origin: the API serves images (gallery
+  // photos, member photos, receipt QR) that the gesauenr.com frontend embeds
+  // from its different origin — helmet's same-origin default makes browsers
+  // block those responses. Data endpoints stay protected by CORS + cookies.
+  app.use(
+    (helmet as unknown as (o: object) => any)({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
+
+  // Behind Cloud Run's proxy, req.ip is the load balancer without this —
+  // which collapses every visitor into one rate-limit bucket.
+  app.set('trust proxy', true);
 
   // --- 2. Enable cookie parser middleware ---
   app.use(cookieParser());
