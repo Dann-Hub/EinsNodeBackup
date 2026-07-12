@@ -101,7 +101,10 @@ export class GoogleOauthController {
     }
 
     try {
-      const email = await this.googleOauth.handleCallback(code);
+      const email = await this.googleOauth.handleCallback(
+        code,
+        user?.id ?? null,
+      );
       if (user) {
         void this.auditLogs
           .createLog(
@@ -132,18 +135,32 @@ export class GoogleOauthController {
     }
   }
 
-  /** Whether an account is connected, and which one — never the token. */
+  /**
+   * The caller's connected accounts (plus ownerless legacy rows) — only
+   * the account owner sees their connection, and never the tokens.
+   */
   @Get('status')
   @Roles(UserRole.ADMIN)
-  status() {
-    return this.googleOauth.getStatus();
+  status(@CurrentUser() user: AuthUser) {
+    return this.googleOauth.getStatus(user.id);
   }
 
+  /**
+   * Disconnects one of the caller's accounts (?email=...) or, with no
+   * email, all of them. Owner-scoped: other users' connections are
+   * invisible here.
+   */
   @Delete()
   @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
-  async disconnect(@CurrentUser() user: AuthUser) {
-    await this.googleOauth.disconnect();
+  async disconnect(
+    @CurrentUser() user: AuthUser,
+    @Query('email') email?: string,
+  ) {
+    const disconnected = await this.googleOauth.disconnect(
+      email || undefined,
+      user.id,
+    );
     void this.auditLogs
       .createLog(
         'UPDATE',
@@ -154,7 +171,7 @@ export class GoogleOauthController {
           userName: user.userName ?? undefined,
         },
         'google_oauth',
-        'Disconnected Google account',
+        `Disconnected Google account(s): ${disconnected.join(', ') || 'none'}`,
       )
       .catch((err: unknown) =>
         this.logger.error(
@@ -162,6 +179,6 @@ export class GoogleOauthController {
           err instanceof Error ? err.stack : String(err),
         ),
       );
-    return { disconnected: true };
+    return { disconnected: true, emails: disconnected };
   }
 }
