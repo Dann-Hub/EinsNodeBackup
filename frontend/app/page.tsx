@@ -1,155 +1,52 @@
-import Image from 'next/image';
 import Link from 'next/link';
-import { Newsreader } from 'next/font/google';
-import GesaNav from '@/components/GesaNav';
-import AnnouncementsGrid, { type Announcement } from '@/components/AnnouncementsGrid';
-import EventsGrid, { type EventItem } from '@/components/EventsGrid';
+import { GraduationCap, Lightbulb, Users, Zap } from 'lucide-react';
+import PublicShell from '@/components/PublicShell';
+import AnnouncementsGrid from '@/components/AnnouncementsGrid';
+import EventsGrid from '@/components/EventsGrid';
+import HeroCarousel from '@/components/HeroCarousel';
 import LeaderPhoto from '@/components/LeaderPhoto';
-import { getMemberPhotoUrl } from '@/utils/memberPhoto';
-
-const newsreader = Newsreader({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  style: ['normal', 'italic'],
-  variable: '--font-newsreader',
-});
+import OpportunityCard from '@/components/OpportunityCard';
+import SpotlightSection from '@/components/SpotlightSection';
+import GalleryTiles from '@/components/GalleryTiles';
+import {
+  featureCards,
+  galleryItems,
+  heroSlides,
+  opportunities,
+  patron,
+  personality,
+  recentEvents,
+} from '@/lib/public-content';
+import {
+  getAnnouncements,
+  getEvents,
+  getHeroImageUrl,
+  getLeadership,
+  getStats,
+} from '@/lib/public-api';
 
 const maroon = 'oklch(32% 0.13 20)';
 
-// This file fetches on the server, where a relative /api base (used by the
-// browser via the same-origin rewrite proxy) is not a valid fetch URL — talk
-// to the backend directly instead.
-const API_URL = process.env.BACKEND_INTERNAL_API_URL
-    || (process.env.NEXT_PUBLIC_BACKEND_API_URL?.startsWith('http')
-        ? process.env.NEXT_PUBLIC_BACKEND_API_URL
-        : 'http://localhost:3001/api');
-const REVALIDATE_SECONDS = 60;
+const featureIcons = {
+  users: Users,
+  graduation: GraduationCap,
+  lightbulb: Lightbulb,
+  zap: Zap,
+};
 
-interface AnnouncementDto {
-  title: string;
-  createdAt: string;
-}
-
-interface EventDto {
-  title: string;
-  venue: string | null;
-  thumbnailUrl: string | null;
-  startDate: string;
-}
-
-interface ExecutiveDto {
-  id: string;
-  member: {
-    firstName: string;
-    lastName: string;
-    photoUrl: string | null;
-    referenceNumber: string | null;
-  };
-  position: {
-    title: string;
-  };
-}
-
-interface HomeStats {
-  memberCount: number;
-  chapterCount: number | null;
-  foundingYear: number | null;
-}
-
-interface Leader {
-  id: string;
-  name: string;
-  role: string;
-  photoUrl: string | null;
-}
-
-// Fixed to UTC so the rendered date doesn't shift with the server's local
-// timezone config — otherwise the same announcement/event can display a
-// different day depending on where it's deployed.
-function formatAnnouncementDate(iso: string): string {
-  return new Date(iso)
-    .toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric', timeZone: 'UTC' })
-    .toUpperCase();
-}
-
-function formatEventDate(iso: string): string {
-  return new Date(iso)
-    .toLocaleDateString('en-US', { month: 'short', day: '2-digit', timeZone: 'UTC' })
-    .toUpperCase();
-}
-
-async function getAnnouncements(): Promise<Announcement[]> {
-  try {
-    const res = await fetch(`${API_URL}/announcements/published`, {
-      next: { revalidate: REVALIDATE_SECONDS },
-    });
-    if (!res.ok) return [];
-    const data: AnnouncementDto[] = await res.json();
-    return data.map((a) => ({ date: formatAnnouncementDate(a.createdAt), text: a.title }));
-  } catch {
-    return [];
-  }
-}
-
-async function getEvents(): Promise<EventItem[]> {
-  try {
-    const res = await fetch(`${API_URL}/events/upcoming`, {
-      next: { revalidate: REVALIDATE_SECONDS },
-    });
-    if (!res.ok) return [];
-    const data: EventDto[] = await res.json();
-    return data.map((e) => ({
-      date: formatEventDate(e.startDate),
-      title: e.title,
-      location: e.venue || 'Location TBA',
-      thumbnailUrl: e.thumbnailUrl,
-    }));
-  } catch {
-    return [];
-  }
-}
-
-async function getLeadership(): Promise<Leader[]> {
-  try {
-    const res = await fetch(`${API_URL}/executives?current=true`, {
-      next: { revalidate: REVALIDATE_SECONDS },
-    });
-    if (!res.ok) return [];
-    const data: ExecutiveDto[] = await res.json();
-    return data.map((e) => ({
-      id: e.id,
-      name: `${e.member.firstName} ${e.member.lastName}`.trim(),
-      role: e.position.title,
-      photoUrl: getMemberPhotoUrl(e.member),
-    }));
-  } catch {
-    return [];
-  }
-}
-
-async function getStats(): Promise<HomeStats> {
-  try {
-    const res = await fetch(`${API_URL}/home/stats`, {
-      next: { revalidate: REVALIDATE_SECONDS },
-    });
-    if (!res.ok) return { memberCount: 0, chapterCount: null, foundingYear: null };
-    return await res.json();
-  } catch {
-    return { memberCount: 0, chapterCount: null, foundingYear: null };
-  }
-}
-
-async function getHeroImageUrl(): Promise<string | null> {
-  try {
-    const res = await fetch(`${API_URL}/home/hero-image`, {
-      next: { revalidate: REVALIDATE_SECONDS },
-    });
-    if (!res.ok) return null;
-    const data: { url: string | null } = await res.json();
-    return data.url;
-  } catch {
-    return null;
-  }
+function SectionHeading({ title, viewAll }: { title: string; viewAll?: { href: string; label: string } }) {
+  return (
+    <div className="mb-[30px] flex flex-wrap items-baseline justify-between gap-3">
+      <h2 className="font-[family-name:var(--font-newsreader)] text-[28px] font-medium text-[oklch(18%_0.01_80)]">
+        {title}
+      </h2>
+      {viewAll && (
+        <Link href={viewAll.href} className="text-[13.5px] font-semibold" style={{ color: maroon }}>
+          {viewAll.label} →
+        </Link>
+      )}
+    </div>
+  );
 }
 
 export default async function Home() {
@@ -161,6 +58,10 @@ export default async function Home() {
     getHeroImageUrl(),
   ]);
 
+  const slides = heroImageUrl
+    ? [{ url: heroImageUrl, caption: 'hero-photo' }, ...heroSlides]
+    : heroSlides;
+
   const stats3 = [
     {
       value: stats.memberCount > 0 ? `${stats.memberCount.toLocaleString()}+` : '0',
@@ -171,10 +72,7 @@ export default async function Home() {
   ];
 
   return (
-    <div className={`${newsreader.variable} bg-white`}>
-      {/* NAV */}
-      <GesaNav />
-
+    <PublicShell>
       {/* HERO */}
       <div className="g-hero grid grid-cols-2">
         <div className="g-hero-text flex flex-col justify-center px-16 py-[100px]">
@@ -203,30 +101,7 @@ export default async function Home() {
             </Link>
           </div>
         </div>
-        <div
-          className="g-hero-img relative flex min-h-[480px] items-center justify-center overflow-hidden"
-          style={
-            heroImageUrl
-              ? undefined
-              : {
-                  background:
-                    'repeating-linear-gradient(135deg,oklch(90% 0.02 85),oklch(90% 0.02 85) 14px,oklch(94% 0.02 85) 14px,oklch(94% 0.02 85) 28px)',
-                }
-          }
-        >
-          {heroImageUrl ? (
-            <Image
-              src={heroImageUrl}
-              alt="GESA members at work"
-              fill
-              sizes="(max-width: 860px) 100vw, 50vw"
-              className="object-cover"
-              priority
-            />
-          ) : (
-            <span className="font-mono text-[13px] tracking-[0.05em] text-[oklch(45%_0.02_85)]">[ photo: members at work ]</span>
-          )}
-        </div>
+        <HeroCarousel slides={slides} />
       </div>
 
       {/* ABOUT */}
@@ -238,7 +113,7 @@ export default async function Home() {
           GESA upholds engineering standards, supports professional development, and connects engineers with the
           institutions and communities that rely on their work.
         </p>
-        <div className="g-stats grid max-w-[800px] grid-cols-3 gap-6">
+        <div className="g-stats mb-12 grid max-w-[800px] grid-cols-3 gap-6">
           {stats3.map((stat) => (
             <div key={stat.label} className="rounded-[10px] border border-[oklch(90%_0.01_80)] p-6">
               <div className="font-[family-name:var(--font-newsreader)] text-[28px] font-semibold" style={{ color: maroon }}>
@@ -248,13 +123,28 @@ export default async function Home() {
             </div>
           ))}
         </div>
+        <div className="g-cards4 grid grid-cols-4 gap-5">
+          {featureCards.map((card) => {
+            const Icon = featureIcons[card.icon];
+            return (
+              <div key={card.title} className="rounded-[10px] border border-[oklch(90%_0.01_80)] p-6">
+                <div
+                  className="mb-4 flex h-10 w-10 items-center justify-center rounded-[9px]"
+                  style={{ background: 'oklch(95% 0.03 20)', color: maroon }}
+                >
+                  <Icon size={19} />
+                </div>
+                <div className="text-[14.5px] font-semibold text-[oklch(20%_0.01_80)]">{card.title}</div>
+                <p className="mt-2 text-[13px] leading-[1.6] text-[oklch(48%_0.01_80)]">{card.blurb}</p>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* ANNOUNCEMENTS */}
       <div id="announcements" className="g-pad border-t border-[oklch(92%_0.01_80)] bg-[oklch(98%_0.005_80)] px-16 py-20">
-        <h2 className="mb-[30px] font-[family-name:var(--font-newsreader)] text-[28px] font-medium text-[oklch(18%_0.01_80)]">
-          Announcements
-        </h2>
+        <SectionHeading title="Announcements" viewAll={{ href: '/announcements', label: 'All announcements' }} />
         {announcements.length > 0 ? (
           <AnnouncementsGrid items={announcements} />
         ) : (
@@ -262,17 +152,40 @@ export default async function Home() {
         )}
       </div>
 
-      {/* EVENTS */}
+      {/* UPCOMING EVENTS */}
       <div id="events" className="g-pad border-t border-[oklch(92%_0.01_80)] px-16 py-20">
-        <h2 className="mb-[30px] font-[family-name:var(--font-newsreader)] text-[28px] font-medium text-[oklch(18%_0.01_80)]">
-          Upcoming events
-        </h2>
+        <SectionHeading title="Upcoming events" viewAll={{ href: '/events', label: 'All events' }} />
         {events.length > 0 ? (
           <EventsGrid items={events} />
         ) : (
           <p className="text-[14.5px] text-[oklch(48%_0.01_80)]">No upcoming events scheduled.</p>
         )}
       </div>
+
+      {/* RECENT EVENTS */}
+      <div className="g-pad border-t border-[oklch(92%_0.01_80)] bg-[oklch(98%_0.005_80)] px-16 py-20">
+        <SectionHeading title="Recent events" viewAll={{ href: '/events', label: 'All events' }} />
+        <EventsGrid items={recentEvents} />
+      </div>
+
+      {/* OPPORTUNITIES */}
+      <div id="opportunities" className="g-pad border-t border-[oklch(92%_0.01_80)] px-16 py-20">
+        <SectionHeading title="Latest opportunities" viewAll={{ href: '/opportunities', label: 'All opportunities' }} />
+        <p className="-mt-[18px] mb-[30px] max-w-[560px] text-[14.5px] leading-[1.7] text-[oklch(40%_0.01_80)]">
+          Scholarships, internships, and graduate programmes for engineering students.
+        </p>
+        <div className="g-grid3 grid grid-cols-3 gap-5">
+          {opportunities.slice(0, 3).map((item) => (
+            <OpportunityCard key={item.title} item={item} />
+          ))}
+        </div>
+      </div>
+
+      {/* PATRON */}
+      <SpotlightSection spotlight={patron} tinted />
+
+      {/* PERSONALITY OF THE WEEK */}
+      <SpotlightSection spotlight={personality} reverse />
 
       {/* MEMBERS PORTAL */}
       <div
@@ -298,9 +211,7 @@ export default async function Home() {
 
       {/* LEADERSHIP */}
       <div id="leadership" className="g-pad px-16 pb-20">
-        <h2 className="mb-[30px] font-[family-name:var(--font-newsreader)] text-[28px] font-medium text-[oklch(18%_0.01_80)]">
-          Leadership
-        </h2>
+        <SectionHeading title="Leadership" viewAll={{ href: '/executives', label: 'Past executives' }} />
         {leadership.length > 0 ? (
           <div className="g-leaders grid max-w-[800px] grid-cols-3 gap-6">
             {leadership.map((person) => (
@@ -314,6 +225,12 @@ export default async function Home() {
         ) : (
           <p className="text-[14.5px] text-[oklch(48%_0.01_80)]">Leadership information coming soon.</p>
         )}
+      </div>
+
+      {/* GALLERY */}
+      <div id="gallery" className="g-pad border-t border-[oklch(92%_0.01_80)] bg-[oklch(98%_0.005_80)] px-16 py-20">
+        <SectionHeading title="Gallery" viewAll={{ href: '/gallery', label: 'Full gallery' }} />
+        <GalleryTiles items={galleryItems.slice(0, 6)} />
       </div>
 
       {/* NEWSLETTER */}
@@ -339,37 +256,6 @@ export default async function Home() {
           </button>
         </div>
       </div>
-
-      {/* FOOTER */}
-      <div className="g-footer g-pad flex flex-wrap items-center justify-between gap-4 border-t border-[oklch(90%_0.01_80)] bg-[oklch(97%_0.005_80)] px-16 py-9">
-        <span className="text-[13px] text-[oklch(45%_0.01_80)]">© 2026 Ghana Engineering Student Association</span>
-        <div className="flex gap-[22px] text-[13px] text-[oklch(45%_0.01_80)]">
-          <Link href="#">Contact</Link>
-          <Link href="#">Privacy</Link>
-          <Link href="#">Constitution</Link>
-        </div>
-      </div>
-
-      <style>{`
-        @media (max-width: 860px) {
-          .g-pad { padding-left: 24px !important; padding-right: 24px !important; }
-          .g-nav-links { display: none !important; }
-          .g-nav-toggle { display: flex !important; }
-          .g-hero { grid-template-columns: 1fr !important; }
-          .g-hero-img { min-height: 220px !important; order: -1; }
-          .g-hero-text { padding: 56px 24px !important; }
-          .g-h1 { font-size: 32px !important; }
-          .g-grid3 { grid-template-columns: 1fr !important; }
-          .g-stats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)) !important; }
-          .g-leaders { grid-template-columns: repeat(3, 1fr) !important; gap: 12px !important; }
-          .g-portal { flex-direction: column !important; align-items: flex-start !important; text-align: left; margin-left: 24px !important; margin-right: 24px !important; padding: 32px 24px !important; }
-          .g-portal a { width: 100%; text-align: center; box-sizing: border-box; }
-          .g-newsletter { flex-direction: column !important; align-items: flex-start !important; }
-          .g-newsletter-form { width: 100%; }
-          .g-newsletter-form input { flex: 1; width: auto !important; }
-          .g-footer { flex-direction: column !important; align-items: flex-start !important; }
-        }
-      `}</style>
-    </div>
+    </PublicShell>
   );
 }
