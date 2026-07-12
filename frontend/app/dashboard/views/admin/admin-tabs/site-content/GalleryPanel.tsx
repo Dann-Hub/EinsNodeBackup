@@ -10,9 +10,9 @@ import {
     FolderPlus,
     Eye,
     EyeOff,
-    Copy,
     ExternalLink,
     HardDrive,
+    LogOut,
 } from 'lucide-react';
 
 interface GalleryCollection {
@@ -41,8 +41,10 @@ export default function GalleryPanel() {
     const [collections, setCollections] = useState<GalleryCollection[]>([]);
     const [loading, setLoading] = useState(true);
 
-    // The service-account email admins share their Drive folder with
-    const [driveEmail, setDriveEmail] = useState<string | null>(null);
+    // Google Drive connection state (OAuth consent flow, never the
+    // service account)
+    const [driveStatus, setDriveStatus] = useState<{ connected: boolean; email: string | null } | null>(null);
+    const [disconnecting, setDisconnecting] = useState(false);
 
     // Collection create / edit / delete state
     const [newTitle, setNewTitle] = useState('');
@@ -73,21 +75,28 @@ export default function GalleryPanel() {
     useEffect(() => {
         const timer = setTimeout(() => {
             void fetchAll();
-            void fetch(`${API_BASE}/drive/account`, { credentials: 'include' })
+            void fetch(`${API_BASE}/drive/status`, { credentials: 'include' })
                 .then((res) => (res.ok ? res.json() : null))
-                .then((data: { email: string | null } | null) => setDriveEmail(data?.email ?? null))
-                .catch(() => setDriveEmail(null));
+                .then((data: { connected: boolean; email: string | null } | null) => setDriveStatus(data))
+                .catch(() => setDriveStatus(null));
         }, 0);
         return () => clearTimeout(timer);
     }, [fetchAll]);
 
-    const copyDriveEmail = async () => {
-        if (!driveEmail) return;
+    const handleDisconnectDrive = async () => {
+        setDisconnecting(true);
         try {
-            await navigator.clipboard.writeText(driveEmail);
-            toast.success('Email copied');
-        } catch {
-            toast.error('Could not copy — select and copy it manually.');
+            const res = await fetch(`${API_ROOT}/auth/google`, {
+                method: 'DELETE',
+                credentials: 'include',
+            });
+            if (!res.ok) throw new Error(`Error ${res.status}: Disconnect failed`);
+            setDriveStatus({ connected: false, email: null });
+            toast.success('Google Drive disconnected');
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : 'Failed to disconnect.');
+        } finally {
+            setDisconnecting(false);
         }
     };
 
@@ -205,28 +214,44 @@ export default function GalleryPanel() {
                     Photos come from Google Drive
                 </h3>
                 <ol className="text-xs text-ink-muted space-y-1.5 list-decimal list-inside">
-                    <li>Put the event&rsquo;s photos in a Google Drive folder.</li>
                     <li>
-                        Share that folder{driveEmail ? ' with the address below' : ' with the site’s service account'}{' '}
-                        (<span className="font-semibold">Viewer</span> access is enough).
+                        Connect the Google account that holds the photos (one-time — Google will ask
+                        for your consent).
                     </li>
+                    <li>Put the event&rsquo;s photos in a Google Drive folder on that account.</li>
                     <li>Paste the folder link when creating the collection — no uploading needed.</li>
                 </ol>
                 <p className="text-xs text-ink-faint mt-2">
                     Photos added to the folder later appear on the site automatically (within a few minutes).
                 </p>
-                {driveEmail && (
+                {driveStatus?.connected ? (
                     <div className="mt-3 flex items-center gap-2 bg-panel border border-line rounded-md px-3 py-2">
-                        <HardDrive className="h-3.5 w-3.5 text-ink-faint shrink-0" />
-                        <code className="text-xs font-semibold text-ink truncate flex-1">{driveEmail}</code>
+                        <HardDrive className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                        <span className="text-xs text-ink-muted shrink-0">Connected as</span>
+                        <code className="text-xs font-semibold text-ink truncate flex-1">
+                            {driveStatus.email ?? 'Google account'}
+                        </code>
                         <button
-                            onClick={() => void copyDriveEmail()}
-                            title="Copy email"
-                            className="p-1.5 rounded-md text-ink-faint hover:text-ink hover:bg-panel-alt transition-all shrink-0"
+                            onClick={() => void handleDisconnectDrive()}
+                            disabled={disconnecting}
+                            title="Disconnect Google Drive"
+                            className="p-1.5 rounded-md text-ink-faint hover:text-red-600 hover:bg-panel-alt transition-all shrink-0 disabled:opacity-50"
                         >
-                            <Copy className="h-3.5 w-3.5" />
+                            {disconnecting ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                                <LogOut className="h-3.5 w-3.5" />
+                            )}
                         </button>
                     </div>
+                ) : (
+                    <a
+                        href={`${API_ROOT}/auth/google`}
+                        className="mt-3 inline-flex items-center gap-2 bg-navy-950 text-ink-inverse text-xs font-bold rounded-md px-4 py-2.5 hover:bg-navy-900 transition-all"
+                    >
+                        <HardDrive className="h-3.5 w-3.5" />
+                        Connect Google Drive
+                    </a>
                 )}
             </div>
 

@@ -328,10 +328,13 @@ Appointing/removing executives is the patron's job (staff advisor) with admin as
 
 `gallery/gallery.controller.ts` + `gallery.service.ts` (+ `drive/drive.service.ts`). Public photo
 gallery organized into `GalleryCollection`s. Photos are **not uploaded**: each collection is linked
-to a Google Drive folder (`driveFolderId`) that the admin shares with the backend's service account
-(Viewer). Listings come live from the Drive API (drive.readonly scope, same ADC credential chain as
-GCS; `GOOGLE_DRIVE_KEY_FILE` optionally points at a dedicated key file) with a 5-minute in-memory
-cache, and image bytes are streamed through `/gallery/drive/:fileId` — only files inside a linked
+to a Google Drive folder (`driveFolderId`) on the Google account an admin connected via the OAuth
+consent flow (see `google-oauth`). `DriveService` prefers that account's access token (60s negative
+cache when nothing is connected, busted immediately by `GoogleOauthService.connectionEpoch`) and
+silently falls back to the ambient service-account credential chain (drive.readonly scope, same ADC
+chain as GCS; `GOOGLE_DRIVE_KEY_FILE` optionally points at a dedicated key file) — the service
+account is an implementation detail and is never shown to admins. Listings carry a 5-minute
+in-memory cache, and image bytes are streamed through `/gallery/drive/:fileId` — only files inside a linked
 folder are served (not an open proxy). Legacy `GalleryItem` rows (old GCS uploads) still render but
 have no admin UI anymore.
 
@@ -343,7 +346,7 @@ have no admin UI anymore.
 | GET | `/gallery/drive/:fileId` | none (public, throttled 300/min) | Streams a Drive photo. `?sz=w<px>` = resized thumbnail, `?download=1` = attachment. |
 | GET | `/gallery/download?src=` | none (public, throttled 30/min) | Attachment proxy for legacy/demo image URLs. |
 | GET | `/gallery/admin/collections` | `@Can('gallery.manage')` | Every collection, drafts included. |
-| GET | `/gallery/drive/account` | `@Can('gallery.manage')` | The service-account email to share Drive folders with (null on non-SA creds). |
+| GET | `/gallery/drive/status` | `@Can('gallery.manage')` | `{ connected, email }` — whether a Google account is connected for Drive access (connect/disconnect via `/auth/google`, admin-only). |
 | POST | `/gallery/collections` | `@Can('gallery.manage')` | Create: `title`, required `driveFolder` (link or ID — validated against Drive), `eventDate?`, `sortOrder?`. |
 | PATCH | `/gallery/collections/:id` | `@Can('gallery.manage')` | Update title/date/sortOrder/published/cover; `driveFolder` re-links the folder. |
 | DELETE | `/gallery/collections/:id` | `@Can('gallery.manage')` | Remove the collection (Drive folder untouched). |
