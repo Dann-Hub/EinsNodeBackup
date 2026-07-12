@@ -70,15 +70,24 @@ async function main() {
   // afterwards; positions with no rights (e.g. "Member") are display-only.
   const positions: { title: string; permissions: string[] }[] = [
     {
+      // Everything grantable except audit-free zones: the President runs the
+      // whole operation day to day.
       title: 'President',
       permissions: [
         'bills.manage',
+        'payments.record',
         'payments.view',
+        'payments.export',
         'reports.view',
+        'audit.view',
         'members.view',
+        'members.manage',
         'announcements.create',
         'announcements.publish',
         'events.manage',
+        'opportunities.manage',
+        'gallery.manage',
+        'spotlights.manage',
         // The president appoints/removes executives, but never into positions
         // that themselves carry appointment power — that stays staff-only.
         'executives.appoint',
@@ -87,24 +96,34 @@ async function main() {
       ],
     },
     {
-      // Same as President minus bills.manage and executives.appoint
+      // Same as President minus bills.manage, payments.export, audit.view,
+      // executives.appoint, and payment-accounts.view
       title: 'Vice President',
       permissions: [
+        'payments.record',
         'payments.view',
         'reports.view',
         'members.view',
+        'members.manage',
         'announcements.create',
         'announcements.publish',
         'events.manage',
+        'opportunities.manage',
+        'gallery.manage',
+        'spotlights.manage',
       ],
     },
     {
+      // Keeper of records and public-site content
       title: 'General Secretary',
       permissions: [
         'members.view',
         'members.manage',
         'announcements.create',
         'announcements.publish',
+        'opportunities.manage',
+        'gallery.manage',
+        'spotlights.manage',
       ],
     },
     {
@@ -132,12 +151,15 @@ async function main() {
       permissions: ['events.manage', 'members.view'],
     },
     {
-      // PRO duties
+      // PRO duties: all outward-facing content
       title: 'Public Relations Officer',
       permissions: [
         'announcements.create',
         'announcements.publish',
         'events.manage',
+        'opportunities.manage',
+        'gallery.manage',
+        'spotlights.manage',
       ],
     },
     { title: 'Member', permissions: [] },
