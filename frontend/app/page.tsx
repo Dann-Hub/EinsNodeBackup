@@ -171,11 +171,11 @@ export default async function Home() {
         </div>
       </div>
 
-      {/* PATRON */}
-      <SpotlightSection spotlight={patron} tinted />
-
       {/* PERSONALITY OF THE WEEK */}
-      <SpotlightSection spotlight={personality} reverse />
+      <SpotlightSection spotlight={personality} tinted />
+
+      {/* PATRON */}
+      <SpotlightSection spotlight={patron} reverse />
 
       {/* ANNOUNCEMENTS */}
       <div id="announcements" className="g-pad border-t border-[oklch(92%_0.01_80)] bg-[oklch(98%_0.005_80)] px-16 py-20">
