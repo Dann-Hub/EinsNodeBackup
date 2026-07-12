@@ -2,6 +2,8 @@ import type { Announcement } from '@/components/AnnouncementsGrid';
 import type { EventItem } from '@/components/EventsGrid';
 import type {
   ArchivedExecutive,
+  GalleryCollection,
+  GalleryCollectionSummary,
   GalleryItem,
   Opportunity,
   Spotlight,
@@ -281,6 +283,65 @@ export async function getGalleryItems(): Promise<GalleryItem[]> {
     }));
   } catch {
     return [];
+  }
+}
+
+interface GalleryCollectionSummaryDto {
+  title: string;
+  slug: string;
+  eventDate: string | null;
+  coverImageUrl: string | null;
+  photoCount: number;
+}
+
+interface GalleryCollectionDetailDto extends GalleryCollectionSummaryDto {
+  items: GalleryItemDto[];
+}
+
+export async function getGalleryCollections(): Promise<
+  GalleryCollectionSummary[]
+> {
+  try {
+    const res = await fetch(`${API_URL}/gallery/collections`, {
+      next: { revalidate: REVALIDATE_SECONDS },
+    });
+    if (!res.ok) return [];
+    const data: GalleryCollectionSummaryDto[] = await res.json();
+    return data.map((c) => ({
+      title: c.title,
+      slug: c.slug,
+      eventDate: c.eventDate,
+      coverImageUrl: c.coverImageUrl,
+      photoCount: c.photoCount,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function getGalleryCollection(
+  slug: string,
+): Promise<GalleryCollection | null> {
+  try {
+    const res = await fetch(
+      `${API_URL}/gallery/collections/${encodeURIComponent(slug)}`,
+      { next: { revalidate: REVALIDATE_SECONDS } },
+    );
+    if (!res.ok) return null;
+    const data: GalleryCollectionDetailDto = await res.json();
+    return {
+      title: data.title,
+      slug: data.slug,
+      eventDate: data.eventDate,
+      coverImageUrl: data.coverImageUrl,
+      photoCount: data.items.length,
+      photos: data.items.map((i) => ({
+        caption: i.caption,
+        imageUrl: i.imageUrl,
+      })),
+    };
+  } catch {
+    return null;
   }
 }
 
