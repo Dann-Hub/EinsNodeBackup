@@ -85,10 +85,12 @@ export class GoogleOauthController {
     const expectedState = cookies[STATE_COOKIE];
     res.clearCookie(STATE_COOKIE, { path: STATE_COOKIE_PATH });
 
+    // Land the admin back on the gallery panel they started from.
+    const returnTo = `${this.frontendUrl()}/dashboard/content?panel=gallery`;
     const fail = (reason: string) => {
       this.logger.warn(`Google OAuth callback rejected: ${reason}`);
       res.redirect(
-        `${this.frontendUrl()}/dashboard?google=error&reason=${encodeURIComponent(reason)}`,
+        `${returnTo}&google=error&reason=${encodeURIComponent(reason)}`,
       );
     };
 
@@ -120,7 +122,7 @@ export class GoogleOauthController {
             ),
           );
       }
-      res.redirect(`${this.frontendUrl()}/dashboard?google=connected`);
+      res.redirect(`${returnTo}&google=connected`);
     } catch (err) {
       this.logger.error(
         'Google OAuth code exchange failed',
