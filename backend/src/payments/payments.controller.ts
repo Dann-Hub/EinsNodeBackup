@@ -157,9 +157,13 @@ export class PaymentsController {
   //********** PAYSTACK ************//
   // PUBLIC: anonymous payers on /pay start checkout here. OptionalJwtAuthGuard
   // populates req.user for logged-in payers so the audit log can attribute them.
+  // Throttled: each request triggers an outbound Paystack call, and the
+  // settled-bill rejection necessarily reveals whether a member has paid —
+  // rate-limiting keeps that from being enumerable at scale.
   @Public()
   @Post('initialize')
-  @UseGuards(OptionalJwtAuthGuard)
+  @UseGuards(OptionalJwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async initialize(
     @Body() dto: CreatePaymentDto,
     @Req() req: { user?: ActiveUserPayload },

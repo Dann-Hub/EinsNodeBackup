@@ -1358,10 +1358,14 @@ export class PaymentsService {
     // paymentType carries the bill's itemName (see /pay and the member
     // portal), so look the bill up by (year, itemName); bills without an
     // account settle into the main Paystack balance as before.
+    // Trimmed + case-insensitive on BOTH fields to match getExpectedAmount:
+    // if this lookup missed where that one hit (e.g. a trailing space in
+    // academicYear), the amount cap below would be skipped while the payment
+    // still attached to the bill at record time — the cap would fail open.
     const billConfig = await this.prisma.billConfiguration.findFirst({
       where: {
-        year: dto.academicYear,
-        itemName: { equals: dto.paymentType, mode: 'insensitive' },
+        year: { equals: dto.academicYear.trim(), mode: 'insensitive' },
+        itemName: { equals: dto.paymentType.trim(), mode: 'insensitive' },
       },
       include: { paymentAccount: true },
     });
@@ -1374,8 +1378,15 @@ export class PaymentsService {
     // cap it server-side against the bill's outstanding balance. Without this
     // a payer could charge a token amount and — via the FULL/PARTIAL status
     // now derived at record time — still be recorded against the bill.
-    // Skipped when there's no priced bill (e.g. donations), which are
-    // legitimately open-ended.
+    // Clamp rather than reject: the anonymous /pay page can't know the
+    // payer's balance (payment history is auth-only by design) and pre-fills
+    // the full bill amount, so a hard error would strand anyone who had
+    // already part-paid. Paystack's checkout shows the payer the final
+    // amount before they authorize it. No balance figures in error messages
+    // either — this endpoint must not disclose a member's balance to
+    // anonymous callers. Skipped when there's no priced bill (e.g.
+    // donations), which are legitimately open-ended.
+    let chargeAmount = Number(dto.amount);
     if (billConfig && billConfig.amount !== null) {
       const expected = Number(billConfig.amount);
       const prior = await this.prisma.payment.aggregate({
@@ -1389,24 +1400,20 @@ export class PaymentsService {
         },
         _sum: { amount: true },
       });
-      const outstanding = expected - Number(prior._sum.amount || 0);
+      const outstanding =
+        Math.round((expected - Number(prior._sum.amount || 0)) * 100) / 100;
       if (outstanding <= 0) {
         throw new BadRequestException(
-          `This bill (${billConfig.itemName}, ${billConfig.year}) is already fully paid.`,
+          `This bill (${billConfig.itemName}, ${billConfig.year}) has already been settled.`,
         );
       }
-      // Tolerate a one-pesewa rounding gap so an exact "pay full" isn't rejected.
-      if (Number(dto.amount) > outstanding + 0.01) {
-        throw new BadRequestException(
-          `Amount exceeds the outstanding balance of GHS ${outstanding.toFixed(2)} for ${billConfig.itemName} (${billConfig.year}).`,
-        );
-      }
+      chargeAmount = Math.min(chargeAmount, outstanding);
     }
 
     // 3. Await the Paystack response so we can log the generated reference
     const paystackResponse = await this.paystackService.initialize(
       email,
-      dto.amount,
+      chargeAmount,
       {
         memberIdentifier: dto.memberIdentifier,
         paymentType: dto.paymentType,
@@ -1429,7 +1436,7 @@ export class PaymentsService {
         'PAYMENT', // Entity
         user, // The user who clicked the pay button (if logged in)
         paymentReference, // Entity ID: Use Paystack's transaction reference
-        `Initiated checkout of ${dto.amount} GHS for ${dto.memberIdentifier} (${dto.purpose})`,
+        `Initiated checkout of ${chargeAmount} GHS for ${dto.memberIdentifier} (${dto.purpose})`,
         { before: dto, after: paystackResponse }, // Snapshots: Store what they asked for vs what Paystack returned
         undefined, // Express request object (unavailable here)
         undefined, // Prisma transaction client
@@ -1450,7 +1457,7 @@ export class PaymentsService {
     }
 
     this.logger.log(
-      `Paystack checkout initialized for ${dto.memberIdentifier}: GHS ${dto.amount} (${dto.paymentType}/${dto.academicYear})`,
+      `Paystack checkout initialized for ${dto.memberIdentifier}: GHS ${chargeAmount} (${dto.paymentType}/${dto.academicYear})`,
     );
 
     // 5. Return the link to the frontend

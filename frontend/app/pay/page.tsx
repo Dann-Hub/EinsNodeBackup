@@ -105,7 +105,11 @@ const PublicPayments = () => {
                 const memberData = await res.json() as Member;
                 setVerifiedMember(memberData);
 
-                const historyRes = await fetch(`${API_BASE}/payments/history/${identifierInput}`);
+                // History is auth-only: with credentials a logged-in member
+                // gets their real balance pre-filled; anonymous payers get a
+                // 401 (treated as no history) and the full amount — the
+                // backend clamps the charge to the true outstanding balance.
+                const historyRes = await fetch(`${API_BASE}/payments/history/${identifierInput}`, { credentials: 'include' });
                 let balance = Number(selectedBill.amount);
 
                 if (historyRes.ok) {
