@@ -315,12 +315,29 @@ model Spotlight {
   updatedAt DateTime      @updatedAt
 }
 
+// A Pixieset-style photo collection (one per event/shoot). The public
+// /gallery page lists published collections; each opens at /gallery/[slug].
+model GalleryCollection {
+  id            String        @id @default(uuid())
+  title         String
+  slug          String        @unique
+  eventDate     DateTime?
+  coverImageUrl String? // falls back to the collection's first photo
+  published     Boolean       @default(true)
+  sortOrder     Int           @default(0)
+  items         GalleryItem[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
+
 model GalleryItem {
-  id        String   @id @default(uuid())
-  caption   String
-  imageUrl  String
-  sortOrder Int      @default(0)
-  createdAt DateTime @default(now())
+  id           String             @id @default(uuid())
+  caption      String
+  imageUrl     String
+  sortOrder    Int                @default(0)
+  collectionId String?
+  collection   GalleryCollection? @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime           @default(now())
 }
 
 model BillConfiguration {

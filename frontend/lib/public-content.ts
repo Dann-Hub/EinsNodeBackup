@@ -36,6 +36,24 @@ export interface GalleryItem {
   imageUrl?: string; // real photo; when absent a striped placeholder renders
 }
 
+// Pixieset-style photo collections for the public /gallery pages
+export interface GalleryPhoto {
+  caption: string;
+  imageUrl: string;
+}
+
+export interface GalleryCollectionSummary {
+  title: string;
+  slug: string;
+  eventDate: string | null; // ISO date
+  coverImageUrl: string | null;
+  photoCount: number;
+}
+
+export interface GalleryCollection extends GalleryCollectionSummary {
+  photos: GalleryPhoto[];
+}
+
 export interface ArchivedExecutive {
   name: string;
   role: string;
@@ -153,6 +171,47 @@ export const recentEvents = [
     location: 'Main Auditorium',
     thumbnailUrl: null,
     status: 'Completed',
+  },
+];
+
+// Demo collection shown on /gallery while no real collections exist —
+// stock photos standing in for event photography (Pixieset-style sample set).
+const demoPhoto = (id: string, caption = '') => ({
+  caption,
+  imageUrl: `https://images.unsplash.com/photo-${id}?q=80&w=1600&auto=format&fit=crop`,
+});
+
+export const demoGalleryCollections: GalleryCollection[] = [
+  {
+    title: 'GESA Launching',
+    slug: 'gesa-launching',
+    eventDate: '2026-07-15',
+    coverImageUrl:
+      'https://images.unsplash.com/photo-1465146344425-f00d5f5c8f07?q=80&w=1600&auto=format&fit=crop',
+    photoCount: 21,
+    photos: [
+      demoPhoto('1465146344425-f00d5f5c8f07'),
+      demoPhoto('1526047932273-341f2a7631f9'),
+      demoPhoto('1513475382585-d06e58bcb0e0'),
+      demoPhoto('1490750967868-88aa4486c946'),
+      demoPhoto('1524758631624-e2822e304c36'),
+      demoPhoto('1469334031218-e382a71b716b'),
+      demoPhoto('1508615039623-a25605d2b022'),
+      demoPhoto('1416879595882-3373a0480b5b'),
+      demoPhoto('1462143338528-eca9936a4d09'),
+      demoPhoto('1490481651871-ab68de25d43d'),
+      demoPhoto('1445205170230-053b83016050'),
+      demoPhoto('1487412947147-5cebf100ffc2'),
+      demoPhoto('1493663284031-b7e3aefcae8e'),
+      demoPhoto('1494438639946-1ebd1d20bf85'),
+      demoPhoto('1452457807411-4979b707c5be'),
+      demoPhoto('1471943311424-646960669fbc'),
+      demoPhoto('1481349518771-20055b2a7b24'),
+      demoPhoto('1490077476659-095159692ab5'),
+      demoPhoto('1526401485004-46910ecc8e51'),
+      demoPhoto('1499002238440-d264edd596ec'),
+      demoPhoto('1518050346340-aa2ec3bb424b'),
+    ],
   },
 ];
 
