@@ -345,7 +345,7 @@ have no admin UI anymore.
 | GET | `/gallery` | none (public) | Homepage preview: legacy items + photos from the newest published Drive collections (≤12). |
 | GET | `/gallery/collections` | none (public) | Published collections with live photo counts; cover falls back to the first photo. |
 | GET | `/gallery/collections/:slug` | none (public) | One collection with all photos (legacy items + Drive listing). |
-| GET | `/gallery/drive/:fileId` | none (public, throttled 300/min) | Streams a Drive photo. `?sz=w<px>` = resized thumbnail, `?download=1` = attachment. |
+| GET | `/gallery/drive/:fileId` | none (public, throttled 300/min) | Serves a Drive photo. `?sz=w<px>` 302-redirects to the short-lived googleusercontent thumbnail (redirect cacheable 5 min, matching the listing-cache TTL) so bytes come from Google's CDN; no `sz` (or `?download=1`) streams the original through the backend (cache 1 day). |
 | GET | `/gallery/download?src=` | none (public, throttled 30/min) | Attachment proxy for legacy/demo image URLs. |
 | GET | `/gallery/admin/collections` | `@Can('gallery.manage')` | Every collection, drafts included. |
 | GET | `/gallery/drive/status` | `@Can('gallery.manage')` | `{ connected, email }` — whether a Google account is connected for Drive access (connect/disconnect via `/auth/google`, admin-only). |

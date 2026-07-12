@@ -174,19 +174,15 @@ export class DriveService {
   }
 
   /**
-   * Fetches a resized thumbnail via the file's signed thumbnailLink
-   * (rewriting the size suffix). Returns null when unavailable so the
-   * caller can fall back to the original bytes.
+   * Resized-thumbnail URL derived from the file's signed thumbnailLink
+   * (rewriting the size suffix). These googleusercontent URLs need no
+   * auth while valid, so the browser can be redirected straight to
+   * Google's CDN. Null when the file has no thumbnail — callers fall
+   * back to the original bytes.
    */
-  async fetchThumbnail(
-    file: DriveFile,
-    width: number,
-  ): Promise<Response | null> {
+  sizedThumbnailUrl(file: DriveFile, width: number): string | null {
     if (!file.thumbnailLink) return null;
-    const sized = file.thumbnailLink.replace(/=s\d+.*$/, `=w${width}`);
-    const res = await fetch(sized).catch(() => null);
-    if (!res?.ok || !res.body) return null;
-    return res;
+    return file.thumbnailLink.replace(/=s\d+.*$/, `=w${width}`);
   }
 
   /** Drops the cached listing (after link/unlink so changes show at once). */

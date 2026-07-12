@@ -209,16 +209,31 @@ export class GalleryService {
     const width = opts.width
       ? Math.min(2400, Math.max(100, Math.floor(opts.width)))
       : undefined;
-    let upstream = width ? await this.drive.fetchThumbnail(file, width) : null;
-    if (!upstream) {
-      try {
-        upstream = await this.drive.fetchFileMedia(fileId);
-      } catch (err) {
-        this.logger.error(`Drive photo fetch failed: ${String(err)}`);
-        throw new BadGatewayException(
-          'Could not fetch the photo from Google Drive',
-        );
+
+    // Sized requests: send the browser straight to Google's CDN instead of
+    // proxying the bytes through this process — that's the difference
+    // between one Node instance streaming 600 grid thumbnails and the
+    // browser fetching them from lh3.googleusercontent.com in parallel.
+    // The signed link is short-lived, but the redirect is minted from the
+    // listing cache (5-min TTL), so the target is always fresh; cache the
+    // redirect itself no longer than that.
+    if (width && !opts.download) {
+      const sized = this.drive.sizedThumbnailUrl(file, width);
+      if (sized) {
+        res.setHeader('Cache-Control', 'public, max-age=300');
+        res.redirect(sized);
+        return;
       }
+    }
+
+    let upstream: Awaited<ReturnType<DriveService['fetchFileMedia']>>;
+    try {
+      upstream = await this.drive.fetchFileMedia(fileId);
+    } catch (err) {
+      this.logger.error(`Drive photo fetch failed: ${String(err)}`);
+      throw new BadGatewayException(
+        'Could not fetch the photo from Google Drive',
+      );
     }
 
     res.setHeader(
@@ -227,7 +242,8 @@ export class GalleryService {
     );
     const length = upstream.headers.get('content-length');
     if (length) res.setHeader('Content-Length', length);
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    // Originals are effectively immutable per fileId — cache a day.
+    res.setHeader('Cache-Control', 'public, max-age=86400');
     if (opts.download) {
       const safe = file.name.replace(/[^\w.\- ]/g, '').trim() || 'photo.jpg';
       res.setHeader('Content-Disposition', `attachment; filename="${safe}"`);
