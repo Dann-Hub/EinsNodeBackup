@@ -9,8 +9,8 @@ import OpportunityCard from '@/components/OpportunityCard';
 import SpotlightSection from '@/components/SpotlightSection';
 import GalleryTiles from '@/components/GalleryTiles';
 import {
+  demoGalleryCollections,
   featureCards,
-  galleryItems as dummyGalleryItems,
   heroSlides as dummyHeroSlides,
   opportunities as dummyOpportunities,
   patron as dummyPatron,
@@ -20,7 +20,7 @@ import {
 import {
   getAnnouncements,
   getEvents,
-  getGalleryItems,
+  getGalleryCollections,
   getHeroImageUrls,
   getLeadership,
   getOpportunities,
@@ -63,7 +63,7 @@ export default async function Home() {
     pastEvents,
     apiOpportunities,
     spotlights,
-    apiGalleryItems,
+    apiGalleryCollections,
   ] = await Promise.all([
     getAnnouncements(),
     getEvents(),
@@ -73,7 +73,7 @@ export default async function Home() {
     getPastEvents(),
     getOpportunities(),
     getSpotlights(),
-    getGalleryItems(),
+    getGalleryCollections(),
   ]);
 
   // Real content when the backend has it, placeholder content otherwise.
@@ -86,8 +86,10 @@ export default async function Home() {
     apiOpportunities.length > 0 ? apiOpportunities : dummyOpportunities;
   const patron = spotlights.patron ?? dummyPatron;
   const personality = spotlights.personality ?? dummyPersonality;
-  const galleryItems =
-    apiGalleryItems.length > 0 ? apiGalleryItems : dummyGalleryItems;
+  const galleryCollections =
+    apiGalleryCollections.length > 0
+      ? apiGalleryCollections
+      : demoGalleryCollections;
 
   const stats3 = [
     {
@@ -257,7 +259,7 @@ export default async function Home() {
       {/* GALLERY */}
       <div id="gallery" className="g-pad border-t border-[oklch(92%_0.01_80)] bg-[oklch(98%_0.005_80)] px-16 py-20">
         <SectionHeading title="Gallery" viewAll={{ href: '/gallery', label: 'Full gallery' }} />
-        <GalleryTiles items={galleryItems.slice(0, 6)} />
+        <GalleryTiles collections={galleryCollections.slice(0, 6)} />
       </div>
 
       {/* NEWSLETTER */}
