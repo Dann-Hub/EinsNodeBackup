@@ -51,6 +51,11 @@
   padding: 12px 40px 18px;
 }
 
+/* The share dropdown's page-dimming overlay reads as a glitch on white */
+.lg-outer.lg-outer .lg-dropdown-overlay {
+  background: none;
+}
+
 .lg-outer.lg-outer .lg-progress-bar {
   background-color: #e5e5e5;
 }
