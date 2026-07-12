@@ -37,6 +37,7 @@ export default async function GalleryCollectionPage({ params }: PageProps) {
   return (
     <PublicShell>
       <CollectionGallery
+        slug={collection.slug}
         title={collection.title}
         dateLabel={formatCollectionDate(collection.eventDate)}
         coverImageUrl={collection.coverImageUrl}

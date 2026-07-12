@@ -7,16 +7,19 @@ import lgZoom from 'lightgallery/plugins/zoom';
 import lgThumbnail from 'lightgallery/plugins/thumbnail';
 import lgAutoplay from 'lightgallery/plugins/autoplay';
 import lgFullscreen from 'lightgallery/plugins/fullscreen';
+import lgHash from 'lightgallery/plugins/hash';
 
 import 'lightgallery/css/lightgallery.css';
 import 'lightgallery/css/lg-zoom.css';
 import 'lightgallery/css/lg-thumbnail.css';
 import 'lightgallery/css/lg-autoplay.css';
 import 'lightgallery/css/lg-fullscreen.css';
+import './collection-lightbox.css';
 
 import type { GalleryPhoto } from '@/lib/public-content';
 
 interface CollectionGalleryProps {
+  slug: string;
   title: string;
   dateLabel: string | null;
   coverImageUrl: string | null;
@@ -25,8 +28,11 @@ interface CollectionGalleryProps {
 
 // Pixieset-style collection page: full-viewport cover with a "VIEW GALLERY"
 // scroll cue, then a tight-gutter masonry grid opening into a lightGallery
-// lightbox (zoom, thumbnails, slideshow, fullscreen).
+// lightbox (zoom, thumbnails, slideshow, fullscreen) restyled white to match
+// Pixieset's photo view. The hash plugin keeps the open photo in the URL
+// (#lg=<slug>&slide=N) so individual photos are shareable.
 export default function CollectionGallery({
+  slug,
   title,
   dateLabel,
   coverImageUrl,
@@ -85,7 +91,9 @@ export default function CollectionGallery({
           </p>
         </div>
         <LightGallery
-          plugins={[lgZoom, lgThumbnail, lgAutoplay, lgFullscreen]}
+          plugins={[lgZoom, lgThumbnail, lgAutoplay, lgFullscreen, lgHash]}
+          galleryId={slug}
+          addClass="lg-pixieset"
           speed={300}
           download={false}
           elementClassNames="columns-1 gap-1.5 sm:columns-2 lg:columns-3"
