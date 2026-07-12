@@ -18,7 +18,8 @@ export interface Opportunity {
   category: 'Scholarship' | 'Internship' | 'Graduate';
   title: string;
   blurb: string;
-  deadline: string;
+  deadline?: string;
+  link?: string; // external application/details URL
 }
 
 export interface Spotlight {
@@ -32,6 +33,7 @@ export interface Spotlight {
 export interface GalleryItem {
   caption: string;
   hue: number; // oklch hue for the placeholder tile
+  imageUrl?: string; // real photo; when absent a striped placeholder renders
 }
 
 export interface ArchivedExecutive {

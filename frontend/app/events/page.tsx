@@ -1,8 +1,8 @@
 import PublicShell from '@/components/PublicShell';
 import PageHeader from '@/components/PageHeader';
 import EventsGrid from '@/components/EventsGrid';
-import { recentEvents } from '@/lib/public-content';
-import { getEvents } from '@/lib/public-api';
+import { recentEvents as dummyRecentEvents } from '@/lib/public-content';
+import { getEvents, getPastEvents } from '@/lib/public-api';
 
 export const metadata = {
   title: 'Events | GESA-UENR',
@@ -10,7 +10,8 @@ export const metadata = {
 };
 
 export default async function EventsPage() {
-  const upcoming = await getEvents();
+  const [upcoming, past] = await Promise.all([getEvents(), getPastEvents()]);
+  const recentEvents = past.length > 0 ? past : dummyRecentEvents;
 
   return (
     <PublicShell>

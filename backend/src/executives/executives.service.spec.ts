@@ -15,6 +15,7 @@ describe('ExecutivesService', () => {
   let prisma: {
     member: { findFirst: jest.Mock };
     position: { findUnique: jest.Mock };
+    academicYear: { findFirst: jest.Mock };
     executive: {
       findFirst: jest.Mock;
       findMany: jest.Mock;
@@ -52,6 +53,8 @@ describe('ExecutivesService', () => {
     prisma = {
       member: { findFirst: jest.fn() },
       position: { findUnique: jest.fn() },
+      // No active academic year by default — create() must tolerate that
+      academicYear: { findFirst: jest.fn().mockResolvedValue(null) },
       executive: {
         findFirst: jest.fn(),
         findMany: jest.fn(),

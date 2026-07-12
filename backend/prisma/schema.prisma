@@ -125,16 +125,20 @@ model Position {
 }
 
 model Executive {
-  id         String    @id @default(uuid())
-  memberId   String
-  member     Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  positionId String
-  position   Position  @relation(fields: [positionId], references: [id])
-  startDate  DateTime
-  endDate    DateTime?
-  isCurrent  Boolean   @default(true)
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  id             String        @id @default(uuid())
+  memberId       String
+  member         Member        @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  positionId     String
+  position       Position      @relation(fields: [positionId], references: [id])
+  startDate      DateTime
+  endDate        DateTime?
+  isCurrent      Boolean       @default(true)
+  // Which administration the term belongs to; defaults to the active
+  // academic year at appointment time. Nullable for legacy rows.
+  academicYearId String?
+  academicYear   AcademicYear? @relation(fields: [academicYearId], references: [id])
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 }
 
 model Employment {
@@ -267,9 +271,55 @@ model SystemSetting {
 }
 
 model AcademicYear {
+  id         String      @id @default(uuid())
+  name       String      @unique
+  isActive   Boolean     @default(false)
+  createdAt  DateTime    @default(now())
+  executives Executive[]
+}
+
+enum OpportunityCategory {
+  SCHOLARSHIP
+  INTERNSHIP
+  GRADUATE
+}
+
+model Opportunity {
+  id          String              @id @default(uuid())
+  title       String
+  category    OpportunityCategory
+  description String
+  deadline    DateTime?
+  link        String? // external application/details URL
+  published   Boolean             @default(true)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+}
+
+enum SpotlightType {
+  PATRON
+  PERSONALITY
+}
+
+// Homepage feature blocks (patron, personality of the week) — one row per
+// type, upserted by admins rather than accumulated.
+model Spotlight {
+  id        String        @id @default(uuid())
+  type      SpotlightType @unique
+  name      String
+  title     String
+  body      String // paragraphs separated by blank lines
+  photoUrl  String?
+  published Boolean       @default(true)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+}
+
+model GalleryItem {
   id        String   @id @default(uuid())
-  name      String   @unique
-  isActive  Boolean  @default(false)
+  caption   String
+  imageUrl  String
+  sortOrder Int      @default(0)
   createdAt DateTime @default(now())
 }
 

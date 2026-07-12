@@ -22,11 +22,22 @@ export default function OpportunityCard({ item }: { item: Opportunity }) {
       <p className="mt-2 text-[13.5px] leading-[1.6] text-[oklch(48%_0.01_80)]">{item.blurb}</p>
       <div className="mt-auto flex items-center justify-between gap-3 pt-5">
         <span className="text-[12.5px] font-semibold" style={{ color: maroon }}>
-          Deadline: {item.deadline}
+          {item.deadline ? `Deadline: ${item.deadline}` : 'Open application'}
         </span>
-        <Link href="/opportunities" className="text-[12.5px] text-[oklch(48%_0.01_80)]">
-          Details →
-        </Link>
+        {item.link ? (
+          <a
+            href={item.link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[12.5px] text-[oklch(48%_0.01_80)]"
+          >
+            Details →
+          </a>
+        ) : (
+          <Link href="/opportunities" className="text-[12.5px] text-[oklch(48%_0.01_80)]">
+            Details →
+          </Link>
+        )}
       </div>
     </div>
   );

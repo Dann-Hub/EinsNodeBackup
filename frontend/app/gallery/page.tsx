@@ -1,14 +1,19 @@
 import PublicShell from '@/components/PublicShell';
 import PageHeader from '@/components/PageHeader';
 import GalleryTiles from '@/components/GalleryTiles';
-import { galleryItems } from '@/lib/public-content';
+import { galleryItems as dummyGalleryItems } from '@/lib/public-content';
+import { getGalleryItems } from '@/lib/public-api';
 
 export const metadata = {
   title: 'Gallery | GESA-UENR',
   description: 'Photos from GESA-UENR events, outreach, and campus life.',
 };
 
-export default function GalleryPage() {
+export default async function GalleryPage() {
+  const apiGalleryItems = await getGalleryItems();
+  const galleryItems =
+    apiGalleryItems.length > 0 ? apiGalleryItems : dummyGalleryItems;
+
   return (
     <PublicShell>
       <PageHeader

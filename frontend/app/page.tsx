@@ -10,18 +10,22 @@ import SpotlightSection from '@/components/SpotlightSection';
 import GalleryTiles from '@/components/GalleryTiles';
 import {
   featureCards,
-  galleryItems,
-  heroSlides,
-  opportunities,
-  patron,
-  personality,
-  recentEvents,
+  galleryItems as dummyGalleryItems,
+  heroSlides as dummyHeroSlides,
+  opportunities as dummyOpportunities,
+  patron as dummyPatron,
+  personality as dummyPersonality,
+  recentEvents as dummyRecentEvents,
 } from '@/lib/public-content';
 import {
   getAnnouncements,
   getEvents,
-  getHeroImageUrl,
+  getGalleryItems,
+  getHeroImageUrls,
   getLeadership,
+  getOpportunities,
+  getPastEvents,
+  getSpotlights,
   getStats,
 } from '@/lib/public-api';
 
@@ -50,17 +54,40 @@ function SectionHeading({ title, viewAll }: { title: string; viewAll?: { href: s
 }
 
 export default async function Home() {
-  const [announcements, events, leadership, stats, heroImageUrl] = await Promise.all([
+  const [
+    announcements,
+    events,
+    leadership,
+    stats,
+    heroImageUrls,
+    pastEvents,
+    apiOpportunities,
+    spotlights,
+    apiGalleryItems,
+  ] = await Promise.all([
     getAnnouncements(),
     getEvents(),
     getLeadership(),
     getStats(),
-    getHeroImageUrl(),
+    getHeroImageUrls(),
+    getPastEvents(),
+    getOpportunities(),
+    getSpotlights(),
+    getGalleryItems(),
   ]);
 
-  const slides = heroImageUrl
-    ? [{ url: heroImageUrl, caption: 'hero-photo' }, ...heroSlides]
-    : heroSlides;
+  // Real content when the backend has it, placeholder content otherwise.
+  const slides =
+    heroImageUrls.length > 0
+      ? heroImageUrls.map((url, i) => ({ url, caption: `hero photo ${i + 1}` }))
+      : dummyHeroSlides;
+  const recentEvents = pastEvents.length > 0 ? pastEvents : dummyRecentEvents;
+  const opportunities =
+    apiOpportunities.length > 0 ? apiOpportunities : dummyOpportunities;
+  const patron = spotlights.patron ?? dummyPatron;
+  const personality = spotlights.personality ?? dummyPersonality;
+  const galleryItems =
+    apiGalleryItems.length > 0 ? apiGalleryItems : dummyGalleryItems;
 
   const stats3 = [
     {
