@@ -56,6 +56,14 @@ export class GoogleOauthService {
 
   private accessTokenCache: { token: string; expiresAt: number } | null = null;
 
+  // Bumped on every connect/disconnect so consumers holding caches keyed
+  // to the connected identity (DriveService) know to drop them.
+  private epoch = 0;
+
+  get connectionEpoch(): number {
+    return this.epoch;
+  }
+
   constructor(
     private readonly config: ConfigService,
     private readonly prisma: PrismaService,
@@ -146,6 +154,7 @@ export class GoogleOauthService {
       token: tokens.access_token,
       expiresAt: Date.now() + (tokens.expires_in - 60) * 1000,
     };
+    this.epoch++;
     this.logger.log(`Google account connected: ${email ?? 'unknown email'}`);
     return email;
   }
@@ -245,6 +254,7 @@ export class GoogleOauthService {
       where: { key: GOOGLE_OAUTH_SETTING_KEY },
     });
     this.accessTokenCache = null;
+    this.epoch++;
     this.logger.log('Google account disconnected');
   }
 }

@@ -67,11 +67,12 @@ export class GalleryController {
     return this.galleryService.findCollectionsAdmin();
   }
 
-  // ADMIN: the service-account email to share Drive photo folders with
-  @Get('drive/account')
+  // ADMIN: whether a Google account is connected for Drive access (the
+  // connect flow itself lives at /auth/google and is admin-only).
+  @Get('drive/status')
   @Can('gallery.manage')
-  getDriveAccount() {
-    return this.galleryService.getDriveAccount();
+  getDriveStatus() {
+    return this.galleryService.getDriveStatus();
   }
 
   // PUBLIC: proxies a photo out of a linked Drive folder. `sz` requests a

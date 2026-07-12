@@ -4,9 +4,10 @@ import { GalleryService } from './gallery.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 import { DriveModule } from '../drive/drive.module';
+import { GoogleOauthModule } from '../google-oauth/google-oauth.module';
 
 @Module({
-  imports: [PrismaModule, AuditLogsModule, DriveModule],
+  imports: [PrismaModule, AuditLogsModule, DriveModule, GoogleOauthModule],
   controllers: [GalleryController],
   providers: [GalleryService],
 })

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { GoogleAuth } from 'google-auth-library';
+import { GoogleOauthService } from '../google-oauth/google-oauth.service';
 
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const LIST_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -27,10 +28,13 @@ export class DriveApiError extends Error {
   }
 }
 
-// Read-only Google Drive client for the gallery. Uses the same credential
-// chain as StorageService (attached service account on Cloud Run,
-// GOOGLE_APPLICATION_CREDENTIALS / gcloud ADC locally) — admins grant access
-// by sharing their photo folder with that service account's email.
+// Read-only Google Drive client for the gallery. Prefers the Google account
+// an admin connected via the OAuth consent flow (GoogleOauthService) so its
+// folders work without any sharing step; silently falls back to the ambient
+// service-account credential chain (attached SA on Cloud Run,
+// GOOGLE_APPLICATION_CREDENTIALS / gcloud ADC locally) when nothing is
+// connected. The service account is an implementation detail — it is never
+// surfaced to admins.
 @Injectable()
 export class DriveService {
   private readonly logger = new Logger(DriveService.name);
@@ -41,23 +45,37 @@ export class DriveService {
     keyFile: process.env.GOOGLE_DRIVE_KEY_FILE || undefined,
   });
 
+  // When the OAuth path fails (nothing connected / refresh broken), skip
+  // re-checking it for a minute so public photo streaming doesn't pay a
+  // DB or token-endpoint round-trip per file. connectionEpoch tracking
+  // busts this (and the listings cache) the moment an admin connects or
+  // disconnects an account on this instance.
+  private oauthUnavailableUntil = 0;
+  private seenConnectionEpoch = -1;
+
   private readonly listCache = new Map<
     string,
     { at: number; files: DriveFile[] }
   >();
 
-  /**
-   * The email admins must share their Drive folder with. Null when the
-   * runtime credentials are not a service account (e.g. local user ADC).
-   */
-  async getServiceAccountEmail(): Promise<string | null> {
-    try {
-      const creds = await this.auth.getCredentials();
-      return creds.client_email ?? null;
-    } catch (err) {
-      this.logger.warn(`Could not resolve Drive credentials: ${String(err)}`);
-      return null;
+  constructor(private readonly googleOauth: GoogleOauthService) {}
+
+  private async authHeaders(): Promise<HeadersInit> {
+    if (this.seenConnectionEpoch !== this.googleOauth.connectionEpoch) {
+      this.seenConnectionEpoch = this.googleOauth.connectionEpoch;
+      this.oauthUnavailableUntil = 0;
+      this.listCache.clear();
     }
+    if (Date.now() >= this.oauthUnavailableUntil) {
+      try {
+        const token = await this.googleOauth.getAccessToken();
+        return { Authorization: `Bearer ${token}` };
+      } catch {
+        this.oauthUnavailableUntil = Date.now() + 60_000;
+      }
+    }
+    const client = await this.auth.getClient();
+    return await client.getRequestHeaders();
   }
 
   /** Accepts a Drive folder URL (any common shape) or a bare folder ID. */
@@ -77,8 +95,7 @@ export class DriveService {
   }
 
   private async request(path: string, params: Record<string, string>) {
-    const client = await this.auth.getClient();
-    const headers = await client.getRequestHeaders();
+    const headers = await this.authHeaders();
     const url = new URL(`${DRIVE_API}${path}`);
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
     const res = await fetch(url, { headers });
@@ -147,8 +164,7 @@ export class DriveService {
 
   /** Streams the original file bytes (alt=media). */
   async fetchFileMedia(fileId: string): Promise<Response> {
-    const client = await this.auth.getClient();
-    const headers = await client.getRequestHeaders();
+    const headers = await this.authHeaders();
     const url = `${DRIVE_API}/files/${fileId}?alt=media&supportsAllDrives=true`;
     const res = await fetch(url, { headers });
     if (!res.ok || !res.body) {

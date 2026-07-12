@@ -17,6 +17,7 @@ import {
   DriveService,
   type DriveFile,
 } from '../drive/drive.service';
+import { GoogleOauthService } from '../google-oauth/google-oauth.service';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 
 import { CreateGalleryItemDto } from './dto/create-gallery-item.dto';
@@ -57,6 +58,7 @@ export class GalleryService {
     private readonly auditLogs: AuditLogsService,
     private readonly storage: StorageService,
     private readonly drive: DriveService,
+    private readonly googleOauth: GoogleOauthService,
   ) {}
 
   private logAudit(
@@ -325,9 +327,11 @@ export class GalleryService {
     }
   }
 
-  // The service-account email admins must share their Drive folder with.
-  async getDriveAccount() {
-    return { email: await this.drive.getServiceAccountEmail() };
+  // Whether an admin has connected a Google account for Drive access, and
+  // which one. The service account fallback is never surfaced here.
+  async getDriveStatus() {
+    const status = await this.googleOauth.getStatus();
+    return { connected: status.connected, email: status.email };
   }
 
   // Resolves a pasted folder link/ID and verifies the backend can read it,
@@ -350,11 +354,13 @@ export class GalleryService {
     } catch (err) {
       if (err instanceof DriveApiError) {
         if (err.status === 403 || err.status === 404) {
-          const email = await this.drive.getServiceAccountEmail();
+          const status = await this.googleOauth.getStatus();
           throw new BadRequestException(
-            `We can't access that folder. Share it${
-              email ? ` with ${email}` : ''
-            } (Viewer is enough), then try again.`,
+            status.connected
+              ? `We can't access that folder with the connected Google account${
+                  status.email ? ` (${status.email})` : ''
+                } — use a folder that account can view, or connect the account that owns it.`
+              : 'Connect a Google account first (button above), then try again.',
           );
         }
         this.logger.error(`Drive folder check failed: ${err.message}`);
