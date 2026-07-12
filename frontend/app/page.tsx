@@ -171,6 +171,12 @@ export default async function Home() {
         </div>
       </div>
 
+      {/* PATRON */}
+      <SpotlightSection spotlight={patron} tinted />
+
+      {/* PERSONALITY OF THE WEEK */}
+      <SpotlightSection spotlight={personality} reverse />
+
       {/* ANNOUNCEMENTS */}
       <div id="announcements" className="g-pad border-t border-[oklch(92%_0.01_80)] bg-[oklch(98%_0.005_80)] px-16 py-20">
         <SectionHeading title="Announcements" viewAll={{ href: '/announcements', label: 'All announcements' }} />
@@ -209,12 +215,6 @@ export default async function Home() {
           ))}
         </div>
       </div>
-
-      {/* PATRON */}
-      <SpotlightSection spotlight={patron} tinted />
-
-      {/* PERSONALITY OF THE WEEK */}
-      <SpotlightSection spotlight={personality} reverse />
 
       {/* MEMBERS PORTAL */}
       <div
