@@ -11,12 +11,13 @@ import { StorageService } from '../storage/storage.service';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
 import { MemberQueryDto } from './dto/member-query.dto';
-import { Member, Prisma, MemberCategory, UserRole } from '@prisma/client';
+import { Member, Prisma, UserRole } from '@prisma/client';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { PermissionsService } from '../auth/permissions.service';
 import { Workbook } from 'exceljs';
 import { Request } from 'express'; // <-- 1. Import Express Request
 import { ActiveUserPayload } from '../common/types/active-user.type';
+import { determineMemberCategory } from '../common/member-category';
 
 interface ExcelMemberRow {
   firstName?: string;
@@ -77,20 +78,6 @@ export class MembersService {
     throw error;
   }
 
-  private determineMemberCategory(level?: string | number): MemberCategory {
-    if (!level) return MemberCategory.FRESHER;
-
-    const cleanLevel = level.toString().trim().toLowerCase();
-
-    if (
-      ['200', '300', '400', '500', '600'].some((l) => cleanLevel.includes(l))
-    ) {
-      return MemberCategory.CONTINUING;
-    }
-
-    return MemberCategory.FRESHER;
-  }
-
   /**
    * Safe string extraction from an exceljs cell value (mirrors the helper
    * in payments.service.ts) — handles plain values, formula results, and
@@ -126,7 +113,7 @@ export class MembersService {
     req: Request,
   ): Promise<Member> {
     try {
-      const automatedCategory = this.determineMemberCategory(dto.level);
+      const automatedCategory = determineMemberCategory(dto.level);
 
       const member = await this.prisma.member.create({
         data: {
@@ -307,7 +294,7 @@ export class MembersService {
 
       const updateData: Prisma.MemberUpdateInput = { ...dto };
       if (dto.level) {
-        updateData.memberCategory = this.determineMemberCategory(dto.level);
+        updateData.memberCategory = determineMemberCategory(dto.level);
       }
 
       const updatedMember = await this.prisma.member.update({
@@ -566,7 +553,7 @@ export class MembersService {
       }
 
       try {
-        const automatedCategory = this.determineMemberCategory(row.level);
+        const automatedCategory = determineMemberCategory(row.level);
 
         await this.prisma.member.create({
           data: {

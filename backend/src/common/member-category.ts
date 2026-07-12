@@ -1,0 +1,22 @@
+import { MemberCategory } from '@prisma/client';
+
+/**
+ * Level 100 (or unknown) students are freshers; levels 200-600 are
+ * continuing students. Shared by admin/bulk member creation and
+ * self-registration so both paths classify identically.
+ */
+export function determineMemberCategory(
+  level?: string | number | null,
+): MemberCategory {
+  if (!level) return MemberCategory.FRESHER;
+
+  const cleanLevel = level.toString().trim().toLowerCase();
+
+  if (
+    ['200', '300', '400', '500', '600'].some((l) => cleanLevel.includes(l))
+  ) {
+    return MemberCategory.CONTINUING;
+  }
+
+  return MemberCategory.FRESHER;
+}

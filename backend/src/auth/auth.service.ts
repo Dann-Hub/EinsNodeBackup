@@ -14,6 +14,7 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import * as crypto from 'crypto';
 import { Gender, Prisma } from '@prisma/client';
+import { determineMemberCategory } from '../common/member-category';
 
 import {
   ForgotPasswordDto,
@@ -116,6 +117,10 @@ export class AuthService {
     }
 
     // 2. Prepare member data...
+    // Classify from the supplied level, falling back to the level already on
+    // file for a pre-imported member; leave the category alone (create-time
+    // default FRESHER) when no level is known at all.
+    const effectiveLevel = dto.memberDetails.level ?? existingMember?.level;
     const memberData: Prisma.MemberCreateInput = {
       ...dto.memberDetails,
       gender: dto.memberDetails.gender
@@ -126,6 +131,9 @@ export class AuthService {
         : undefined,
       email: dto.email,
       phone: dto.phone,
+      memberCategory: effectiveLevel
+        ? determineMemberCategory(effectiveLevel)
+        : undefined,
       ...(isReference
         ? { referenceNumber: identifier }
         : { indexNumber: identifier }),

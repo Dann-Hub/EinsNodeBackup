@@ -117,6 +117,59 @@ describe('AuthService', () => {
       ).resolves.toBe(true);
     });
 
+    it('classifies level 200+ registrants as CONTINUING, level 100 as FRESHER', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      let tx = mockTransactionSuccess();
+
+      await service.register(
+        registerDto({
+          memberDetails: { firstName: 'Kofi', lastName: 'Mensah', level: '300' },
+        }),
+      );
+      expect(tx.member.upsert.mock.calls[0][0].create.memberCategory).toBe(
+        'CONTINUING',
+      );
+
+      tx = mockTransactionSuccess();
+      await service.register(
+        registerDto({
+          memberDetails: { firstName: 'Ama', lastName: 'Owusu', level: '100' },
+        }),
+      );
+      expect(tx.member.upsert.mock.calls[0][0].create.memberCategory).toBe(
+        'FRESHER',
+      );
+    });
+
+    it('falls back to the level already on file when the registrant omits it', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      // Pre-imported, unclaimed member at level 400.
+      prisma.member.findUnique.mockResolvedValue({
+        id: 'member-1',
+        email: 'kofi@example.com',
+        phone: null,
+        level: '400',
+      });
+      prisma.user.findFirst.mockResolvedValue(null);
+      const tx = mockTransactionSuccess();
+
+      await service.register(registerDto());
+
+      const memberUpsert = tx.member.upsert.mock.calls[0][0];
+      expect(memberUpsert.update.memberCategory).toBe('CONTINUING');
+    });
+
+    it('leaves memberCategory untouched when no level is known', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      const tx = mockTransactionSuccess();
+
+      await service.register(registerDto());
+
+      expect(
+        tx.member.upsert.mock.calls[0][0].create.memberCategory,
+      ).toBeUndefined();
+    });
+
     it('treats identifiers starting with UA as reference numbers', async () => {
       prisma.user.findUnique.mockResolvedValue(null);
       const tx = mockTransactionSuccess();
