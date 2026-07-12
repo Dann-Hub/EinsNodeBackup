@@ -56,11 +56,13 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 ## google-oauth (auth/google)
 
 `google-oauth/google-oauth.controller.ts` + `google-oauth.service.ts`. Server-side Google OAuth
-(authorization-code flow) for connecting **one** Google account to the app — the service account
-covers read-only Drive listing (see `drive/`), so this exists for what the SA can't do (chiefly
-Drive uploads: service accounts have zero storage quota). Requires `GOOGLE_CLIENT_ID`,
-`GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` env vars (503 otherwise); scope defaults to full
-`drive`, overridable via `GOOGLE_OAUTH_SCOPES`.
+(authorization-code flow) for connecting **one** Google account to the app, so gallery Drive
+folders on that account work with no sharing step (`DriveService` prefers this token over the
+service-account fallback). Requires `GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` env vars (503 otherwise); scope defaults to
+`drive.readonly` (narrowest that supports folder listing — keeps Google app verification light;
+`drive.file` would be lighter still but cannot list a picked folder's children, which the gallery
+needs), overridable via `GOOGLE_OAUTH_SCOPES`.
 
 | Method | Path | Guard | Purpose |
 |---|---|---|---|
