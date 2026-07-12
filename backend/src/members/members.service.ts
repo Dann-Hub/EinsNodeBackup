@@ -651,49 +651,51 @@ export class MembersService {
   }
 
   /**
-   * Promotes all active members to the next academic level.
-   * Executed in reverse order (400 -> 300 -> 200 -> 100)
-   * to prevent cascading double-promotions.
+   * Promotes all members one academic level (100..500; graduation at 500).
+   * Executed in descending order (500 -> 400 -> ... -> 100) so a member is
+   * never promoted twice in one run. Alumni and deceased members are
+   * untouched. Only called from the automated academic-year rollover.
    */
   async promoteAllMembers(txClient?: Prisma.TransactionClient) {
     const db = txClient || this.prisma;
 
-    // 1. Level 400 -> ALUMNI & GRADUATE
+    // Prevent re-processing existing alumni, and never rewrite the status of
+    // a deceased member.
+    const eligible = {
+      memberCategory: { not: 'ALUMNI' },
+      membershipStatus: { not: 'DECEASED' },
+    } as const;
+
+    // 1. Level 500 -> ALUMNI & GRADUATE
     await db.member.updateMany({
-      where: {
-        level: '400',
-        memberCategory: { not: 'ALUMNI' }, // Prevent re-processing existing alumni
-      },
+      where: { level: '500', ...eligible },
       data: {
         memberCategory: 'ALUMNI',
         membershipStatus: 'GRADUATE',
       },
     });
 
-    // 2. Level 300 -> 400
+    // 2. Level 400 -> 500
     await db.member.updateMany({
-      where: {
-        level: '300',
-        memberCategory: { not: 'ALUMNI' },
-      },
+      where: { level: '400', ...eligible },
+      data: { level: '500' },
+    });
+
+    // 3. Level 300 -> 400
+    await db.member.updateMany({
+      where: { level: '300', ...eligible },
       data: { level: '400' },
     });
 
-    // 3. Level 200 -> 300
+    // 4. Level 200 -> 300
     await db.member.updateMany({
-      where: {
-        level: '200',
-        memberCategory: { not: 'ALUMNI' },
-      },
+      where: { level: '200', ...eligible },
       data: { level: '300' },
     });
 
-    // 4. Level 100 -> 200 (Transition from FRESHER to CONTINUING)
+    // 5. Level 100 -> 200 (Transition from FRESHER to CONTINUING)
     await db.member.updateMany({
-      where: {
-        level: '100',
-        memberCategory: { not: 'ALUMNI' },
-      },
+      where: { level: '100', ...eligible },
       data: {
         level: '200',
         memberCategory: 'CONTINUING',

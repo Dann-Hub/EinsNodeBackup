@@ -41,7 +41,10 @@ export class AcademicYearsService {
     return created;
   }
 
-  async activate(id: string) {
+  // promoteMembers is only set by the automated rollover: a manual activation
+  // (admin switching years, possibly back to an older one) must never bump
+  // every member's level as a side effect.
+  async activate(id: string, options?: { promoteMembers?: boolean }) {
     return this.prisma.$transaction(
       async (tx) => {
         const year = await tx.academicYear.findUnique({
@@ -66,9 +69,11 @@ export class AcademicYearsService {
           data: { isActive: true },
         });
 
-        // ⚡ TRIGGER THE LEVEL UPGRADE HERE ⚡
-        // Passing `tx` ensures this happens safely within the same database transaction
-        await this.membersService.promoteAllMembers(tx);
+        // Passing `tx` ensures the promotion happens within the same
+        // database transaction as the year switch.
+        if (options?.promoteMembers) {
+          await this.membersService.promoteAllMembers(tx);
+        }
 
         this.logger.log(`Academic year activated: ${activated.name}`);
 
@@ -83,8 +88,8 @@ export class AcademicYearsService {
 
   // ⚡ THE AUTOMATED CRON JOB ⚡
   // Runs at 00:00 (midnight) on September 1st, every year.
-  // seconds || minutes || hour || day || month || any day of the week
-  @Cron('0 18 10 11 7 *', {
+  // second | minute | hour | day of month | month | day of week
+  @Cron('0 0 0 1 9 *', {
     timeZone: 'Africa/Accra',
   })
   async handleAutomatedAcademicYearRollover() {
@@ -108,8 +113,9 @@ export class AcademicYearsService {
       });
     }
 
-    // 3. Activate it using your existing robust transaction logic
-    await this.activate(targetYear.id);
+    // 3. Activate it and promote members — the rollover is the only path
+    // that promotes.
+    await this.activate(targetYear.id, { promoteMembers: true });
 
     // 4. Alert all connected clients that the year has changed!
 

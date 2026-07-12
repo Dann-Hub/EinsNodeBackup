@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { AcademicYearsService } from './academic-years.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { MembersService } from '../members/members.service';
 
 describe('AcademicYearsService', () => {
   let service: AcademicYearsService;
@@ -20,6 +21,7 @@ describe('AcademicYearsService', () => {
       update: jest.Mock;
     };
   };
+  let membersService: { promoteAllMembers: jest.Mock };
 
   beforeEach(() => {
     tx = {
@@ -40,7 +42,11 @@ describe('AcademicYearsService', () => {
         .fn()
         .mockImplementation((cb: (tx: unknown) => Promise<unknown>) => cb(tx)),
     };
-    service = new AcademicYearsService(prisma as unknown as PrismaService);
+    membersService = { promoteAllMembers: jest.fn().mockResolvedValue(undefined) };
+    service = new AcademicYearsService(
+      prisma as unknown as PrismaService,
+      membersService as unknown as MembersService,
+    );
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
   });
 
@@ -111,6 +117,18 @@ describe('AcademicYearsService', () => {
       });
       expect(result.isActive).toBe(true);
     });
+
+    it('does not promote members on a manual activation', async () => {
+      tx.academicYear.findUnique.mockResolvedValue({
+        id: 'y2',
+        isActive: false,
+      });
+      tx.academicYear.update.mockResolvedValue({ id: 'y2', isActive: true });
+
+      await service.activate('y2');
+
+      expect(membersService.promoteAllMembers).not.toHaveBeenCalled();
+    });
   });
 
   describe('handleAutomatedAcademicYearRollover', () => {
@@ -134,6 +152,8 @@ describe('AcademicYearsService', () => {
       expect(prisma.academicYear.create).toHaveBeenCalledWith({
         data: { name: targetName },
       });
+      // The rollover is the only path that promotes, inside the transaction.
+      expect(membersService.promoteAllMembers).toHaveBeenCalledWith(tx);
     });
 
     it('reuses an existing year record instead of creating a duplicate', async () => {
