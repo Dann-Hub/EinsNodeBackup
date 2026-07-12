@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import PublicShell from '@/components/PublicShell';
 import CollectionGallery from '@/components/CollectionGallery';
@@ -20,12 +21,22 @@ async function loadCollection(slug: string): Promise<GalleryCollection | null> {
   return demoGalleryCollections.find((c) => c.slug === slug) ?? null;
 }
 
-export async function generateMetadata({ params }: PageProps) {
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
   const collection = await loadCollection(slug);
+  const description =
+    'Photo collection from GESA-UENR events, outreach, and campus life.';
   return {
-    title: `${collection?.title ?? 'Gallery'} | GESA-UENR`,
-    description: 'Photo collection from GESA-UENR events, outreach, and campus life.',
+    title: collection?.title ?? 'Gallery',
+    description,
+    alternates: { canonical: `/gallery/${slug}` },
+    openGraph: collection?.coverImageUrl
+      ? {
+          title: collection.title,
+          description,
+          images: [{ url: collection.coverImageUrl, alt: collection.title }],
+        }
+      : undefined,
   };
 }
 

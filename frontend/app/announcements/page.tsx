@@ -5,8 +5,9 @@ import { dummyAnnouncements } from '@/lib/public-content';
 import { getAnnouncements } from '@/lib/public-api';
 
 export const metadata = {
-  title: 'Announcements | GESA-UENR',
+  title: 'Announcements',
   description: 'Official announcements from the Ghana Engineering Students’ Association.',
+  alternates: { canonical: '/announcements' },
 };
 
 export default async function AnnouncementsPage() {

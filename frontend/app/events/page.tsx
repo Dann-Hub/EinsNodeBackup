@@ -5,8 +5,9 @@ import { recentEvents as dummyRecentEvents } from '@/lib/public-content';
 import { getEvents, getPastEvents } from '@/lib/public-api';
 
 export const metadata = {
-  title: 'Events | GESA-UENR',
+  title: 'Events',
   description: 'Upcoming and recent events from the Ghana Engineering Students’ Association.',
+  alternates: { canonical: '/events' },
 };
 
 export default async function EventsPage() {

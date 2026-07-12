@@ -5,8 +5,9 @@ import { getGalleryCollections } from '@/lib/public-api';
 import { formatCollectionDate } from '@/utils/galleryDate';
 
 export const metadata = {
-  title: 'Gallery | GESA-UENR',
+  title: 'Gallery',
   description: 'Photo collections from GESA-UENR events, outreach, and campus life.',
+  alternates: { canonical: '/gallery' },
 };
 
 // Pixieset-style collections index: centered wordmark over a grid of square

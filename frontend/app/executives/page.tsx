@@ -10,8 +10,9 @@ import {
 } from '@/lib/public-api';
 
 export const metadata = {
-  title: 'Executives | GESA-UENR',
+  title: 'Executives',
   description: 'Meet the executive body of the Ghana Engineering Students’ Association, past and present.',
+  alternates: { canonical: '/executives' },
 };
 
 // Shown while no academic year is linked to any executive yet.
