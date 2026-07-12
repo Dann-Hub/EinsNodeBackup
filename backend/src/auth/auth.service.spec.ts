@@ -117,7 +117,7 @@ describe('AuthService', () => {
       ).resolves.toBe(true);
     });
 
-    it('classifies level 200+ registrants as CONTINUING, level 100 as FRESHER', async () => {
+    it('classifies levels 200-400 as CONTINUING, 100 as FRESHER, above 400 as ALUMNI', async () => {
       prisma.user.findUnique.mockResolvedValue(null);
       let tx = mockTransactionSuccess();
 
@@ -138,6 +138,16 @@ describe('AuthService', () => {
       );
       expect(tx.member.upsert.mock.calls[0][0].create.memberCategory).toBe(
         'FRESHER',
+      );
+
+      tx = mockTransactionSuccess();
+      await service.register(
+        registerDto({
+          memberDetails: { firstName: 'Yaw', lastName: 'Boateng', level: '500' },
+        }),
+      );
+      expect(tx.member.upsert.mock.calls[0][0].create.memberCategory).toBe(
+        'ALUMNI',
       );
     });
 

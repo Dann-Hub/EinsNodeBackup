@@ -90,13 +90,27 @@ describe('MembersService', () => {
       );
     });
 
-    it('categorizes levels 200-600 as CONTINUING', async () => {
+    it('categorizes levels 200-400 as CONTINUING', async () => {
       prisma.member.create.mockResolvedValue({ id: 'm1', firstName: 'Ama' });
 
       await service.create(dto('300'), activeUser, req);
-
       expect(prisma.member.create.mock.calls[0][0].data.memberCategory).toBe(
         MemberCategory.CONTINUING,
+      );
+
+      await service.create(dto('400'), activeUser, req);
+      expect(prisma.member.create.mock.calls[1][0].data.memberCategory).toBe(
+        MemberCategory.CONTINUING,
+      );
+    });
+
+    it('categorizes levels above 400 as ALUMNI', async () => {
+      prisma.member.create.mockResolvedValue({ id: 'm1', firstName: 'Ama' });
+
+      await service.create(dto('500'), activeUser, req);
+
+      expect(prisma.member.create.mock.calls[0][0].data.memberCategory).toBe(
+        MemberCategory.ALUMNI,
       );
     });
 
