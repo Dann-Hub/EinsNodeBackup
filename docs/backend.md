@@ -39,7 +39,7 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 |---|---|---|---|
 | POST | `/auth/register` | none (public) | Creates or claims a `Member` + `User` in one transaction. |
 | POST | `/auth/login` | none (public) | Verifies credentials, sets the `access_token` cookie, returns `{ user }`. |
-| POST | `/auth/google` | none (public), `@Throttle` 10/min | "Sign in with Google" (GIS ID-token flow): verifies `{ credential }` against `GOOGLE_SIGNIN_CLIENT_ID`, falling back to `GOOGLE_CLIENT_ID` (503 if neither is set). Matches by `User.googleId` (the token's `sub`), else links it via verified email — but staff accounts (non-MEMBER) only auto-link once `emailVerifiedAt` is set (invite consumed), so a typo'd staff email can't be claimed by a stranger; sets the same cookie and returns `{ status: 'ok', user }`. No account → `{ status: 'signup_required', profile }` (no auto-creation — frontend pre-fills `/register`). Distinct from `GET /auth/google`, the Drive-connect redirect in `google-oauth/`. |
+| POST | `/auth/google` | none (public), `@Throttle` 10/min | "Sign in with Google" (GIS ID-token flow): verifies `{ credential }` against `GOOGLE_SIGNIN_CLIENT_ID`, falling back to `GOOGLE_CLIENT_ID` (503 if neither is set). Matches by `User.googleId` (the token's `sub`), else links it via verified email — but staff accounts (non-MEMBER) only auto-link once `emailVerifiedAt` is set (invite consumed), so a typo'd staff email can't be claimed by a stranger; sets the same cookie and returns `{ status: 'ok', user }`. No account → `{ status: 'signup_required', profile }` (no auto-creation — frontend pre-fills `/register`). Distinct from the gallery's `GET /gallery/source/:kind/authorize` consent redirect. |
 | POST | `/auth/logout` | `JwtAuthGuard` | Clears the cookie, audit-logs the logout. |
 | GET | `/auth/me` | `JwtAuthGuard` | Returns the decoded `AuthUser` **plus `permissions` and `positions`** resolved from the DB via `PermissionsService` (this route now does a DB round-trip) — the frontend uses this to gate its UI. |
 | POST | `/auth/forgot-password` | none (public) | Generates a reset token; always returns a generic success message (anti-enumeration). The link is emailed via `MailService` (Brevo); in dev, when mail is unconfigured, it's logged instead. |
@@ -54,29 +54,22 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 
 ---
 
-## google-oauth (auth/google)
+## google-oauth
 
-`google-oauth/google-oauth.controller.ts` + `google-oauth.service.ts`. Server-side Google OAuth
-(authorization-code flow) for connecting **one** Google account to the app, so gallery Drive
-folders on that account work with no sharing step (`DriveService` prefers this token over the
-service-account fallback). Requires `GOOGLE_CLIENT_ID`,
-`GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` env vars (503 otherwise); scope defaults to
-`drive.readonly` (narrowest that supports folder listing — keeps Google app verification light;
-`drive.file` would be lighter still but cannot list a picked folder's children, which the gallery
-needs), overridable via `GOOGLE_OAUTH_SCOPES`.
+`google-oauth/google-oauth.service.ts` — a **stateless** Google OAuth helper (no controller, no
+storage): `buildAuthUrl(state, scope?)`, `exchangeCode(code)` (rejects responses without a refresh
+token), `refreshAccessToken(refreshToken)`, `fetchAccountEmail(accessToken)` (Drive `about`),
+`revokeToken(token)` (best-effort). Requires `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+`GOOGLE_REDIRECT_URI` env vars (503 otherwise). The redirect URI must point at
+`/api/gallery/source/callback`. The default scope is `GALLERY_SOURCE_SCOPES` — `drive.file` +
+`photospicker.mediaitems.readonly`, the minimum-privilege pair (neither is a restricted scope):
+Drive access is limited to what the admin explicitly picks through Google's Picker, Photos access
+to items picked in Google's hosted Photos Picker. One consent screen covers both.
 
-| Method | Path | Guard | Purpose |
-|---|---|---|---|
-| GET | `/auth/google` | ADMIN | Sets a 10-min `g_oauth_state` CSRF cookie and 302s to Google's consent page (`access_type=offline&prompt=consent` so a refresh token is always returned). |
-| GET | `/auth/google/callback` | none (public, state-cookie-validated) | Google redirects here; validates `state` against the cookie, exchanges the code, resolves the account email via Drive `about`, stores the refresh token, then redirects to `FRONTEND_URL/dashboard/content?panel=gallery&google=connected` (or `&google=error&reason=...`) so the admin lands back on the gallery panel. `OptionalJwtAuthGuard` names the admin in the audit log when their session cookie rides along. |
-| GET | `/auth/google/status` | ADMIN | `{ connected, email, scope, connectedAt }` — never the token. |
-| DELETE | `/auth/google` | ADMIN | Revokes the refresh token at Google (best effort) and deletes it. |
-
-The refresh token lives in `SystemSetting` under the key `secret.google_oauth`. Keys with the
-`secret.` prefix are invisible to the whole settings API (filtered in `SettingsService.getAll`,
-404 from `get`/`update`) so the token never reaches an admin's browser. Other backend code mints
-Drive access tokens for the connected account via `GoogleOauthService.getAccessToken()` (cached
-until expiry; 503 when nothing is connected — the module exports the service for this).
+The authorize/callback flow itself lives in the **gallery** module (`/gallery/source/*` routes,
+below): authorization is per collection, not per account — there is no persistent "connected
+Google account" anymore. Refresh tokens either live on the Drive-sourced `GalleryCollection`
+that owns them or are revoked as soon as a one-time Photos import finishes.
 
 While the Google Cloud OAuth consent screen is in **Testing** status, refresh tokens expire after
 7 days and only listed test users can complete the flow; publishing the app lifts both limits.
@@ -329,30 +322,47 @@ Appointing/removing executives is the patron's job (staff advisor) with admin as
 
 ## gallery
 
-`gallery/gallery.controller.ts` + `gallery.service.ts` (+ `drive/drive.service.ts`). Public photo
-gallery organized into `GalleryCollection`s. Photos are **not uploaded**: each collection is linked
-to a Google Drive folder (`driveFolderId`) on the Google account an admin connected via the OAuth
-consent flow (see `google-oauth`). `DriveService` prefers that account's access token (60s negative
-cache when nothing is connected, busted immediately by `GoogleOauthService.connectionEpoch`) and
-silently falls back to the ambient service-account credential chain (drive.readonly scope, same ADC
-chain as GCS; `GOOGLE_DRIVE_KEY_FILE` optionally points at a dedicated key file) — the service
-account is an implementation detail and is never shown to admins. Listings carry a 5-minute
-in-memory cache, and image bytes are streamed through `/gallery/drive/:fileId` — only files inside a linked
-folder are served (not an open proxy). Legacy `GalleryItem` rows (old GCS uploads) still render but
-have no admin UI anymore.
+`gallery/gallery.controller.ts` + `gallery.service.ts` (+ `drive/drive.service.ts`,
+`gallery/photos-picker.service.ts`). Public photo gallery organized into `GalleryCollection`s.
+Collections are created through a **per-collection Google authorization** (`/gallery/source/*`
+routes): the admin picks a source and consents once, then
+
+- **Drive** (live): the admin picks one folder in Google's Picker widget (`drive.file` scope —
+  the grant covers exactly that folder). The collection stores the folder plus its own
+  `driveRefreshToken`/`driveAccountEmail`; photos are listed live from Drive (5-minute in-memory
+  cache) and image bytes are streamed through `/gallery/drive/:fileId` — only files inside a
+  linked folder are served (not an open proxy). Create/rebind verify the folder's **children are
+  listable** with the new credential before persisting, so a grant that doesn't propagate to the
+  folder contents fails loudly at create time. Deleting/re-linking revokes the replaced token.
+  `DriveService` takes the owning collection's refresh token per call — there is no multi-account
+  failover and no service-account fallback anymore.
+- **Photos** (one-time import): the callback opens a Photos Picker session
+  (`photospicker.googleapis.com/v1`); the admin picks in Google's hosted UI while the frontend
+  polls `source/pending/:id`; on confirm the backend downloads each picked photo (`baseUrl=d`,
+  Bearer token, videos skipped) into GCS via `StorageService.uploadBuffer` and creates ordinary
+  `GalleryItem` rows — then deletes the session and revokes the credential. Nothing
+  Photos-related is persisted; re-picking is how more photos get added.
+
+Pending authorizations live in an in-memory map (30-min TTL, single-use) keyed by a random
+`pendingId` — disposable by design; the collection's stored token fields are excluded from every
+API response and audit-log snapshot (explicit `select`s — see `collectionSelect`).
 
 | Method | Path | Guard | Purpose |
 |---|---|---|---|
-| GET | `/gallery` | none (public) | Homepage preview: legacy items + photos from the newest published Drive collections (≤12). |
+| GET | `/gallery` | none (public) | Homepage preview: uploaded/imported items + photos from the newest published Drive collections (≤12). |
 | GET | `/gallery/collections` | none (public) | Published collections with live photo counts; cover falls back to the first photo. |
-| GET | `/gallery/collections/:slug` | none (public) | One collection with all photos (legacy items + Drive listing). |
-| GET | `/gallery/drive/:fileId` | none (public, throttled 300/min) | Serves a Drive photo. `?sz=w<px>` 302-redirects to the short-lived googleusercontent thumbnail (redirect cacheable 5 min, matching the listing-cache TTL) so bytes come from Google's CDN; no `sz` (or `?download=1`) streams the original through the backend (cache 1 day). |
-| GET | `/gallery/download?src=` | none (public, throttled 30/min) | Attachment proxy for legacy/demo image URLs. |
+| GET | `/gallery/collections/:slug` | none (public) | One collection with all photos (stored items + live Drive listing). |
+| GET | `/gallery/drive/:fileId` | none (public, throttled 2000/min) | Serves a Drive photo. `?sz=w<px>` 302-redirects to the short-lived googleusercontent thumbnail (redirect cacheable 5 min, matching the listing-cache TTL) so bytes come from Google's CDN; no `sz` (or `?download=1`) streams the original through the backend (cache 1 day). |
+| GET | `/gallery/download?src=` | none (public, throttled 30/min) | Attachment proxy for stored/demo image URLs. |
 | GET | `/gallery/admin/collections` | `@Can('gallery.manage')` | Every collection, drafts included. |
-| GET | `/gallery/drive/status` | `@Can('gallery.manage')` | `{ connected, email }` — whether a Google account is connected for Drive access (connect/disconnect via `/auth/google`, admin-only). |
-| POST | `/gallery/collections` | `@Can('gallery.manage')` | Create: `title`, required `driveFolder` (link or ID — validated against Drive), `eventDate?`, `sortOrder?`. |
-| PATCH | `/gallery/collections/:id` | `@Can('gallery.manage')` | Update title/date/sortOrder/published/cover; `driveFolder` re-links the folder. |
-| DELETE | `/gallery/collections/:id` | `@Can('gallery.manage')` | Remove the collection (Drive folder untouched). |
+| GET | `/gallery/source/:kind/authorize` | `@Can('gallery.manage')` | `kind` = `drive`\|`photos`. Sets a 10-min `g_src_state` CSRF cookie (kind is encoded in the state) and 302s to Google's consent page (`access_type=offline&prompt=consent`). |
+| GET | `/gallery/source/callback` | none (public, state-cookie-validated) | Google redirects here; validates `state`, exchanges the code (Photos: also opens the Picker session), parks the credential in the pending map, then redirects to `FRONTEND_URL/dashboard/content?panel=gallery&pending=<id>&kind=<kind>` (or `&google=error&reason=...`). |
+| GET | `/gallery/source/pending/:id` | `@Can('gallery.manage')` | Drive: `{ kind, email, accessToken }` (short-lived Picker token — the refresh token never leaves the backend). Photos: `{ kind, email, pickerUri, pollIntervalMs, mediaItemsSet }`. 404 when unknown/expired. |
+| POST | `/gallery/collections/drive` | `@Can('gallery.manage')` | Create from a Drive pick: `title`, `eventDate?`, `sortOrder?`, `pendingId`, `driveFolderId`, `driveFolderName`. Verifies the folder listing, stores the credential on the collection. |
+| POST | `/gallery/collections/photos` | `@Can('gallery.manage')` | Create by importing the Photos pick: `title`, `eventDate?`, `sortOrder?`, `pendingId`. Synchronous import (per-item failures skipped); returns the collection plus `{ imported, skipped }`. |
+| POST | `/gallery/collections/:id/drive` | `@Can('gallery.manage')` | Re-link an existing collection to a newly authorized Drive folder (`pendingId`, `driveFolderId`, `driveFolderName`); revokes the replaced grant. |
+| PATCH | `/gallery/collections/:id` | `@Can('gallery.manage')` | Update title/date/sortOrder/published/cover (folder changes go through `:id/drive`). |
+| DELETE | `/gallery/collections/:id` | `@Can('gallery.manage')` | Remove the collection (cascades to its items; photos at Google untouched; Drive grant revoked). |
 | POST | `/gallery` | `@Can('gallery.manage')` | Legacy multipart upload (no admin UI). |
 | PATCH | `/gallery/:id` | `@Can('gallery.manage')` | Legacy item update. |
 | DELETE | `/gallery/:id` | `@Can('gallery.manage')` | Legacy item delete (GCS object left in place). |
@@ -431,7 +441,7 @@ Entire module gated `@Can('reports.view')` at class level.
 
 ## storage (no controller)
 
-`storage/storage.service.ts` — `StorageService.uploadFile(file, folder)` uploads a Multer in-memory buffer to Google Cloud Storage (`@google-cloud/storage`), returning a public `https://storage.googleapis.com/{bucket}/{folder}/{uuid}{ext}` URL. Bucket name from `GCS_BUCKET_NAME`; credentials are picked up automatically from the Cloud Run service account in production, or `GOOGLE_APPLICATION_CREDENTIALS`/`gcloud auth application-default login` locally. `image-upload.options.ts` defines the shared Multer `fileFilter` (JPEG/PNG/GIF/WEBP only, 5MB max) reused by both the member-photo and hero-image upload endpoints. This module has no controller of its own — it's consumed by `members`, `home`.
+`storage/storage.service.ts` — `StorageService.uploadFile(file, folder)` uploads a Multer in-memory buffer to Google Cloud Storage (`@google-cloud/storage`), returning a public `https://storage.googleapis.com/{bucket}/{folder}/{uuid}{ext}` URL; `uploadBuffer(buffer, contentType, originalName, folder)` is the same write for bytes that never were a Multer file (used by the gallery's Google Photos import). Bucket name from `GCS_BUCKET_NAME`; credentials are picked up automatically from the Cloud Run service account in production, or `GOOGLE_APPLICATION_CREDENTIALS`/`gcloud auth application-default login` locally. `image-upload.options.ts` defines the shared Multer `fileFilter` (JPEG/PNG/GIF/WEBP only, 5MB max) reused by both the member-photo and hero-image upload endpoints. This module has no controller of its own — it's consumed by `members`, `home`.
 
 ## prisma (no controller)
 

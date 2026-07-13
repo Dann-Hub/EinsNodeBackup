@@ -92,10 +92,14 @@ Key cross-cutting facts (see `docs/backend.md` for the full route-by-route refer
 - Receipt PDFs (PDFKit) embed a QR code pointing at the guard-free `GET /payments/verify/:receiptNumber`
   endpoint; receipt numbers come from a raw Postgres sequence (not a Prisma model) plus a random suffix
   specifically to resist enumeration, and that endpoint is rate-limited via `@Throttle`.
-- The public photo gallery is backed by Google Drive folders (`gallery` + `drive` modules): admins
-  connect a Google account via OAuth (`google-oauth` module, per-user `GoogleAccount` rows,
-  `drive.readonly` scope) and the service account `einsnode-drive@` is a hidden fallback. Sized
-  photo requests are redirected to Google's CDN (`lh3.googleusercontent.com`) rather than proxied.
+- The public photo gallery (`gallery` + `drive` modules) uses per-collection Google authorization
+  with minimum-privilege scopes — no persistent "connected account". Drive-sourced collections:
+  the admin picks one folder via Google's Picker (`drive.file` scope) and the collection stores
+  its own refresh token (never selected into API responses or audit snapshots); photos list live
+  from Drive, and sized photo requests 302 to Google's CDN (`lh3.googleusercontent.com`) rather
+  than proxied. Photos-sourced collections: a one-time import from Google's hosted Photos Picker
+  (`photospicker.mediaitems.readonly`) into GCS as ordinary `GalleryItem` rows — the credential is
+  revoked after the import.
 - Migrations are never run on container boot (Cloud Run instances scale concurrently/to zero); run
   `prisma migrate deploy` out-of-band against the target database before deploying a schema change.
 

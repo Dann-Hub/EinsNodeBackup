@@ -8,6 +8,9 @@ import {
 } from 'class-validator';
 import { CreateGalleryCollectionDto } from './create-gallery-collection.dto';
 
+// Title/date/order/visibility edits only — changing a Drive-sourced
+// collection's folder goes through POST /gallery/collections/:id/drive
+// (it needs a fresh Google authorization, not just new field values).
 export class UpdateGalleryCollectionDto extends PartialType(
   OmitType(CreateGalleryCollectionDto, ['eventDate'] as const),
 ) {
