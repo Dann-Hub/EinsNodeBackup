@@ -231,7 +231,11 @@ export default function LoginPage() {
                     <div className="space-y-1">
                         <div className="flex items-center justify-between">
                             <label className="text-[10px] font-bold text-ink-faint uppercase tracking-wider block">Password</label>
-                            <button type="button" className="text-xs font-bold text-ink hover:text-ink-muted transition-colors">
+                            <button
+                                type="button"
+                                onClick={() => router.push('/forgot-password')}
+                                className="text-xs font-bold text-ink hover:text-ink-muted transition-colors"
+                            >
                                 Forgot password?
                             </button>
                         </div>
