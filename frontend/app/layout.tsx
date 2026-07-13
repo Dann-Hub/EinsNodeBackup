@@ -1,7 +1,6 @@
 import './globals.css';
 import type { Metadata } from 'next';
 import { Inter, Space_Grotesk } from 'next/font/google';
-import Footer from '@/components/Footer';
 import {AuthProvider} from "@/context/AuthContext";
 import { Toaster } from 'sonner';
 import { config } from '@fortawesome/fontawesome-svg-core';
@@ -86,10 +85,6 @@ export default function RootLayout({
         <html lang="en">
         {API_ORIGIN && <link rel="preconnect" href={API_ORIGIN} crossOrigin="use-credentials" />}
         <link rel="preconnect" href="https://lh3.googleusercontent.com" />
-        {/* The flex layout ensures the Header is at the top,
-        the main content expands to fill the middle,
-        and the Footer is locked to the bottom.
-      */}
         <body className={`${inter.className} ${spaceGrotesk.variable} flex min-h-screen flex-col bg-gray-50`}>
         {/* Wrap everything inside the body with the AuthProvider */}
         <AuthProvider>
@@ -97,7 +92,6 @@ export default function RootLayout({
         <main className="flex-grow">
             {children}
         </main>
-        <Footer />
         </AuthProvider>
         <Toaster richColors position="top-right" />
         </body>
