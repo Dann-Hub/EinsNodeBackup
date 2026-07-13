@@ -3,9 +3,9 @@
 > **Status: TEMPLATE — not published.** Saved for later use when we write the real
 > privacy policy for the Google OAuth consent screen (sign-in + Drive gallery).
 > Replace every `[bracketed placeholder]` before publishing, and adjust the scope
-> list to what the app actually requests (currently `drive.readonly` for the
-> gallery; `openid email profile` once Google sign-in ships — the Photos Picker
-> section below is from the template source and may not apply).
+> list to what the app actually requests (currently `drive.file` +
+> `photospicker.mediaitems.readonly` for the gallery; `openid email profile`
+> once Google sign-in ships).
 
 ---
 

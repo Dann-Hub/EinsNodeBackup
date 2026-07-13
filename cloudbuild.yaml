@@ -22,10 +22,18 @@ substitutions:
   # is stable for this project, so it's safe to bake in for every branch's
   # build, not just main's deploy.
   _NEXT_PUBLIC_BACKEND_API_URL: https://api.gesauenr.com/api
-  # Google OAuth client (Drive consent flow). The client secret lives in
-  # Secret Manager (einsnode-google-client-secret-prod), set below.
+  # Google OAuth client (gallery Drive/Photos consent flow). The client
+  # secret lives in Secret Manager (einsnode-google-client-secret-prod), set
+  # below. The redirect URI must also be registered on the OAuth client in
+  # the Google Cloud Console.
   _GOOGLE_CLIENT_ID: 586789243327-1a8lepopf0sni64idaf195t32ueb90dt.apps.googleusercontent.com
-  _GOOGLE_REDIRECT_URI: https://api.gesauenr.com/api/auth/google/callback
+  _GOOGLE_REDIRECT_URI: https://api.gesauenr.com/api/gallery/source/callback
+  # Google Picker widget (gallery "Add via Google Drive"): an API key
+  # restricted to the Google Picker API + HTTP referrers, and the project
+  # *number* of the OAuth client's project (drive.file grants only attach to
+  # the app when they match). Baked into the frontend bundle.
+  _GOOGLE_PICKER_API_KEY: ''
+  _GOOGLE_APP_ID: '586789243327'
   # "Sign in with Google" reuses the Drive OAuth client above (sign-in only
   # requests openid/email/profile; the client needs the frontend origins under
   # Authorized JavaScript origins). Kept as its own substitution so a dedicated
@@ -122,6 +130,10 @@ steps:
       - NEXT_PUBLIC_BACKEND_API_URL=${_NEXT_PUBLIC_BACKEND_API_URL}
       - --build-arg
       - NEXT_PUBLIC_GOOGLE_SIGNIN_CLIENT_ID=${_GOOGLE_SIGNIN_CLIENT_ID}
+      - --build-arg
+      - NEXT_PUBLIC_GOOGLE_PICKER_API_KEY=${_GOOGLE_PICKER_API_KEY}
+      - --build-arg
+      - NEXT_PUBLIC_GOOGLE_APP_ID=${_GOOGLE_APP_ID}
       - -t
       - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}
       - -t

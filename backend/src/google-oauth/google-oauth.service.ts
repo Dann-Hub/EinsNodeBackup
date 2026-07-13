@@ -1,12 +1,10 @@
 import {
   Injectable,
   Logger,
-  NotFoundException,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PrismaService } from '../prisma/prisma.service';
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -14,28 +12,22 @@ const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const DRIVE_ABOUT_URL =
   'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)';
 
-// Read-only: the gallery only lists folders and streams photo bytes, and
-// requesting the narrowest scope that works keeps Google's app verification
-// as light as possible (drive.readonly is still a restricted scope, but the
-// consent screen honestly says "view" — no edit/create/delete). Override via
-// GOOGLE_OAUTH_SCOPES if write access is ever needed (e.g. Drive uploads).
-const DEFAULT_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+// Minimum-privilege scopes for the gallery: drive.file only reaches
+// files/folders the admin explicitly picks through Google's Picker, and
+// photospicker only reaches items picked through Google's hosted Photos
+// Picker. Neither is a restricted scope, which keeps Google's app
+// verification light. One consent screen covers both flows.
+export const GALLERY_SOURCE_SCOPES = [
+  'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/photospicker.mediaitems.readonly',
+].join(' ');
 
-export interface GoogleAccountStatus {
-  email: string;
-  scope: string;
-  connectedAt: string;
-  /** True for ownerless rows (legacy / owner deleted) every admin can see. */
-  shared: boolean;
-}
-
-export interface GoogleConnectionStatus {
-  connected: boolean;
-  /** Oldest connection, kept for callers that predate multi-account. */
-  email: string | null;
+export interface ExchangedTokens {
+  accessToken: string;
+  refreshToken: string;
+  /** Epoch ms the access token expires at (minus a safety minute). */
+  expiresAt: number;
   scope: string | null;
-  connectedAt: string | null;
-  accounts: GoogleAccountStatus[];
 }
 
 interface TokenResponse {
@@ -46,34 +38,17 @@ interface TokenResponse {
 }
 
 /**
- * Server-side Google OAuth (authorization-code flow) for connecting Google
- * accounts to the app — so gallery folders on any connected account work
- * without a sharing step (DriveService tries each account's token). One row
- * per account in GoogleAccount, keyed by email; reconnecting the same
- * account replaces its refresh token. Tokens never leave the backend.
+ * Stateless helper for Google's OAuth 2.0 authorization-code flow. It
+ * builds consent URLs, exchanges codes, and refreshes/revokes tokens —
+ * nothing is persisted here. The gallery stores the resulting refresh
+ * token on the collection it authorizes (Drive) or discards it after a
+ * one-time import (Photos). Tokens never leave the backend.
  */
 @Injectable()
 export class GoogleOauthService {
   private readonly logger = new Logger(GoogleOauthService.name);
 
-  // Minted access tokens, one per connected account.
-  private readonly accessTokenCache = new Map<
-    string,
-    { token: string; expiresAt: number }
-  >();
-
-  // Bumped on every connect/disconnect so consumers holding caches keyed
-  // to the connected identities (DriveService) know to drop them.
-  private epoch = 0;
-
-  get connectionEpoch(): number {
-    return this.epoch;
-  }
-
-  constructor(
-    private readonly config: ConfigService,
-    private readonly prisma: PrismaService,
-  ) {}
+  constructor(private readonly config: ConfigService) {}
 
   private get clientId(): string | undefined {
     return this.config.get<string>('GOOGLE_CLIENT_ID');
@@ -85,10 +60,6 @@ export class GoogleOauthService {
 
   private get redirectUri(): string | undefined {
     return this.config.get<string>('GOOGLE_REDIRECT_URI');
-  }
-
-  private get scope(): string {
-    return this.config.get<string>('GOOGLE_OAUTH_SCOPES') ?? DEFAULT_SCOPE;
   }
 
   get isConfigured(): boolean {
@@ -104,15 +75,15 @@ export class GoogleOauthService {
     }
   }
 
-  buildAuthUrl(state: string): string {
+  buildAuthUrl(state: string, scope: string = GALLERY_SOURCE_SCOPES): string {
     this.assertConfigured();
     const url = new URL(AUTH_URL);
     url.searchParams.set('client_id', this.clientId as string);
     url.searchParams.set('redirect_uri', this.redirectUri as string);
     url.searchParams.set('response_type', 'code');
-    url.searchParams.set('scope', this.scope);
+    url.searchParams.set('scope', scope);
     // offline + consent is what makes Google return a refresh token, and
-    // return a fresh one on reconnect instead of omitting it.
+    // return a fresh one on re-authorization instead of omitting it.
     url.searchParams.set('access_type', 'offline');
     url.searchParams.set('prompt', 'consent');
     url.searchParams.set('state', state);
@@ -120,15 +91,11 @@ export class GoogleOauthService {
   }
 
   /**
-   * Exchanges the callback code, resolves the connected account's email,
-   * and upserts the account (reconnecting replaces the stored refresh
-   * token and transfers ownership to whoever reconnected). Returns the
-   * email for feedback.
+   * Exchanges the callback code for tokens. Rejects responses without a
+   * refresh token — the Drive flow persists it and the Photos flow may
+   * need it to outlive the first access token during a long import.
    */
-  async handleCallback(
-    code: string,
-    connectedById: string | null,
-  ): Promise<string> {
+  async exchangeCode(code: string): Promise<ExchangedTokens> {
     this.assertConfigured();
     const body = new URLSearchParams({
       code,
@@ -145,37 +112,49 @@ export class GoogleOauthService {
     }
     const tokens = (await res.json()) as TokenResponse;
     if (!tokens.refresh_token) {
-      // Only happens when prompt=consent was bypassed; nothing to store.
+      // Only happens when prompt=consent was bypassed; nothing durable to use.
       throw new UnauthorizedException('Google returned no refresh token');
     }
-
-    const email = await this.fetchConnectedEmail(tokens.access_token);
-    if (!email) {
-      // Accounts are keyed by email — without it we can't store the row
-      // (or ever disconnect it individually).
-      throw new UnauthorizedException(
-        'Could not resolve the Google account email',
-      );
-    }
-
-    const scope = tokens.scope ?? this.scope;
-    await this.prisma.googleAccount.upsert({
-      where: { email },
-      update: { refreshToken: tokens.refresh_token, scope, connectedById },
-      create: { email, refreshToken: tokens.refresh_token, scope, connectedById },
-    });
-    this.accessTokenCache.set(email, {
-      token: tokens.access_token,
+    return {
+      accessToken: tokens.access_token,
+      refreshToken: tokens.refresh_token,
       expiresAt: Date.now() + (tokens.expires_in - 60) * 1000,
-    });
-    this.epoch++;
-    this.logger.log(`Google account connected: ${email}`);
-    return email;
+      scope: tokens.scope ?? null,
+    };
   }
 
-  private async fetchConnectedEmail(
-    accessToken: string,
-  ): Promise<string | null> {
+  /**
+   * Mints a fresh access token from a refresh token. Throws 503 when the
+   * refresh fails (invalid_grant = revoked/expired — re-authorizing the
+   * collection is the only fix).
+   */
+  async refreshAccessToken(
+    refreshToken: string,
+  ): Promise<{ token: string; expiresAt: number }> {
+    this.assertConfigured();
+    const body = new URLSearchParams({
+      client_id: this.clientId as string,
+      client_secret: this.clientSecret as string,
+      refresh_token: refreshToken,
+      grant_type: 'refresh_token',
+    });
+    const res = await fetch(TOKEN_URL, { method: 'POST', body });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      this.logger.error(`Token refresh failed (${res.status}): ${detail}`);
+      throw new ServiceUnavailableException(
+        'Google token refresh failed — re-authorize this collection',
+      );
+    }
+    const tokens = (await res.json()) as TokenResponse;
+    return {
+      token: tokens.access_token,
+      expiresAt: Date.now() + (tokens.expires_in - 60) * 1000,
+    };
+  }
+
+  /** The authorized account's email, or null when it can't be resolved. */
+  async fetchAccountEmail(accessToken: string): Promise<string | null> {
     try {
       const res = await fetch(DRIVE_ABOUT_URL, {
         headers: { Authorization: `Bearer ${accessToken}` },
@@ -190,139 +169,13 @@ export class GoogleOauthService {
     }
   }
 
-  /**
-   * Connected accounts, oldest connection first. With `forUserId`, only
-   * the accounts that user connected plus ownerless (legacy) rows —
-   * account owners see their own connections, nobody else's. Unscoped
-   * (DriveService) it returns every account, since the gallery resolves
-   * folders against all connected identities.
-   */
-  async listAccounts(forUserId?: string): Promise<GoogleAccountStatus[]> {
-    const rows = await this.prisma.googleAccount.findMany({
-      where: forUserId
-        ? { OR: [{ connectedById: forUserId }, { connectedById: null }] }
-        : undefined,
-      orderBy: { connectedAt: 'asc' },
-      select: {
-        email: true,
-        scope: true,
-        connectedAt: true,
-        connectedById: true,
-      },
-    });
-    return rows.map((row) => ({
-      email: row.email,
-      scope: row.scope,
-      connectedAt: row.connectedAt.toISOString(),
-      shared: row.connectedById === null,
-    }));
-  }
-
-  async getStatus(forUserId?: string): Promise<GoogleConnectionStatus> {
-    const accounts = await this.listAccounts(forUserId);
-    const first = accounts[0] ?? null;
-    return {
-      connected: accounts.length > 0,
-      email: first?.email ?? null,
-      scope: first?.scope ?? null,
-      connectedAt: first?.connectedAt ?? null,
-      accounts,
-    };
-  }
-
-  /**
-   * Mints (and caches) an access token for one connected account. Throws
-   * 503 when that account is not connected or its refresh fails —
-   * DriveService catches this and moves on to the next account.
-   */
-  async getAccessTokenFor(email: string): Promise<string> {
-    const cached = this.accessTokenCache.get(email);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.token;
-    }
-    const row = await this.prisma.googleAccount.findUnique({
-      where: { email },
-    });
-    if (!row) {
-      throw new ServiceUnavailableException(
-        `No Google account connected for ${email}`,
-      );
-    }
-    this.assertConfigured();
-    const body = new URLSearchParams({
-      client_id: this.clientId as string,
-      client_secret: this.clientSecret as string,
-      refresh_token: row.refreshToken,
-      grant_type: 'refresh_token',
-    });
-    const res = await fetch(TOKEN_URL, { method: 'POST', body });
-    if (!res.ok) {
-      const detail = await res.text().catch(() => '');
-      // invalid_grant = token revoked/expired (7-day cap while the OAuth
-      // consent screen is in Testing) — reconnecting is the only fix.
-      this.logger.error(
-        `Refresh failed for ${email} (${res.status}): ${detail}`,
-      );
-      throw new ServiceUnavailableException(
-        `Google token refresh failed for ${email} — reconnect the account`,
-      );
-    }
-    const tokens = (await res.json()) as TokenResponse;
-    this.accessTokenCache.set(email, {
-      token: tokens.access_token,
-      expiresAt: Date.now() + (tokens.expires_in - 60) * 1000,
-    });
-    return tokens.access_token;
-  }
-
-  /**
-   * Access token for the oldest connection — kept for single-account
-   * callers. Throws 503 when nothing is connected.
-   */
-  async getAccessToken(): Promise<string> {
-    const accounts = await this.listAccounts();
-    if (accounts.length === 0) {
-      throw new ServiceUnavailableException(
-        'No Google account connected (visit /api/auth/google as an admin)',
-      );
-    }
-    return this.getAccessTokenFor(accounts[0].email);
-  }
-
-  /**
-   * Disconnects one account (by email) or, with no email, every account
-   * the caller can see. Scoped to `forUserId`: owners can only touch
-   * their own connections (plus ownerless legacy rows). Revokes refresh
-   * tokens at Google best-effort. Returns the emails disconnected.
-   */
-  async disconnect(email?: string, forUserId?: string): Promise<string[]> {
-    const ownerScope = forUserId
-      ? { OR: [{ connectedById: forUserId }, { connectedById: null }] }
-      : {};
-    const where = { ...(email ? { email } : {}), ...ownerScope };
-    const rows = await this.prisma.googleAccount.findMany({ where });
-    if (email && rows.length === 0) {
-      throw new NotFoundException(`No connected Google account: ${email}`);
-    }
-    for (const row of rows) {
-      await fetch(REVOKE_URL, {
-        method: 'POST',
-        body: new URLSearchParams({ token: row.refreshToken }),
-      }).catch((err: unknown) =>
-        this.logger.warn(
-          `Token revocation failed for ${row.email}: ${String(err)}`,
-        ),
-      );
-      this.accessTokenCache.delete(row.email);
-    }
-    await this.prisma.googleAccount.deleteMany({
-      where: { id: { in: rows.map((row) => row.id) } },
-    });
-    this.epoch++;
-    const emails = rows.map((row) => row.email);
-    this.logger.log(
-      `Google account(s) disconnected: ${emails.join(', ') || 'none'}`,
+  /** Best-effort revocation (used after one-time Photos imports). */
+  async revokeToken(token: string): Promise<void> {
+    await fetch(REVOKE_URL, {
+      method: 'POST',
+      body: new URLSearchParams({ token }),
+    }).catch((err: unknown) =>
+      this.logger.warn(`Token revocation failed: ${String(err)}`),
     );
-    return emails;
   }
 }

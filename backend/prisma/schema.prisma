@@ -56,7 +56,6 @@ model User {
   auditLogs        AuditLog[]
   photoUrl         String?
   paymentAccountsCreated PaymentAccount[]
-  googleAccounts   GoogleAccount[]
 }
 
 model Member {
@@ -273,25 +272,6 @@ model SystemSetting {
   updatedAt DateTime @updatedAt
 }
 
-// A Google account connected via the admin OAuth consent flow (Drive
-// gallery access). Multiple accounts can be connected; DriveService tries
-// each one's token when resolving folders/files. The refresh token never
-// leaves the backend.
-model GoogleAccount {
-  id            String   @id @default(uuid())
-  email         String   @unique
-  refreshToken  String
-  scope         String
-  connectedAt   DateTime @default(now())
-  // Owner: only this user sees/disconnects the connection in the UI.
-  // NULL (legacy rows, owner deleted) = visible to every admin. Drive
-  // itself uses every row's token regardless of owner.
-  connectedBy   User?    @relation(fields: [connectedById], references: [id], onDelete: SetNull)
-  connectedById String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-}
-
 model AcademicYear {
   id         String      @id @default(uuid())
   name       String      @unique
@@ -347,10 +327,16 @@ model GalleryCollection {
   coverImageUrl String? // falls back to the collection's first photo
   published     Boolean       @default(true)
   sortOrder     Int           @default(0)
-  // Google Drive folder the photos live in (shared with the backend's
-  // service account). Photos are listed live from Drive — nothing is uploaded.
-  driveFolderId   String?
-  driveFolderName String?
+  // Drive-sourced collections only: the folder photos are listed live from,
+  // plus the drive.file refresh token (picked via Google's Picker widget)
+  // that grants access to it. Never selected into an API response or audit
+  // log snapshot — see DriveService/GalleryService for the one place that's
+  // allowed to read it. NULL for Photos-imported collections (their photos
+  // are ordinary GalleryItem rows instead).
+  driveFolderId    String?
+  driveFolderName  String?
+  driveRefreshToken String?
+  driveAccountEmail String?
   items         GalleryItem[]
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
