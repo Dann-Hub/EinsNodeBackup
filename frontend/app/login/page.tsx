@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
+import AuthShell, { authField, authLabel, authLink, authPrimaryButton } from '@/components/AuthShell';
 
 // 1. Define the exact shape of a successful login response
 interface LoginSuccessPayload {
@@ -106,7 +107,8 @@ export default function LoginPage() {
                 theme: 'outline',
                 size: 'large',
                 text: 'signin_with',
-                width: 320,
+                shape: 'pill',
+                width: 380,
             });
         };
 
@@ -182,105 +184,68 @@ export default function LoginPage() {
     };
 
     return (
-        <div className="relative min-h-screen bg-navy-950 text-ink flex items-center justify-center p-6 select-none">
+        <AuthShell active="login">
+            <h2 className="font-display font-bold text-3xl tracking-[-0.5px] m-0 mb-1.5">Welcome back</h2>
+            <p className="text-[15px] text-[#6b7488] m-0 mb-[30px]">Sign in to continue to the GESA portal.</p>
 
-            {/* --- CONTAINER: LIGHT CARD ON NAVY --- */}
-            <div className="w-full max-w-md bg-card rounded-lg shadow-2xl p-8 border border-line relative overflow-hidden">
-
-                {/* Home Button */}
-                <button
-                    onClick={() => router.push('/')}
-                    className="absolute top-6 left-6 text-ink-muted hover:text-ink transition-colors flex items-center gap-1.5 text-sm font-bold"
-                    aria-label="Go to Home"
-                >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-                    </svg>
-                    <span className="hidden sm:inline">Home</span>
-                </button>
-
-                <div className="text-center mb-6">
-                    <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-lg bg-navy-950 text-amber-accent">
-                        <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
-                        </svg>
-                    </div>
-                    <h2 className="font-display text-3xl font-bold text-ink tracking-tight">Welcome Back</h2>
-                    <p className="mt-2 text-sm text-ink-muted">Sign in to the GESA portal</p>
+            {error && (
+                <div className="mb-5 rounded-[10px] bg-red-50 p-4 text-sm text-red-700 border border-red-200 animate-in fade-in duration-300">
+                    {error}
                 </div>
+            )}
 
-                {error && (
-                    <div className="mb-5 rounded-md bg-red-50 p-4 text-sm text-red-700 border border-red-200 animate-in fade-in duration-300">
-                        {error}
-                    </div>
-                )}
+            <form onSubmit={handleLogin}>
+                <label className={authLabel}>Email address</label>
+                <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className={`${authField} mb-5`}
+                    placeholder="student@einsnode.org"
+                />
 
-                <form onSubmit={handleLogin} className="space-y-4">
-                    <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-ink-faint uppercase tracking-wider block">Email Address</label>
-                        <input
-                            type="email"
-                            required
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            className="w-full p-3.5 bg-panel border border-line rounded-md outline-none text-sm text-ink placeholder-ink-faint focus:border-navy-900 transition-all duration-200"
-                            placeholder="student@einsnode.org"
-                        />
-                    </div>
-
-                    <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                            <label className="text-[10px] font-bold text-ink-faint uppercase tracking-wider block">Password</label>
-                            <button
-                                type="button"
-                                onClick={() => router.push('/forgot-password')}
-                                className="text-xs font-bold text-ink hover:text-ink-muted transition-colors"
-                            >
-                                Forgot password?
-                            </button>
-                        </div>
-                        <input
-                            type="password"
-                            required
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            className="w-full p-3.5 bg-panel border border-line rounded-md outline-none text-sm text-ink placeholder-ink-faint focus:border-navy-900 transition-all duration-200"
-                            placeholder="••••••••"
-                        />
-                    </div>
-
-                    <button
-                        type="submit"
-                        disabled={loading || !email || !password}
-                        className="w-full bg-navy-950 hover:bg-navy-900 text-ink-inverse py-3.5 rounded-md font-bold transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                        {loading ? 'Authenticating...' : 'Sign In'}
-                    </button>
-                </form>
-
-                {googleClientId && (
-                    <div className="mt-5">
-                        <div className="flex items-center gap-3 mb-5">
-                            <div className="flex-1 border-t border-line-soft" />
-                            <span className="text-[10px] font-bold text-ink-faint uppercase tracking-wider">or</span>
-                            <div className="flex-1 border-t border-line-soft" />
-                        </div>
-                        <div ref={googleButtonRef} className="flex justify-center" />
-                    </div>
-                )}
-
-                <div className="text-center text-sm pt-4 border-t border-line-soft flex flex-col sm:flex-row items-center justify-center gap-1 mt-6">
-                    <span className="text-ink-muted">Don&#39;t have an account? </span>
+                <div className="flex justify-between items-baseline mb-2">
+                    <label className="text-xs font-semibold uppercase tracking-[0.6px] text-[#5a6478]">Password</label>
                     <button
                         type="button"
-                        onClick={() => router.push('/register')}
-                        className="font-bold text-ink hover:text-ink-muted transition-colors underline decoration-amber-accent decoration-2 underline-offset-4"
+                        onClick={() => router.push('/forgot-password')}
+                        className={`${authLink} text-[13px] font-medium`}
                     >
-                        Register here
+                        Forgot password?
                     </button>
                 </div>
+                <input
+                    type="password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className={`${authField} mb-[26px]`}
+                    placeholder="Enter your password"
+                />
 
-            </div>
-        </div>
+                <button type="submit" disabled={loading || !email || !password} className={authPrimaryButton}>
+                    {loading ? 'Authenticating...' : 'Sign In'}
+                </button>
+            </form>
+
+            {googleClientId && (
+                <>
+                    <div className="flex items-center gap-3.5 my-6">
+                        <div className="flex-1 h-px bg-[#dcdfe6]" />
+                        <span className="text-xs text-[#9aa3b2] font-medium">OR</span>
+                        <div className="flex-1 h-px bg-[#dcdfe6]" />
+                    </div>
+                    <div ref={googleButtonRef} className="flex justify-center" />
+                </>
+            )}
+
+            <p className="text-center text-sm text-[#6b7488] mt-[26px] mb-0">
+                Don&apos;t have an account?{' '}
+                <button type="button" onClick={() => router.push('/register')} className={authLink}>
+                    Register here
+                </button>
+            </p>
+        </AuthShell>
     );
 }

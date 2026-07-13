@@ -3,6 +3,7 @@
 import { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
+import AuthShell, { authField, authLabel, authLink, authPrimaryButton } from '@/components/AuthShell';
 
 // Serves two flows with the same token mechanism: password resets from
 // /forgot-password and staff-invite "set your password" links.
@@ -19,14 +20,9 @@ function ResetPasswordForm() {
 
     if (!token) {
         return (
-            <div className="rounded-md bg-red-50 p-4 text-sm text-red-700 border border-red-200 text-center">
-                This link is invalid or incomplete. Please use the link from your email,
-                or request a new one via{' '}
-                <button
-                    type="button"
-                    onClick={() => router.push('/forgot-password')}
-                    className="font-bold underline decoration-amber-accent decoration-2 underline-offset-4"
-                >
+            <div className="rounded-[10px] bg-red-50 p-4 text-sm text-red-700 border border-red-200">
+                This link is invalid or incomplete. Please use the link from your email, or request a new one via{' '}
+                <button type="button" onClick={() => router.push('/forgot-password')} className={authLink}>
                     Forgot password
                 </button>.
             </div>
@@ -68,53 +64,45 @@ function ResetPasswordForm() {
     };
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit}>
             {error && (
-                <div className="rounded-md bg-red-50 p-4 text-sm text-red-700 border border-red-200 animate-in fade-in duration-300">
+                <div className="mb-5 rounded-[10px] bg-red-50 p-4 text-sm text-red-700 border border-red-200 animate-in fade-in duration-300">
                     {error}
                 </div>
             )}
 
-            <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                    <label className="text-[10px] font-bold text-ink-faint uppercase tracking-wider block">New Password</label>
-                    <button
-                        type="button"
-                        onClick={() => setShowPassword((v) => !v)}
-                        className="text-xs font-bold text-ink hover:text-ink-muted transition-colors"
-                    >
-                        {showPassword ? 'Hide' : 'Show'}
-                    </button>
-                </div>
-                <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    minLength={8}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    className="w-full p-3.5 bg-panel border border-line rounded-md outline-none text-sm text-ink placeholder-ink-faint focus:border-navy-900 transition-all duration-200"
-                    placeholder="Min 8 characters"
-                />
+            <div className="flex justify-between items-baseline mb-2">
+                <label className="text-xs font-semibold uppercase tracking-[0.6px] text-[#5a6478]">New Password</label>
+                <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    className={`${authLink} text-[13px] font-medium`}
+                >
+                    {showPassword ? 'Hide' : 'Show'}
+                </button>
             </div>
+            <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={8}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className={`${authField} mb-5`}
+                placeholder="Min 8 characters"
+            />
 
-            <div className="space-y-1">
-                <label className="text-[10px] font-bold text-ink-faint uppercase tracking-wider block">Confirm Password</label>
-                <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    minLength={8}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full p-3.5 bg-panel border border-line rounded-md outline-none text-sm text-ink placeholder-ink-faint focus:border-navy-900 transition-all duration-200"
-                    placeholder="Repeat the password"
-                />
-            </div>
+            <label className={authLabel}>Confirm Password</label>
+            <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={8}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className={`${authField} mb-[26px]`}
+                placeholder="Repeat the password"
+            />
 
-            <button
-                type="submit"
-                disabled={loading || !newPassword || !confirmPassword}
-                className="w-full bg-navy-950 hover:bg-navy-900 text-ink-inverse py-3.5 rounded-md font-bold transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
+            <button type="submit" disabled={loading || !newPassword || !confirmPassword} className={authPrimaryButton}>
                 {loading ? 'Saving...' : 'Save Password'}
             </button>
         </form>
@@ -122,33 +110,22 @@ function ResetPasswordForm() {
 }
 
 export default function ResetPasswordPage() {
+    const router = useRouter();
     return (
-        <div className="relative min-h-screen bg-navy-950 text-ink flex items-center justify-center p-6 select-none">
-            <div className="w-full max-w-md bg-card rounded-lg shadow-2xl p-8 border border-line relative overflow-hidden">
-                <div className="text-center mb-6">
-                    <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-lg bg-navy-950 text-amber-accent">
-                        <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
-                        </svg>
-                    </div>
-                    <h2 className="font-display text-3xl font-bold text-ink tracking-tight">Set Your Password</h2>
-                    <p className="mt-2 text-sm text-ink-muted">Choose a password for your GESA portal account</p>
-                </div>
+        <AuthShell active="login">
+            <h2 className="font-display font-bold text-3xl tracking-[-0.5px] m-0 mb-1.5">Set your password</h2>
+            <p className="text-[15px] text-[#6b7488] m-0 mb-[30px]">Choose a password for your GESA portal account.</p>
 
-                <Suspense fallback={<div className="text-center text-sm text-ink-muted">Loading…</div>}>
-                    <ResetPasswordForm />
-                </Suspense>
+            <Suspense fallback={<div className="text-sm text-[#6b7488]">Loading…</div>}>
+                <ResetPasswordForm />
+            </Suspense>
 
-                <div className="text-center text-sm pt-4 border-t border-line-soft mt-6">
-                    <span className="text-ink-muted">Remembered it? </span>
-                    <a
-                        href="/login"
-                        className="font-bold text-ink hover:text-ink-muted transition-colors underline decoration-amber-accent decoration-2 underline-offset-4"
-                    >
-                        Sign in
-                    </a>
-                </div>
-            </div>
-        </div>
+            <p className="text-center text-sm text-[#6b7488] mt-[26px] mb-0">
+                Remembered it?{' '}
+                <button type="button" onClick={() => router.push('/login')} className={authLink}>
+                    Sign in
+                </button>
+            </p>
+        </AuthShell>
     );
 }
