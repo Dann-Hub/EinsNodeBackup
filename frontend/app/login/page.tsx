@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
@@ -16,6 +16,28 @@ interface LoginSuccessPayload {
     };
 }
 
+// Response of POST /auth/google: an authenticated user (cookie already set),
+// or a verified Google profile with no account yet (finish on /register).
+type GoogleLoginResponse =
+    | { status: 'ok'; user: LoginSuccessPayload['user'] }
+    | { status: 'signup_required'; profile: { email: string; firstName: string; lastName: string } };
+
+// Minimal typing for the Google Identity Services script (loaded on demand)
+interface GoogleIdentityServices {
+    accounts: {
+        id: {
+            initialize: (config: {
+                client_id: string;
+                callback: (response: { credential: string }) => void;
+            }) => void;
+            renderButton: (parent: HTMLElement, options: Record<string, unknown>) => void;
+        };
+    };
+}
+
+const getGoogleIdentity = () =>
+    (window as unknown as { google?: GoogleIdentityServices }).google;
+
 export default function LoginPage() {
     const router = useRouter();
     const { login } = useAuth(); // Pull the login function from our global context
@@ -24,6 +46,81 @@ export default function LoginPage() {
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
+
+    const googleButtonRef = useRef<HTMLDivElement>(null);
+    const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_SIGNIN_CLIENT_ID;
+
+    const handleGoogleCredential = async (response: { credential: string }) => {
+        setError('');
+        try {
+            const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/auth/google`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ credential: response.credential }),
+            });
+
+            const data = (await res.json()) as GoogleLoginResponse & { message?: string };
+
+            if (!res.ok) {
+                throw new Error(data.message || 'Google sign-in failed.');
+            }
+
+            if (data.status === 'signup_required') {
+                toast.info('No account found for that Google email — finish registering to continue.');
+                const params = new URLSearchParams({
+                    email: data.profile.email,
+                    firstName: data.profile.firstName,
+                    lastName: data.profile.lastName,
+                });
+                router.push(`/register?${params.toString()}`);
+                return;
+            }
+
+            login(data);
+            toast.success('Successfully authenticated.');
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Google sign-in failed.';
+            setError(message);
+            toast.error(message);
+        }
+    };
+
+    // Keep the latest handler visible to the once-initialized Google callback
+    const googleCallbackRef = useRef(handleGoogleCredential);
+    useEffect(() => {
+        googleCallbackRef.current = handleGoogleCredential;
+    });
+
+    useEffect(() => {
+        if (!googleClientId) return;
+
+        const renderGoogleButton = () => {
+            const google = getGoogleIdentity();
+            if (!google || !googleButtonRef.current) return;
+            google.accounts.id.initialize({
+                client_id: googleClientId,
+                callback: (response) => void googleCallbackRef.current(response),
+            });
+            google.accounts.id.renderButton(googleButtonRef.current, {
+                theme: 'outline',
+                size: 'large',
+                text: 'signin_with',
+                width: 320,
+            });
+        };
+
+        if (getGoogleIdentity()) {
+            renderGoogleButton();
+            return;
+        }
+
+        const script = document.createElement('script');
+        script.src = 'https://accounts.google.com/gsi/client';
+        script.async = true;
+        script.onload = renderGoogleButton;
+        document.head.appendChild(script);
+    }, [googleClientId]);
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -156,6 +253,17 @@ export default function LoginPage() {
                         {loading ? 'Authenticating...' : 'Sign In'}
                     </button>
                 </form>
+
+                {googleClientId && (
+                    <div className="mt-5">
+                        <div className="flex items-center gap-3 mb-5">
+                            <div className="flex-1 border-t border-line-soft" />
+                            <span className="text-[10px] font-bold text-ink-faint uppercase tracking-wider">or</span>
+                            <div className="flex-1 border-t border-line-soft" />
+                        </div>
+                        <div ref={googleButtonRef} className="flex justify-center" />
+                    </div>
+                )}
 
                 <div className="text-center text-sm pt-4 border-t border-line-soft flex flex-col sm:flex-row items-center justify-center gap-1 mt-6">
                     <span className="text-ink-muted">Don&#39;t have an account? </span>

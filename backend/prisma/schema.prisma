@@ -46,6 +46,7 @@ model User {
   role             UserRole   @default(MEMBER)
   resetToken       String? // Stores the temporary reset code
   resetTokenExpiry DateTime? // Ensures the link expires (e.g., after 1 hour)
+  googleId         String?   @unique // Google ID-token `sub`, set on first Google sign-in (stable even if the Google email changes)
   memberId         String?    @unique
   member           Member?    @relation(fields: [memberId], references: [id])
   recordedPayments Payment[]  @relation("RecordedPayments")

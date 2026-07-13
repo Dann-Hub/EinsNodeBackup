@@ -11,10 +11,12 @@ import {
   Res,
 } from '@nestjs/common';
 
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { PermissionsService } from './permissions.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { GoogleLoginDto } from './dto/google-login.dto';
 import type { Response } from 'express';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { OptionalJwtAuthGuard } from './optional-jwt-auth.guard';
@@ -125,6 +127,55 @@ export class AuthController {
       );
 
     return { user };
+  }
+
+  // "Sign in with Google": guard-free (the caller isn't logged in yet) but
+  // throttled — each request costs a Google token verification, and the
+  // endpoint mints sessions.
+  @Public()
+  @Post('google')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async googleLogin(
+    @Body() dto: GoogleLoginDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.googleLogin(dto.credential);
+
+    // Verified Google identity with no account yet — the frontend sends
+    // them to /register pre-filled; no cookie is set.
+    if (result.status === 'signup_required') {
+      return result;
+    }
+
+    const { token, user } = result;
+    res.cookie('access_token', token, {
+      ...accessTokenCookieOptions(),
+      // Must match the JWT's expiresIn ('7d', see auth.module.ts).
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    void this.auditLogs
+      .createLog(
+        'LOGIN',
+        'USER',
+        {
+          id: user.id,
+          email: user.email,
+          userName: user.userName ?? undefined,
+        },
+        user.id,
+        `User logged in via Google: ${user.email}`,
+      )
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit Log failed',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
+
+    return { status: 'ok', user };
   }
 
   @Post('logout')

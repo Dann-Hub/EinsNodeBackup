@@ -3,6 +3,7 @@ import {
   ConflictException,
   InternalServerErrorException,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -346,6 +347,153 @@ describe('AuthService', () => {
       await expect(
         service.login({ email: 'kofi@example.com', password: 'wrong' }),
       ).rejects.toThrow(UnauthorizedException);
+    });
+  });
+
+  describe('googleLogin', () => {
+    const CLIENT_ID = 'signin-client-id.apps.googleusercontent.com';
+
+    const storedUser = (overrides: Record<string, unknown> = {}) => ({
+      id: 'user-1',
+      email: 'kofi@example.com',
+      password: 'hashed',
+      role: 'MEMBER',
+      userName: 'Kofi Mensah',
+      memberId: 'member-1',
+      googleId: null,
+      ...overrides,
+    });
+
+    const tokenPayload = (overrides: Record<string, unknown> = {}) => ({
+      sub: 'google-sub-1',
+      email: 'kofi@example.com',
+      email_verified: true,
+      given_name: 'Kofi',
+      family_name: 'Mensah',
+      ...overrides,
+    });
+
+    let verifyIdToken: jest.Mock;
+
+    const mockVerifiedToken = (payload: Record<string, unknown>) => {
+      verifyIdToken.mockResolvedValue({ getPayload: () => payload });
+    };
+
+    beforeEach(() => {
+      process.env.GOOGLE_SIGNIN_CLIENT_ID = CLIENT_ID;
+      verifyIdToken = jest.fn();
+      (service as unknown as { googleClient: unknown }).googleClient = {
+        verifyIdToken,
+      };
+    });
+
+    afterEach(() => {
+      delete process.env.GOOGLE_SIGNIN_CLIENT_ID;
+    });
+
+    it('fails with 503 when GOOGLE_SIGNIN_CLIENT_ID is not configured', async () => {
+      delete process.env.GOOGLE_SIGNIN_CLIENT_ID;
+
+      await expect(service.googleLogin('cred')).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+      expect(verifyIdToken).not.toHaveBeenCalled();
+    });
+
+    it('rejects a credential that fails Google verification', async () => {
+      verifyIdToken.mockRejectedValue(new Error('bad token'));
+
+      await expect(service.googleLogin('forged')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(verifyIdToken).toHaveBeenCalledWith({
+        idToken: 'forged',
+        audience: CLIENT_ID,
+      });
+    });
+
+    it('rejects a token whose email is not verified', async () => {
+      mockVerifiedToken(tokenPayload({ email_verified: false }));
+
+      await expect(service.googleLogin('cred')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('logs in a user already linked by googleId without re-linking', async () => {
+      mockVerifiedToken(tokenPayload());
+      prisma.user.findUnique.mockResolvedValue(
+        storedUser({ googleId: 'google-sub-1' }),
+      );
+
+      const result = await service.googleLogin('cred');
+
+      expect(result.status).toBe('ok');
+      if (result.status !== 'ok') return;
+      expect(result.token).toBe('signed-jwt');
+      expect(result.user).toEqual({
+        id: 'user-1',
+        email: 'kofi@example.com',
+        role: 'MEMBER',
+        userName: 'Kofi Mensah',
+        memberId: 'member-1',
+      });
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('links googleId on first Google sign-in matched by verified email', async () => {
+      mockVerifiedToken(tokenPayload());
+      prisma.user.findUnique.mockResolvedValue(null); // no googleId match
+      prisma.user.findFirst.mockResolvedValue(storedUser());
+      prisma.user.update.mockResolvedValue(
+        storedUser({ googleId: 'google-sub-1' }),
+      );
+
+      const result = await service.googleLogin('cred');
+
+      expect(result.status).toBe('ok');
+      expect(prisma.user.findFirst).toHaveBeenCalledWith({
+        where: { email: { equals: 'kofi@example.com', mode: 'insensitive' } },
+      });
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user-1' },
+        data: { googleId: 'google-sub-1' },
+      });
+    });
+
+    it('rejects when the email matches a user linked to a different Google account', async () => {
+      mockVerifiedToken(tokenPayload());
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.findFirst.mockResolvedValue(
+        storedUser({ googleId: 'someone-elses-sub' }),
+      );
+
+      await expect(service.googleLogin('cred')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(jwtService.signAsync).not.toHaveBeenCalled();
+    });
+
+    it('returns signup_required with the verified profile when no account exists', async () => {
+      mockVerifiedToken(
+        tokenPayload({ email: 'New.Student@Example.com' }),
+      );
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.findFirst.mockResolvedValue(null);
+
+      const result = await service.googleLogin('cred');
+
+      expect(result).toEqual({
+        status: 'signup_required',
+        profile: {
+          email: 'new.student@example.com',
+          firstName: 'Kofi',
+          lastName: 'Mensah',
+        },
+      });
+      expect(jwtService.signAsync).not.toHaveBeenCalled();
     });
   });
 

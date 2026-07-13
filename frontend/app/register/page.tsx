@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { validateIdentifier } from '@/utils/validators';
 import { PROGRAMMES, departmentForProgramme } from '@/utils/programmes';
 import { toast } from 'sonner';
@@ -51,21 +51,45 @@ const formatDateForInput = (dateStr: string): string => {
     return date.toISOString().split('T')[0];
 };
 
-export default function RegisterPage() {
+function RegisterForm() {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const [step, setStep] = useState(1);
     const [loading, setLoading] = useState(false);
     const [isExistingMember, setIsExistingMember] = useState(false);
     const [accountExists, setAccountExists] = useState(false);
     const [dbRecord, setDbRecord] = useState<Partial<RegistrationForm> | null>(null);
 
-    // Single, fully-typed source of truth for all inputs
-    const [formData, setFormData] = useState<RegistrationForm>({
-        identifier: '', firstName: '', lastName: '', otherNames: '',
-        gender: '', dateOfBirth: '', department: '', programme: '',
-        level: '', yearAdmitted: '', email: '', phone: '',
-        whatsappNumber: '', password: ''
+    // Name/email handed over from "Sign in with Google" on /login (verified
+    // by the backend). Pre-fills the form but changes nothing about the flow:
+    // the identifier step and its security checks still apply.
+    const [googlePrefill] = useState<Pick<RegistrationForm, 'email' | 'firstName' | 'lastName'> | null>(() => {
+        const prefill = {
+            email: searchParams.get('email') ?? '',
+            firstName: searchParams.get('firstName') ?? '',
+            lastName: searchParams.get('lastName') ?? '',
+        };
+        return prefill.email || prefill.firstName || prefill.lastName ? prefill : null;
     });
+
+    // Single, fully-typed source of truth for all inputs
+    const [formData, setFormData] = useState<RegistrationForm>(() => ({
+        identifier: '',
+        firstName: googlePrefill?.firstName ?? '',
+        lastName: googlePrefill?.lastName ?? '',
+        otherNames: '',
+        gender: '', dateOfBirth: '', department: '', programme: '',
+        level: '', yearAdmitted: '',
+        email: googlePrefill?.email ?? '',
+        phone: '', whatsappNumber: '', password: ''
+    }));
+
+    useEffect(() => {
+        if (googlePrefill) {
+            toast.info('Almost there — verify your student identifier to finish creating your account.');
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
@@ -107,7 +131,17 @@ export default function RegisterPage() {
                 ) as Partial<RegistrationForm>;
 
                 setDbRecord(sanitizedData);
-                setFormData(prev => ({ ...prev, ...sanitizedData }));
+                // DB record wins over the Google prefill, but don't let its
+                // empty fields blank out what Google already gave us.
+                setFormData(prev => {
+                    const merged = { ...prev, ...sanitizedData };
+                    if (googlePrefill) {
+                        merged.email = merged.email || googlePrefill.email;
+                        merged.firstName = merged.firstName || googlePrefill.firstName;
+                        merged.lastName = merged.lastName || googlePrefill.lastName;
+                    }
+                    return merged;
+                });
                 setIsExistingMember(true);
                 setAccountExists(false);
                 setStep(2);
@@ -120,13 +154,17 @@ export default function RegisterPage() {
                 setIsExistingMember(false);
                 setAccountExists(false);
 
-                // Reset form data to blank, but KEEP the identifier they just typed
+                // Reset form data to blank, but KEEP the identifier they just
+                // typed (and the Google sign-in prefill, when there is one)
                 setFormData({
                     identifier: formData.identifier, // Preserve this!
-                    firstName: '', lastName: '', otherNames: '',
+                    firstName: googlePrefill?.firstName ?? '',
+                    lastName: googlePrefill?.lastName ?? '',
+                    otherNames: '',
                     gender: '', dateOfBirth: '', department: '', programme: '',
-                    level: '', yearAdmitted: '', email: '', phone: '',
-                    whatsappNumber: '', password: ''
+                    level: '', yearAdmitted: '',
+                    email: googlePrefill?.email ?? '',
+                    phone: '', whatsappNumber: '', password: ''
                 });
 
                 // Advance to Step 2 to let them fill it out manually
@@ -638,5 +676,15 @@ export default function RegisterPage() {
 
             </div>
         </div>
+    );
+}
+
+// useSearchParams (the Google sign-in prefill) requires a Suspense boundary
+// so the static prerender doesn't bail out.
+export default function RegisterPage() {
+    return (
+        <Suspense fallback={null}>
+            <RegisterForm />
+        </Suspense>
     );
 }

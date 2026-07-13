@@ -27,6 +27,10 @@ COPY frontend ./frontend
 # this must be supplied as a build arg, not just a runtime env var.
 ARG NEXT_PUBLIC_BACKEND_API_URL
 ENV NEXT_PUBLIC_BACKEND_API_URL=$NEXT_PUBLIC_BACKEND_API_URL
+# "Sign in with Google" OAuth client id; when unset the login page simply
+# doesn't render the Google button.
+ARG NEXT_PUBLIC_GOOGLE_SIGNIN_CLIENT_ID
+ENV NEXT_PUBLIC_GOOGLE_SIGNIN_CLIENT_ID=$NEXT_PUBLIC_GOOGLE_SIGNIN_CLIENT_ID
 RUN pnpm --filter frontend build
 
 # next.config.ts sets output: 'standalone'. In a pnpm workspace this places
