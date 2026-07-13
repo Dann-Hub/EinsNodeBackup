@@ -31,7 +31,7 @@ export default function Navbar() {
                     <div className="flex items-center cursor-pointer gap-3" onClick={() => router.push('/dashboard')}>
                         {/* Render the Image logo here */}
                         <Image
-                            src="/logo.jpg" // <-- Replace with your actual image path in the public folder
+                            src="/logo.png"
                             alt="EinsNode Logo"
                             width={32}
                             height={32}

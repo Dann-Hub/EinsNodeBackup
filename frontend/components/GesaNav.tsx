@@ -27,7 +27,7 @@ export default function GesaNav() {
     <div className="sticky top-0 z-10 border-b border-[oklch(90%_0.01_80)] bg-white">
       <div className="g-pad flex items-center justify-between gap-4 px-16 py-[22px]">
         <Link href="/" className="flex items-center gap-3">
-          <Image src="/logo.jpg" alt="GESA logo" width={36} height={36} className="flex-shrink-0 rounded-[7px] object-cover" />
+          <Image src="/logo.png" alt="GESA logo" width={36} height={36} className="flex-shrink-0 rounded-[7px] object-cover" />
           <span className="font-[family-name:var(--font-newsreader)] text-lg font-semibold text-[oklch(18%_0.01_80)]">GESA</span>
         </Link>
         <div className="g-nav-links flex gap-[26px] text-sm text-[oklch(40%_0.01_80)]">
