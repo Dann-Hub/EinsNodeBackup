@@ -45,10 +45,8 @@ Remaining:
 - [ ] Brevo: authenticate the `gesauenr.com` domain (Settings → Senders & Domains →
       Domains adds the DKIM/SPF/DMARC DNS records) — without it, invites may land in
       spam. Confirm the sender `no-reply@gesauenr.com` is listed.
-- [ ] Grant the runtime SA access to the new secret (blocked for Claude):
-      `gcloud secrets add-iam-policy-binding einsnode-brevo-api-key-prod --member=serviceAccount:586789243327-compute@developer.gserviceaccount.com --role=roles/secretmanager.secretAccessor`
-      — without this the next **main** backend deploy fails to mount the secret.
-- [ ] Preview backend (blocked for Claude):
-      `gcloud run services update einsnode-backend-o3 --region=europe-west1 --update-secrets=BREVO_API_KEY=einsnode-brevo-api-key-prod:latest --update-env-vars='^@^MAIL_FROM=GESA-UENR <no-reply@gesauenr.com>'`
+- [x] Runtime SA has `secretAccessor` on the secret; the o3 preview backend carries
+      `BREVO_API_KEY` + `MAIL_FROM` (note: the deploy env string uses `^~^` as the
+      delimiter — `@` broke once MAIL_FROM contained an email address).
 - [ ] Run `prisma migrate deploy` against the **prod** DB (adds `User.googleId` +
       `User.emailVerifiedAt`) before merging any of this to main.
