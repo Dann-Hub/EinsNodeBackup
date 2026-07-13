@@ -24,4 +24,27 @@ Remaining — all Google Cloud Console / gcloud, no code:
       needed for the ID-token flow.
 - [ ] If the consent screen is in **Testing**, only listed test users can sign in.
 - [ ] Before this merges to **main**: run `prisma migrate deploy` against the prod DB
-      (adds nullable unique `User.googleId`) ahead of the deploy.
+      (adds nullable unique `User.googleId` + `User.emailVerifiedAt`) ahead of the deploy.
+
+## Staff invite emails (MailService / Resend)
+
+**Code shipped** — `POST /users` without a password now emails the new staff member a
+7-day set-password invite instead of returning a generated password. Consuming it (or
+any reset link) sets `User.emailVerifiedAt`; Google sign-in only auto-links staff
+accounts once that's set, so a typo'd email at Add Staff can't hand a staff session to
+a stranger. Forgot-password links are emailed too (previously only `console.log`'d).
+Unconfigured mail = logged no-op; the Add Staff UI warns when the invite couldn't send.
+
+Config to make sending real:
+- [ ] Resend: add + verify a sending domain for the project (the account currently has
+      only `notify.ofori.dev`, status *partially_failed* — a `gesauenr.com` sender,
+      e.g. `no-reply@mail.gesauenr.com`, is strongly preferred for deliverability).
+- [ ] Create a Resend API key; set locally in `backend/.env`:
+      `RESEND_API_KEY=...` and `MAIL_FROM="GESA-UENR <no-reply@mail.gesauenr.com>"`.
+- [ ] Cloud Run: add the key to Secret Manager (e.g. `einsnode-resend-api-key-prod`),
+      then in `cloudbuild.yaml` append `RESEND_API_KEY=einsnode-resend-api-key-prod:latest`
+      to the backend deploy's `--set-secrets` and `MAIL_FROM` to its `--set-env-vars`
+      (do this only once the secret exists, or main deploys will fail). Set both on
+      `einsnode-backend-o3` manually for the preview.
+- [ ] Run the new migration (`20260713160000_user_email_verified_at`) on the o3 preview
+      and prod DBs before their next deploy.

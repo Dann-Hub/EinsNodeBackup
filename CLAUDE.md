@@ -71,7 +71,8 @@ One NestJS module per domain, each typically with its own `.controller.ts` + `.s
 `academic-years`, `executives`, `positions`, `events`, `announcements`, `opportunities`,
 `spotlights`, `gallery`, `drive`, `google-oauth`, `settings`, `audit-logs`, `reports`, `dashboard`,
 `storage`, `home`, plus `prisma` (the `PrismaService` wrapper, `@Global()` so it's injectable
-anywhere without re-importing) and `common` (shared helpers).
+anywhere without re-importing), `mail` (also `@Global()`; transactional email via Resend's HTTP
+API — logged no-op when `RESEND_API_KEY`/`MAIL_FROM` are unset) and `common` (shared helpers).
 
 Key cross-cutting facts (see `docs/backend.md` for the full route-by-route reference):
 - Global prefix `/api`, set in `main.ts`. Global cross-cutting pieces: `ValidationPipe({

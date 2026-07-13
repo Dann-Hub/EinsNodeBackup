@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import {
     Users as UsersIcon, Search, Loader2, Trash2, Inbox, Award,
     ChevronLeft, ChevronRight, ArrowUp, ArrowDown, Link2, Link2Off, ShieldAlert,
-    UserPlus, Copy, X,
+    UserPlus, X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 
@@ -97,7 +97,6 @@ export default function UsersPage() {
     const [staffModalOpen, setStaffModalOpen] = useState(false);
     const [staffForm, setStaffForm] = useState({ userName: '', email: '', password: '', role: 'PATRON' as 'PATRON' | 'ADMIN' });
     const [staffSaving, setStaffSaving] = useState(false);
-    const [issuedPassword, setIssuedPassword] = useState<string | null>(null);
 
     // Debounce the search box into the actual query param
     useEffect(() => {
@@ -202,7 +201,6 @@ export default function UsersPage() {
     const closeStaffModal = () => {
         setStaffModalOpen(false);
         setStaffForm({ userName: '', email: '', password: '', role: 'PATRON' });
-        setIssuedPassword(null);
     };
 
     const createStaff = async (e: React.FormEvent) => {
@@ -220,14 +218,25 @@ export default function UsersPage() {
                     ...(staffForm.password ? { password: staffForm.password } : {}),
                 }),
             });
-            const body = await res.json().catch(() => null) as ({ generatedPassword?: string; message?: string | string[] } | null);
+            const body = await res.json().catch(() => null) as ({ inviteSent?: boolean; message?: string | string[] } | null);
             if (!res.ok) {
                 const msg = Array.isArray(body?.message) ? body.message.join('; ') : body?.message;
                 throw new Error(msg || `Error ${res.status}`);
             }
-            toast.success(`${staffForm.role} account created for ${staffForm.email}`);
-            setIssuedPassword(body?.generatedPassword ?? null);
-            if (!body?.generatedPassword) closeStaffModal();
+            if (body?.inviteSent === true) {
+                toast.success(`${staffForm.role} account created — invite emailed to ${staffForm.email}`);
+            } else if (body?.inviteSent === false) {
+                // Account exists but the invite email couldn't go out (mail
+                // service not configured / provider error).
+                toast.warning(
+                    `${staffForm.role} account created, but the invite email could NOT be sent. ` +
+                    `Ask ${staffForm.email} to use "Forgot password", or check the mail configuration.`,
+                    { duration: 12000 },
+                );
+            } else {
+                toast.success(`${staffForm.role} account created for ${staffForm.email}`);
+            }
+            closeStaffModal();
             await fetchUsers();
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Account creation failed');
@@ -465,32 +474,10 @@ export default function UsersPage() {
                                 <X size={18} />
                             </button>
                         </div>
-                        {issuedPassword ? (
-                            <div className="p-6 space-y-4">
-                                <p className="text-[13px] text-ink-muted">
-                                    Account created. This generated password is shown <strong className="text-ink">only once</strong> — hand it to the staff member securely; they can change it after logging in.
-                                </p>
-                                <div className="flex items-center gap-2 bg-panel-alt border border-line rounded-md px-4 py-3">
-                                    <code className="font-display text-sm font-bold text-ink flex-1 break-all select-text">{issuedPassword}</code>
-                                    <button
-                                        onClick={() => { void navigator.clipboard.writeText(issuedPassword); toast.success('Password copied'); }}
-                                        className="p-2 border border-line rounded-md text-ink-faint hover:text-ink hover:border-navy-900 transition-all"
-                                        title="Copy password"
-                                    >
-                                        <Copy size={14} />
-                                    </button>
-                                </div>
-                                <button
-                                    onClick={closeStaffModal}
-                                    className="w-full bg-navy-950 border border-navy-950 rounded-md px-5 py-2.5 text-[13px] font-semibold text-ink-inverse hover:bg-navy-900 transition-all"
-                                >
-                                    Done — I&apos;ve saved the password
-                                </button>
-                            </div>
-                        ) : (
-                            <form onSubmit={createStaff} className="p-6 space-y-4">
+                        <form onSubmit={createStaff} className="p-6 space-y-4">
                                 <p className="text-xs text-ink-muted">
                                     Patrons are staff advisors, not members — this account has no member record. Member accounts always come from self-registration.
+                                    Leave the password blank to email the staff member an invite link — double-check the email, since the invite is how they claim the account.
                                 </p>
                                 <label className="block">
                                     <span className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Full name</span>
@@ -531,7 +518,7 @@ export default function UsersPage() {
                                             type="password"
                                             value={staffForm.password}
                                             onChange={(e) => setStaffForm({ ...staffForm, password: e.target.value })}
-                                            placeholder="Blank = generate"
+                                            placeholder="Blank = email invite"
                                             className="mt-1.5 w-full bg-card border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all"
                                         />
                                     </label>
@@ -545,7 +532,6 @@ export default function UsersPage() {
                                     Create account
                                 </button>
                             </form>
-                        )}
                     </div>
                 </div>
             )}

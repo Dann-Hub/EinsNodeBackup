@@ -3,6 +3,7 @@ import { Request } from 'express';
 import { UsersService, ActiveUser } from './users.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { MailService } from '../mail/mail.service';
 
 describe('UsersService', () => {
   let service: UsersService;
@@ -18,6 +19,7 @@ describe('UsersService', () => {
     };
   };
   let auditLogs: { createLog: jest.Mock };
+  let mail: { send: jest.Mock };
 
   const activeUser: ActiveUser = { id: 'admin-1', email: 'admin@example.com' };
   const req = { headers: {}, socket: {} } as unknown as Request;
@@ -35,9 +37,11 @@ describe('UsersService', () => {
       },
     };
     auditLogs = { createLog: jest.fn().mockResolvedValue(undefined) };
+    mail = { send: jest.fn().mockResolvedValue(true) };
     service = new UsersService(
       prisma as unknown as PrismaService,
       auditLogs as unknown as AuditLogsService,
+      mail as unknown as MailService,
     );
   });
 
@@ -125,10 +129,13 @@ describe('UsersService', () => {
       expect(data.role).toBe('PATRON');
       expect(data.memberId).toBeUndefined();
       expect(data.password).not.toBe('StrongPw1!'); // bcrypt hash, never plaintext
-      expect(result).not.toHaveProperty('generatedPassword');
+      // Explicit password = the admin hands it over; no invite email.
+      expect(data.resetToken).toBeUndefined();
+      expect(mail.send).not.toHaveBeenCalled();
+      expect(result).not.toHaveProperty('inviteSent');
     });
 
-    it('generates and returns a one-time password when none is supplied', async () => {
+    it('emails a set-password invite when no password is supplied', async () => {
       prisma.user.findUnique.mockResolvedValue(null);
       prisma.user.create.mockResolvedValue({
         id: 'p1',
@@ -142,8 +149,38 @@ describe('UsersService', () => {
         req,
       );
 
-      expect(result.generatedPassword).toEqual(expect.any(String));
-      expect(result.generatedPassword!.length).toBeGreaterThanOrEqual(12);
+      // The account gets an invite token (7 days) and an unusable random
+      // password — never a plaintext password back to the admin.
+      const data = prisma.user.create.mock.calls[0][0].data;
+      expect(data.resetToken).toEqual(expect.any(String));
+      expect(data.resetTokenExpiry.getTime()).toBeGreaterThan(
+        Date.now() + 6 * 24 * 60 * 60 * 1000,
+      );
+      expect(result).not.toHaveProperty('generatedPassword');
+      expect(result.inviteSent).toBe(true);
+
+      // Invite email goes to the new staff member and carries the token link.
+      const [to, , html] = mail.send.mock.calls[0] as [string, string, string];
+      expect(to).toBe('x@y.z');
+      expect(html).toContain(`/reset-password?token=${data.resetToken}`);
+    });
+
+    it('reports inviteSent: false when the invite email cannot be sent', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.create.mockResolvedValue({
+        id: 'p1',
+        email: 'x@y.z',
+        role: 'PATRON',
+      });
+      mail.send.mockResolvedValue(false);
+
+      const result = await service.create(
+        { email: 'x@y.z', userName: 'Staff' },
+        activeUser,
+        req,
+      );
+
+      expect(result.inviteSent).toBe(false);
     });
 
     it('409s when the email is already taken', async () => {

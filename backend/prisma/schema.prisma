@@ -47,6 +47,7 @@ model User {
   resetToken       String? // Stores the temporary reset code
   resetTokenExpiry DateTime? // Ensures the link expires (e.g., after 1 hour)
   googleId         String?   @unique // Google ID-token `sub`, set on first Google sign-in (stable even if the Google email changes)
+  emailVerifiedAt  DateTime? // Set when the user proves mailbox ownership (consumes an emailed invite/reset token, or Google attests the email). Gates Google auto-link for staff.
   memberId         String?    @unique
   member           Member?    @relation(fields: [memberId], references: [id])
   recordedPayments Payment[]  @relation("RecordedPayments")

@@ -11,6 +11,7 @@ import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { MailService } from '../mail/mail.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserQueryDto } from './dto/user-query.dto';
@@ -90,19 +91,26 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
+    private readonly mail: MailService,
   ) {}
 
   /**
    * Admin-created staff accounts (patron by default). Patrons are staff
    * advisors, NOT members — no Member record is created or linkable here;
-   * member accounts only ever come from self-registration. If no password
-   * is supplied, a strong one is generated and returned exactly once.
+   * member accounts only ever come from self-registration.
+   *
+   * If no password is supplied, the account starts with an unusable random
+   * password and the new staff member is emailed an invite (a 7-day
+   * set-password link riding the reset-token flow). Consuming it marks the
+   * email verified, which is what unlocks Google sign-in for staff — so a
+   * mistyped email yields a dead account, not a stranger's staff session.
+   * Supplying a password keeps the old hand-it-over behavior.
    */
   async create(
     dto: CreateUserDto,
     activeUser: ActiveUser,
     req: Request,
-  ): Promise<SafeUser & { generatedPassword?: string }> {
+  ): Promise<SafeUser & { inviteSent?: boolean }> {
     const existing = await this.prisma.user.findUnique({
       where: { email: dto.email },
       select: { id: true },
@@ -111,10 +119,16 @@ export class UsersService {
       throw new ConflictException('An account with this email already exists.');
     }
 
-    const generatedPassword = dto.password
-      ? undefined
-      : this.generatePassword();
-    const password = await bcrypt.hash(dto.password ?? generatedPassword!, 10);
+    const invite = dto.password
+      ? null
+      : {
+          token: crypto.randomBytes(32).toString('hex'),
+          expiry: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        };
+    const password = await bcrypt.hash(
+      dto.password ?? this.generatePassword(),
+      10,
+    );
     const role = dto.role ?? UserRole.PATRON;
 
     const user = await this.prisma.user.create({
@@ -123,9 +137,31 @@ export class UsersService {
         userName: dto.userName,
         password,
         role,
+        ...(invite
+          ? { resetToken: invite.token, resetTokenExpiry: invite.expiry }
+          : {}),
       },
       select: SAFE_USER_SELECT,
     });
+
+    let inviteSent: boolean | undefined;
+    if (invite) {
+      const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000';
+      const inviteUrl = `${frontendUrl}/reset-password?token=${invite.token}`;
+      inviteSent = await this.mail.send(
+        user.email,
+        'You have been invited to the GESA-UENR portal',
+        `<p>Hello ${dto.userName},</p>
+         <p>An administrator created a <strong>${role}</strong> account for you on the GESA-UENR portal.</p>
+         <p>Set your password using the link below (valid for 7 days):</p>
+         <p><a href="${inviteUrl}">Set your password</a></p>
+         <p>If you weren't expecting this, you can ignore this email.</p>`,
+      );
+      if (!inviteSent && process.env.NODE_ENV !== 'production') {
+        // Dev convenience only — never log live invite links in production.
+        this.logger.log(`Invite link (mail not configured): ${inviteUrl}`);
+      }
+    }
 
     void this.auditLogs
       .createLog(
@@ -144,11 +180,11 @@ export class UsersService {
         );
       });
 
-    this.logger.log(`${role} account created: ${user.email}`);
+    this.logger.log(
+      `${role} account created: ${user.email}${invite ? ` (invite ${inviteSent ? 'emailed' : 'NOT sent — mail unconfigured'})` : ''}`,
+    );
 
-    // generatedPassword is intentionally NOT persisted anywhere — this
-    // response is the only time it is visible.
-    return generatedPassword ? { ...user, generatedPassword } : user;
+    return invite ? { ...user, inviteSent } : user;
   }
 
   /** Random password satisfying the register-flow strength rules. */
