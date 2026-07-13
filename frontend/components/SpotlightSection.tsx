@@ -28,7 +28,11 @@ export default function SpotlightSection({
             photoUrl={spotlight.photoUrl}
             name={spotlight.name}
             frameClass="aspect-[15/19] rounded-[14px] shadow-[0_20px_40px_-24px_rgba(40,20,10,0.35)]"
-            sizes="(max-width: 860px) 80vw, 320px"
+            // Stacked mobile layout renders the photo at viewport minus the
+            // section's 64px side paddings — "80vw" overshot it and pulled a
+            // full-size step larger variant than needed (PSI: 27 KiB waste).
+            sizes="(max-width: 860px) calc(100vw - 128px), 320px"
+            quality={65}
           />
         </div>
         <div>

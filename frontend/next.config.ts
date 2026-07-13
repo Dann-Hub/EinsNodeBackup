@@ -24,6 +24,10 @@ const nextConfig: NextConfig = {
         // Next 16 only serves the qualities listed here (default: just 75).
         // 65 is used for the hero slides — PSI flags them as undercompressed.
         qualities: [65, 75],
+        // Default deviceSizes plus a 512 step: the spotlight portrait needs
+        // ~500 physical px on mobile and otherwise jumps to the 640 variant
+        // (PSI "image larger than its displayed size").
+        deviceSizes: [512, 640, 750, 828, 1080, 1200, 1920, 2048, 3840],
         remotePatterns: [
             {
                 // Member/leadership/hero photos are uploaded to Google Cloud

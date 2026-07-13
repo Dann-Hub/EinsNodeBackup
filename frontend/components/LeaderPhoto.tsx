@@ -10,6 +10,8 @@ interface LeaderPhotoProps {
     frameClass?: string;
     /** next/image sizes hint — raise it when the rendered photo is larger. */
     sizes?: string;
+    /** JPEG quality — must be listed in next.config images.qualities. */
+    quality?: number;
 }
 
 // The photo URL may be a guessed SIS portrait that doesn't exist for every
@@ -20,6 +22,7 @@ const LeaderPhoto = ({
     name,
     frameClass = 'mb-[14px] aspect-square rounded-[10px]',
     sizes = '200px',
+    quality,
 }: LeaderPhotoProps) => {
     const [failed, setFailed] = useState(false);
 
@@ -42,6 +45,7 @@ const LeaderPhoto = ({
                 alt={name}
                 fill
                 sizes={sizes}
+                quality={quality}
                 className="object-cover"
                 onError={() => setFailed(true)}
             />
