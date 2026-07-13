@@ -35,17 +35,20 @@ accounts once that's set, so a typo'd email at Add Staff can't hand a staff sess
 a stranger. Forgot-password links are emailed too (previously only `console.log`'d).
 Unconfigured mail = logged no-op; the Add Staff UI warns when the invite couldn't send.
 
-Config to make sending real:
+Done so far: Brevo API key created and verified working (test send returned 201);
+local `backend/.env` has `BREVO_API_KEY` + `MAIL_FROM`; the key is in Secret Manager as
+`einsnode-brevo-api-key-prod`; `cloudbuild.yaml` wires `BREVO_API_KEY` (secret) +
+`MAIL_FROM` (`_MAIL_FROM` substitution) into the prod backend deploy. The o3 preview DB
+has the `emailVerifiedAt` migration.
+
+Remaining:
 - [ ] Brevo: authenticate the `gesauenr.com` domain (Settings → Senders & Domains →
-      Domains adds the DKIM/SPF/DMARC DNS records) and add the sender
-      `GESA-UENR <no-reply@gesauenr.com>`. Single-sender verification works for
-      quick testing but has poor deliverability — prefer full domain auth.
-- [ ] Create a Brevo API key (SMTP & API → API keys); set locally in `backend/.env`:
-      `BREVO_API_KEY=...` and `MAIL_FROM="GESA-UENR <no-reply@gesauenr.com>"`.
-- [ ] Cloud Run: add the key to Secret Manager (e.g. `einsnode-brevo-api-key-prod`),
-      then in `cloudbuild.yaml` append `BREVO_API_KEY=einsnode-brevo-api-key-prod:latest`
-      to the backend deploy's `--set-secrets` and `MAIL_FROM` to its `--set-env-vars`
-      (do this only once the secret exists, or main deploys will fail). Set both on
-      `einsnode-backend-o3` manually for the preview.
-- [ ] Run the new migration (`20260713160000_user_email_verified_at`) on the o3 preview
-      and prod DBs before their next deploy.
+      Domains adds the DKIM/SPF/DMARC DNS records) — without it, invites may land in
+      spam. Confirm the sender `no-reply@gesauenr.com` is listed.
+- [ ] Grant the runtime SA access to the new secret (blocked for Claude):
+      `gcloud secrets add-iam-policy-binding einsnode-brevo-api-key-prod --member=serviceAccount:586789243327-compute@developer.gserviceaccount.com --role=roles/secretmanager.secretAccessor`
+      — without this the next **main** backend deploy fails to mount the secret.
+- [ ] Preview backend (blocked for Claude):
+      `gcloud run services update einsnode-backend-o3 --region=europe-west1 --update-secrets=BREVO_API_KEY=einsnode-brevo-api-key-prod:latest --update-env-vars='^@^MAIL_FROM=GESA-UENR <no-reply@gesauenr.com>'`
+- [ ] Run `prisma migrate deploy` against the **prod** DB (adds `User.googleId` +
+      `User.emailVerifiedAt`) before merging any of this to main.
