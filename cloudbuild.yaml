@@ -127,17 +127,29 @@ steps:
         docker push ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}-${SHORT_SHA}
     waitFor: ['Build frontend']
 
-  # Deploy steps only actually do anything on main - every other branch just
-  # builds artifacts. Guarded in-step (rather than a separate trigger) so
-  # there's a single pipeline definition and main never gets built twice.
+  # Deploy steps: main deploys to production, o3 deploys to the -o3 preview
+  # services, every other branch just builds artifacts. Guarded in-step
+  # (rather than separate triggers) so there's a single pipeline definition
+  # and no branch gets built twice. The preview deploys pass only --image:
+  # that preserves the env/secrets already set on the preview services
+  # (isolated Neon DATABASE_URL, COOKIE_SAMESITE=none, preview CORS/URLs),
+  # which were configured once when the services were created.
   - id: Deploy backend
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
     entrypoint: bash
     args:
       - -c
       - |
+        if [ "${BRANCH_NAME}" = "o3" ]; then
+          gcloud run deploy ${_BACKEND_SERVICE}-o3 \
+            --image=${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}-${SHORT_SHA} \
+            --region=${_DEPLOY_REGION} \
+            --platform=managed \
+            --quiet
+          exit 0
+        fi
         if [ "${BRANCH_NAME}" != "main" ]; then
-          echo "Not main, skipping deploy."
+          echo "Not main or o3, skipping deploy."
           exit 0
         fi
         gcloud run deploy ${_BACKEND_SERVICE} \
@@ -157,8 +169,16 @@ steps:
     args:
       - -c
       - |
+        if [ "${BRANCH_NAME}" = "o3" ]; then
+          gcloud run deploy ${_FRONTEND_SERVICE}-o3 \
+            --image=${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}-${SHORT_SHA} \
+            --region=${_DEPLOY_REGION} \
+            --platform=managed \
+            --quiet
+          exit 0
+        fi
         if [ "${BRANCH_NAME}" != "main" ]; then
-          echo "Not main, skipping deploy."
+          echo "Not main or o3, skipping deploy."
           exit 0
         fi
         gcloud run deploy ${_FRONTEND_SERVICE} \
