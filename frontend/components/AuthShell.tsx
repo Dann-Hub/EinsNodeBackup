@@ -2,6 +2,7 @@
 
 import { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import Image from 'next/image';
 
 // Split-screen shell for the auth flow (login/register/forgot/reset), from
 // the "GESA Auth" Claude Design mock: navy brand panel with hero + stats on
@@ -48,10 +49,7 @@ export default function AuthShell({
                 {/* logo row (+ badge on mobile) */}
                 <div className="relative z-10 flex items-center justify-between">
                     <button onClick={() => router.push('/')} className="flex items-center gap-3" aria-label="Go to homepage">
-                        <div className="w-[38px] h-[38px] rounded-[9px] flex items-center justify-center font-display font-bold text-[19px]"
-                             style={{ background: AMBER, color: NAVY }}>
-                            G
-                        </div>
+                        <Image src="/logo.png" alt="GESA logo" width={38} height={38} className="flex-shrink-0 rounded-[9px] object-cover" />
                         <span className="font-display font-semibold text-[19px] tracking-[0.5px]">
                             GESA<span style={{ color: AMBER }}>Portal</span>
                         </span>
