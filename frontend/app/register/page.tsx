@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import AuthShell from '@/components/AuthShell';
 import { validateIdentifier } from '@/utils/validators';
 import { PROGRAMMES, departmentForProgramme } from '@/utils/programmes';
 import { toast } from 'sonner';
@@ -237,34 +238,16 @@ function RegisterForm() {
     };
 
     return (
-        <div className="relative min-h-screen bg-navy-950 text-ink flex items-center justify-center p-6 select-none">
+        <AuthShell active="register" wide>
 
-            <div className="w-full max-w-lg bg-card rounded-lg shadow-2xl p-8 border border-line relative overflow-hidden">
-
-                {/* Home Button */}
-                <button
-                    onClick={() => router.push('/')}
-                    className="absolute top-6 left-6 text-ink-muted hover:text-ink transition-colors flex items-center gap-1.5 text-sm font-bold"
-                    aria-label="Go to Home"
-                >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-                    </svg>
-                    <span className="hidden sm:inline">Home</span>
-                </button>
-
-                {/* --- PROGRESS DOT STEPPER --- */}
+                {/* --- PROGRESS BAR (design: 3 equal segments) --- */}
                 {!accountExists && (
-                    <div className="flex items-center justify-center gap-2 mb-8">
+                    <div className="flex gap-1.5 mb-[26px]">
                         {[1, 2, 3].map((s) => (
                             <div
                                 key={s}
-                                className={`h-1.5 rounded-full transition-all duration-500 ${
-                                    step === s
-                                        ? 'w-10 bg-amber-accent'
-                                        : step > s
-                                            ? 'w-3 bg-success/80'
-                                            : 'w-3 bg-line'
+                                className={`flex-1 h-1 rounded-full transition-colors duration-500 ${
+                                    step >= s ? 'bg-[#c9962f]' : 'bg-[#dcdfe6]'
                                 }`}
                             />
                         ))}
@@ -274,9 +257,9 @@ function RegisterForm() {
                 {/* --- STEP 1: VERIFICATION --- */}
                 {step === 1 && !accountExists && (
                     <form onSubmit={handleVerify} className="space-y-5 animate-in fade-in duration-300">
-                        <div className="text-center mb-6">
-                            <h2 className="font-display text-2xl font-bold text-ink">Verify Identity</h2>
-                            <p className="text-ink-muted text-sm mt-1">Enter your student ID to begin</p>
+                        <div className="mb-6">
+                            <h2 className="font-display text-3xl font-bold tracking-[-0.5px] text-[#0e1729]">Verify your identity</h2>
+                            <p className="text-[#6b7488] text-[15px] mt-1.5">Enter your student ID to begin registration.</p>
                         </div>
 
                         <div className="space-y-1">
@@ -289,7 +272,7 @@ function RegisterForm() {
                                     name="identifier"
                                     value={formData.identifier || ''}
                                     onChange={handleChange}
-                                    className="w-full pl-10 pr-4 py-4 bg-panel border border-line rounded-md outline-none text-sm text-ink focus:border-navy-900 uppercase font-semibold tracking-wider text-center"
+                                    className="w-full pl-10 pr-4 py-4 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)] uppercase font-semibold tracking-wider text-center"
                                     placeholder="UAxxxxxxx or UEBxxxxxxx"
                                     required
                                 />
@@ -299,7 +282,7 @@ function RegisterForm() {
                         <button
                             type="submit"
                             disabled={loading}
-                            className="w-full bg-navy-950 hover:bg-navy-900 text-ink-inverse py-4 rounded-md font-bold transition-all duration-300 disabled:opacity-70 disabled:cursor-not-allowed"
+                            className="w-full bg-[#0e1729] hover:bg-[#1b2c4d] text-white py-3.5 rounded-[10px] font-semibold transition-all duration-300 disabled:opacity-70 disabled:cursor-not-allowed"
                         >
                             {loading ? 'Verifying...' : 'Verify Identity'}
                         </button>
@@ -326,14 +309,14 @@ function RegisterForm() {
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                                 </svg>
                             </div>
-                            <h2 className="font-display text-2xl font-bold text-ink">Account Already Exists</h2>
+                            <h2 className="font-display text-3xl font-bold tracking-[-0.5px] text-[#0e1729]">Account Already Exists</h2>
                             <p className="text-ink-muted text-sm mt-2">
                                 An active user account is already linked to this ID.
                             </p>
                         </div>
 
                         {/* Bio-Data Display Card */}
-                        <div className="bg-panel border border-line rounded-md p-5 space-y-3">
+                        <div className="bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] p-5 space-y-3">
                             <div className="flex justify-between border-b border-line-soft pb-2 text-sm">
                                 <span className="text-ink-faint font-bold text-xs uppercase tracking-wider">Name</span>
                                 <span className="font-bold text-ink">{formData.firstName} {formData.lastName}</span>
@@ -351,13 +334,13 @@ function RegisterForm() {
                         <div className="flex gap-3 pt-2">
                             <button
                                 onClick={() => { setAccountExists(false); setFormData({ ...formData, identifier: '' }); }}
-                                className="w-1/3 border border-line text-ink-muted py-3 rounded-md font-bold hover:bg-panel-alt transition"
+                                className="w-1/3 border-[1.5px] border-[#dcdfe6] text-[#5a6478] py-3 rounded-[10px] font-semibold hover:bg-white transition"
                             >
                                 Start Over
                             </button>
                             <button
                                 onClick={() => router.push('/login')}
-                                className="w-2/3 bg-navy-950 hover:bg-navy-900 text-ink-inverse py-3 rounded-md font-bold transition-all duration-300"
+                                className="w-2/3 bg-[#0e1729] hover:bg-[#1b2c4d] text-white py-3 rounded-[10px] font-semibold transition-all duration-300"
                             >
                                 Go to Login
                             </button>
@@ -368,8 +351,8 @@ function RegisterForm() {
                 {/* --- STEP 2: PROFILE DATA (With Staggered Entry Transitions & Labels) --- */}
                 {step === 2 && (
                     <form onSubmit={(e) => { e.preventDefault(); setStep(3); }} className="space-y-4">
-                        <div className="text-center mb-6 animate-in fade-in slide-in-from-bottom-3 duration-500 fill-mode-both">
-                            <h2 className="font-display text-2xl font-bold text-ink">
+                        <div className="mb-6 animate-in fade-in slide-in-from-bottom-3 duration-500 fill-mode-both">
+                            <h2 className="font-display text-3xl font-bold tracking-[-0.5px] text-[#0e1729]">
                                 {isExistingMember ? 'Confirm Details' : 'Complete Profile'}
                             </h2>
                             <p className="text-ink-muted text-sm mt-1">Please ensure your information is accurate</p>
@@ -389,7 +372,7 @@ function RegisterForm() {
                                         onChange={handleChange}
                                         disabled={!!dbRecord?.firstName}
                                         placeholder="First Name"
-                                        className="w-full pl-9 pr-3 py-3 bg-panel border border-line rounded-md outline-none text-sm text-ink placeholder-ink-faint focus:border-navy-900 disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
+                                        className="w-full pl-9 pr-3 py-3 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink placeholder-ink-faint focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)] disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
                                         required
                                     />
                                 </div>
@@ -406,7 +389,7 @@ function RegisterForm() {
                                         onChange={handleChange}
                                         disabled={!!dbRecord?.lastName}
                                         placeholder="Last Name"
-                                        className="w-full pl-9 pr-3 py-3 bg-panel border border-line rounded-md outline-none text-sm text-ink placeholder-ink-faint focus:border-navy-900 disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
+                                        className="w-full pl-9 pr-3 py-3 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink placeholder-ink-faint focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)] disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
                                         required
                                     />
                                 </div>
@@ -426,7 +409,7 @@ function RegisterForm() {
                                     onChange={handleChange}
                                     disabled={!!dbRecord?.otherNames}
                                     placeholder="Other Names"
-                                    className="w-full pl-10 pr-4 py-3 bg-panel border border-line rounded-md outline-none text-sm text-ink placeholder-ink-faint focus:border-navy-900 disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
+                                    className="w-full pl-10 pr-4 py-3 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink placeholder-ink-faint focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)] disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
                                 />
                             </div>
                         </div>
@@ -445,7 +428,7 @@ function RegisterForm() {
                                         required
                                         onChange={handleChange}
                                         disabled={!!dbRecord?.gender}
-                                        className="w-full pl-9 pr-3 py-3 bg-panel border border-line rounded-md outline-none text-sm text-ink focus:border-navy-900 disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
+                                        className="w-full pl-9 pr-3 py-3 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)] disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
                                     >
                                         <option value="" disabled>Gender</option>
                                         <option value="MALE">Male</option>
@@ -465,7 +448,7 @@ function RegisterForm() {
                                         value={formatDateForInput(formData.dateOfBirth)}
                                         onChange={handleChange}
                                         disabled={!!dbRecord?.dateOfBirth}
-                                        className="w-full pl-9 pr-3 py-3 bg-panel border border-line rounded-md outline-none text-sm text-ink focus:border-navy-900 disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
+                                        className="w-full pl-9 pr-3 py-3 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)] disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
                                         required
                                     />
                                 </div>
@@ -485,7 +468,7 @@ function RegisterForm() {
                                     required
                                     onChange={handleChange}
                                     disabled={!!dbRecord?.programme}
-                                    className="w-full pl-10 pr-4 py-3 bg-panel border border-line rounded-md outline-none text-sm text-ink focus:border-navy-900 disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
+                                    className="w-full pl-10 pr-4 py-3 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)] disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
                                 >
                                     <option value="" disabled>Select Programme</option>
                                     {PROGRAMMES.map(p => (
@@ -507,7 +490,7 @@ function RegisterForm() {
                                     value={formData.department || ''}
                                     disabled
                                     placeholder="Auto-filled from Programme"
-                                    className="w-full pl-10 pr-4 py-3 bg-panel-alt border border-line rounded-md outline-none text-sm text-ink-faint placeholder-ink-faint cursor-not-allowed transition-all duration-200"
+                                    className="w-full pl-10 pr-4 py-3 bg-[#eef0f3] border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink-faint placeholder-ink-faint cursor-not-allowed transition-all duration-200"
                                 />
                             </div>
                         </div>
@@ -526,7 +509,7 @@ function RegisterForm() {
                                         required
                                         onChange={handleChange}
                                         disabled={!!dbRecord?.level}
-                                        className="w-full pl-9 pr-3 py-3 bg-panel border border-line rounded-md outline-none text-sm text-ink focus:border-navy-900 disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
+                                        className="w-full pl-9 pr-3 py-3 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)] disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
                                     >
                                         <option value="" disabled>Level</option>
                                         <option value="100">100</option>
@@ -551,7 +534,7 @@ function RegisterForm() {
                                         onChange={handleChange}
                                         disabled={!!dbRecord?.yearAdmitted}
                                         placeholder="Year Admitted"
-                                        className="w-full p-3 pl-9 bg-panel border border-line rounded-md outline-none text-sm text-ink placeholder-ink-faint focus:border-navy-900 disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
+                                        className="w-full p-3 pl-9 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink placeholder-ink-faint focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)] disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
                                         required
                                     />
                                 </div>
@@ -573,7 +556,7 @@ function RegisterForm() {
                                         onChange={handleChange}
                                         disabled={!!dbRecord?.phone}
                                         placeholder="Phone Number"
-                                        className="w-full p-3 pl-9 bg-panel border border-line rounded-md outline-none text-sm text-ink placeholder-ink-faint focus:border-navy-900 disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
+                                        className="w-full p-3 pl-9 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink placeholder-ink-faint focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)] disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
                                         required
                                     />
                                 </div>
@@ -591,17 +574,17 @@ function RegisterForm() {
                                         onChange={handleChange}
                                         disabled={!!dbRecord?.whatsappNumber}
                                         placeholder="WhatsApp"
-                                        className="w-full p-3 pl-9 bg-panel border border-line rounded-md outline-none text-sm text-ink placeholder-ink-faint focus:border-navy-900 disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
+                                        className="w-full p-3 pl-9 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink placeholder-ink-faint focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)] disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
                                     />
                                 </div>
                             </div>
                         </div>
 
                         <div className="flex gap-3 pt-4 animate-in fade-in slide-in-from-bottom-3 duration-500 fill-mode-both" style={{ animationDelay: '625ms' }}>
-                            <button type="button" onClick={() => setStep(1)} className="w-1/3 border border-line text-ink-muted py-3 rounded-md font-bold hover:bg-panel-alt transition">
+                            <button type="button" onClick={() => setStep(1)} className="w-1/3 border-[1.5px] border-[#dcdfe6] text-[#5a6478] py-3 rounded-[10px] font-semibold hover:bg-white transition">
                                 <FontAwesomeIcon icon={faArrowLeft} className="mr-1.5" /> Back
                             </button>
-                            <button type="submit" className="w-2/3 bg-navy-950 hover:bg-navy-900 text-ink-inverse py-3 rounded-md font-bold transition-all duration-300">Continue to Security</button>
+                            <button type="submit" className="w-2/3 bg-[#0e1729] hover:bg-[#1b2c4d] text-white py-3 rounded-[10px] font-semibold transition-all duration-300">Continue to Security</button>
                         </div>
                     </form>
                 )}
@@ -609,8 +592,8 @@ function RegisterForm() {
                 {/* --- STEP 3: CREDENTIALS --- */}
                 {step === 3 && (
                     <form onSubmit={handleComplete} className="space-y-5 animate-in slide-in-from-right-4 duration-300">
-                        <div className="text-center mb-6">
-                            <h2 className="font-display text-2xl font-bold text-ink">Account Security</h2>
+                        <div className="mb-6">
+                            <h2 className="font-display text-3xl font-bold tracking-[-0.5px] text-[#0e1729]">Account Security</h2>
                             <p className="text-ink-muted text-sm mt-1">Set up your login credentials</p>
                         </div>
 
@@ -625,7 +608,7 @@ function RegisterForm() {
                                     type="email"
                                     value={formData.email || ''}
                                     onChange={handleChange}
-                                    className="w-full p-4 pl-10 bg-panel border border-line rounded-md outline-none text-sm text-ink placeholder-ink-faint focus:border-navy-900 transition-all duration-200"
+                                    className="w-full p-4 pl-10 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink placeholder-ink-faint focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)] transition-all duration-200"
                                     placeholder="Email Address"
                                     required
                                 />
@@ -643,7 +626,7 @@ function RegisterForm() {
                                     type="password"
                                     value={formData.password || ''}
                                     onChange={handleChange}
-                                    className="w-full p-4 pl-10 bg-panel border border-line rounded-md outline-none text-sm text-ink placeholder-ink-faint focus:border-navy-900 transition-all duration-200"
+                                    className="w-full p-4 pl-10 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink placeholder-ink-faint focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)] transition-all duration-200"
                                     placeholder="Create Password (Min 8 characters)"
                                     minLength={8}
                                     required
@@ -652,11 +635,11 @@ function RegisterForm() {
                         </div>
 
                         <div className="flex gap-3 pt-4">
-                            <button type="button" onClick={() => setStep(2)} className="w-1/3 border border-line text-ink-muted py-3 rounded-md font-bold hover:bg-panel-alt transition">Back</button>
+                            <button type="button" onClick={() => setStep(2)} className="w-1/3 border-[1.5px] border-[#dcdfe6] text-[#5a6478] py-3 rounded-[10px] font-semibold hover:bg-white transition">Back</button>
                             <button
                                 type="submit"
                                 disabled={loading}
-                                className="w-2/3 bg-navy-950 text-ink-inverse py-3 rounded-md font-bold hover:bg-navy-900 transition disabled:opacity-70"
+                                className="w-2/3 bg-[#0e1729] text-white py-3 rounded-[10px] font-semibold hover:bg-[#1b2c4d] transition disabled:opacity-70"
                             >
                                 {loading ? 'Creating Account...' : 'Finalize Registration'}
                             </button>
@@ -674,8 +657,7 @@ function RegisterForm() {
                     </form>
                 )}
 
-            </div>
-        </div>
+        </AuthShell>
     );
 }
 
