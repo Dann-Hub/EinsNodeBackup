@@ -7,12 +7,14 @@ export default function Footer() {
     const pathname = usePathname();
     const currentYear = new Date().getFullYear();
 
-    // The dashboard, login, and homepage use their own full-height chrome, and
-    // the public pages render SiteFooter via PublicShell, so this footer is hidden there.
+    // The dashboard, login/register (both use AuthShell), and homepage use
+    // their own full-height chrome, and the public pages render SiteFooter
+    // via PublicShell, so this footer is hidden there.
     const publicPrefixes = ['/events', '/announcements', '/opportunities', '/gallery', '/executives'];
     if (
         pathname?.startsWith('/dashboard') ||
         pathname === '/login' ||
+        pathname === '/register' ||
         pathname === '/' ||
         publicPrefixes.some((p) => pathname?.startsWith(p))
     ) {
