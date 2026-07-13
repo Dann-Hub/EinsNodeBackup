@@ -58,33 +58,33 @@ export default function AuthShell({
                     </button>
                     <span className="lg:hidden text-[10px] font-semibold uppercase tracking-[1.5px] px-3 py-1.5 rounded-full border"
                           style={{ color: AMBER, borderColor: 'rgba(201,150,47,0.35)' }}>
-                        Student Portal
+                        Member Portal
                     </span>
                 </div>
 
                 {/* hero — mobile gets the one-line tagline only */}
                 <p className="relative z-10 text-[15px] leading-snug text-[#aeb8ca] m-0 lg:hidden">
-                    Everything academic, in one place.
+                    Your membership, all in one place.
                 </p>
                 <div className="relative z-10 max-w-[420px] hidden lg:block">
                     <div className="inline-block text-xs font-semibold uppercase tracking-[1.5px] px-3 py-1.5 rounded-full border mb-[26px]"
                          style={{ color: AMBER, borderColor: 'rgba(201,150,47,0.35)' }}>
-                        Student Portal
+                        Member Portal
                     </div>
                     <h1 className="font-display font-bold text-[44px] leading-[1.08] tracking-[-1px] m-0 mb-[18px]">
-                        Everything academic,<br />in one place.
+                        Your membership,<br />all in one place.
                     </h1>
                     <p className="text-base leading-relaxed text-[#aeb8ca] m-0">
-                        Access results, registration, and student services through your GESA account.
+                        Pay your dues, download receipts, and keep up with association events through your GESA account.
                     </p>
                 </div>
 
                 {/* stats */}
                 <div className="relative z-10 hidden lg:flex gap-[34px]">
                     {[
-                        ['12k+', 'Active students'],
+                        ['Instant', 'Payment receipts'],
                         ['24/7', 'Portal access'],
-                        ['99.9%', 'Uptime'],
+                        ['Secure', 'Dues tracking'],
                     ].map(([value, label]) => (
                         <div key={label}>
                             <div className="font-display font-bold text-[26px]">{value}</div>
