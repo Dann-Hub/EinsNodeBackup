@@ -251,10 +251,14 @@ export class AuthService {
    *   stays identifier-based with its anti-takeover checks.
    */
   async googleLogin(credential: string) {
-    const clientId = process.env.GOOGLE_SIGNIN_CLIENT_ID;
+    // Sign-in shares the Drive OAuth client (GOOGLE_CLIENT_ID) by default;
+    // GOOGLE_SIGNIN_CLIENT_ID overrides it if a dedicated sign-in client is
+    // ever created. The value is the ID token's expected audience.
+    const clientId =
+      process.env.GOOGLE_SIGNIN_CLIENT_ID || process.env.GOOGLE_CLIENT_ID;
     if (!clientId) {
       throw new ServiceUnavailableException(
-        'Google sign-in is not configured (GOOGLE_SIGNIN_CLIENT_ID).',
+        'Google sign-in is not configured (GOOGLE_SIGNIN_CLIENT_ID / GOOGLE_CLIENT_ID).',
       );
     }
 
