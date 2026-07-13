@@ -6,8 +6,10 @@ import {
   UnauthorizedException,
   InternalServerErrorException,
   ConflictException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { OAuth2Client } from 'google-auth-library';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 import { RegisterDto } from './dto/register.dto';
@@ -25,6 +27,10 @@ import {
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+
+  // The verify audience is passed per-call, so a bare client suffices;
+  // a field (not a local) so tests can substitute a stub.
+  private googleClient = new OAuth2Client();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -235,6 +241,107 @@ export class AuthService {
       },
     };
   }
+
+  /**
+   * "Sign in with Google" (GIS ID-token flow). Verifies the ID token, then:
+   * - user found by googleId (or by verified email, linking googleId on
+   *   first use) → same JWT/cookie session as password login;
+   * - no account → `signup_required` with the verified profile, so the
+   *   frontend can pre-fill /register. No auto-provisioning: registration
+   *   stays identifier-based with its anti-takeover checks.
+   */
+  async googleLogin(credential: string) {
+    const clientId = process.env.GOOGLE_SIGNIN_CLIENT_ID;
+    if (!clientId) {
+      throw new ServiceUnavailableException(
+        'Google sign-in is not configured (GOOGLE_SIGNIN_CLIENT_ID).',
+      );
+    }
+
+    let payload;
+    try {
+      const ticket = await this.googleClient.verifyIdToken({
+        idToken: credential,
+        audience: clientId,
+      });
+      payload = ticket.getPayload();
+    } catch {
+      this.logger.warn('Google sign-in: ID token failed verification');
+      throw new UnauthorizedException('Invalid Google credential.');
+    }
+
+    if (!payload?.sub || !payload.email || payload.email_verified !== true) {
+      this.logger.warn('Google sign-in: token missing sub/verified email');
+      throw new UnauthorizedException(
+        'Your Google account email is not verified.',
+      );
+    }
+
+    const email = payload.email.toLowerCase().trim();
+
+    let user = await this.prisma.user.findUnique({
+      where: { googleId: payload.sub },
+    });
+
+    if (!user) {
+      // First Google sign-in for this identity: match by verified email and
+      // remember the stable `sub` so a later Google email change can't break
+      // (or hijack) the link.
+      const byEmail = await this.prisma.user.findFirst({
+        where: { email: { equals: email, mode: 'insensitive' } },
+      });
+
+      if (byEmail) {
+        if (byEmail.googleId && byEmail.googleId !== payload.sub) {
+          this.logger.warn(
+            `Google sign-in: ${email} matches a user already linked to a different Google account`,
+          );
+          throw new UnauthorizedException(
+            'This account is linked to a different Google account.',
+          );
+        }
+        user = await this.prisma.user.update({
+          where: { id: byEmail.id },
+          data: { googleId: payload.sub },
+        });
+        this.logger.log(`Google account linked for user: ${user.email}`);
+      }
+    }
+
+    if (!user) {
+      return {
+        status: 'signup_required' as const,
+        profile: {
+          email,
+          firstName: payload.given_name ?? '',
+          lastName: payload.family_name ?? '',
+        },
+      };
+    }
+
+    this.logger.log(`User logged in via Google: ${user.email}`);
+
+    const jwtPayload = {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      userName: user.userName,
+    };
+    const token = await this.jwtService.signAsync(jwtPayload);
+
+    return {
+      status: 'ok' as const,
+      token,
+      user: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        userName: user.userName,
+        memberId: user.memberId,
+      },
+    };
+  }
+
   // 1. FORGOT PASSWORD (Generates Token)
   async forgotPassword(dto: ForgotPasswordDto) {
     const user = await this.prisma.user.findUnique({

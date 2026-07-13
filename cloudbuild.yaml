@@ -26,6 +26,13 @@ substitutions:
   # Secret Manager (einsnode-google-client-secret-prod), set below.
   _GOOGLE_CLIENT_ID: 586789243327-1a8lepopf0sni64idaf195t32ueb90dt.apps.googleusercontent.com
   _GOOGLE_REDIRECT_URI: https://api.gesauenr.com/api/auth/google/callback
+  # "Sign in with Google" uses a separate OAuth client (openid/email/profile
+  # only, so its consent screen stays clear of drive.readonly verification).
+  # Empty until that client exists in Google Cloud Console — while empty, the
+  # frontend hides the button and the backend returns 503 for POST /auth/google.
+  # The same value is baked into the frontend bundle AND set on the backend
+  # (it verifies the ID token's audience), so both must come from here.
+  _GOOGLE_SIGNIN_CLIENT_ID: ''
   # Photo uploads (member photos, hero images) go to this GCS bucket.
   # --set-env-vars/--set-secrets REPLACE the whole env on deploy, so every
   # var the service needs must be listed here or it silently disappears.
@@ -110,6 +117,8 @@ steps:
       - BUILDKIT_INLINE_CACHE=1
       - --build-arg
       - NEXT_PUBLIC_BACKEND_API_URL=${_NEXT_PUBLIC_BACKEND_API_URL}
+      - --build-arg
+      - NEXT_PUBLIC_GOOGLE_SIGNIN_CLIENT_ID=${_GOOGLE_SIGNIN_CLIENT_ID}
       - -t
       - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}
       - -t
@@ -159,7 +168,7 @@ steps:
           --allow-unauthenticated \
           --port=8080 \
           --set-secrets=DATABASE_URL=einsnode-database-url-prod:latest,JWT_SECRET=einsnode-jwt-secret-prod:latest,GOOGLE_CLIENT_SECRET=einsnode-google-client-secret-prod:latest,PAYSTACK_SECRET_KEY=einsnode-paystack-secret-prod:latest,FILE_PASSWORD=einsnode-file-password-prod:latest \
-          --set-env-vars='^@^CORS_ORIGIN=${_CORS_ORIGIN}@FRONTEND_URL=${_FRONTEND_URL}@COOKIE_SAMESITE=lax@GOOGLE_CLIENT_ID=${_GOOGLE_CLIENT_ID}@GOOGLE_REDIRECT_URI=${_GOOGLE_REDIRECT_URI}@GCS_BUCKET_NAME=${_GCS_BUCKET_NAME}' \
+          --set-env-vars='^@^CORS_ORIGIN=${_CORS_ORIGIN}@FRONTEND_URL=${_FRONTEND_URL}@COOKIE_SAMESITE=lax@GOOGLE_CLIENT_ID=${_GOOGLE_CLIENT_ID}@GOOGLE_REDIRECT_URI=${_GOOGLE_REDIRECT_URI}@GOOGLE_SIGNIN_CLIENT_ID=${_GOOGLE_SIGNIN_CLIENT_ID}@GCS_BUCKET_NAME=${_GCS_BUCKET_NAME}' \
           --quiet
     waitFor: ['Push backend']
 

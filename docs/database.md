@@ -29,6 +29,7 @@ Login/account record — separate from `Member` (the person/student record it op
 | `role` | UserRole | default `MEMBER` |
 | `resetToken` | String? | temporary password-reset code |
 | `resetTokenExpiry` | DateTime? | reset token validity window |
+| `googleId` | String? | `@unique` — Google ID-token `sub`, linked on first "Sign in with Google" (stable across Google email changes) |
 | `memberId` | String? | `@unique` FK → `Member.id` |
 | `photoUrl` | String? | GCS URL |
 | `createdAt` / `updatedAt` | DateTime | auto |
