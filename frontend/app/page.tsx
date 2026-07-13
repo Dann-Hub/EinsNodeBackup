@@ -41,7 +41,7 @@ const organizationJsonLd = {
   name: 'Ghana Engineering Students’ Association — UENR',
   alternateName: 'GESA-UENR',
   url: SITE_URL,
-  logo: `${SITE_URL}/logo.jpg`,
+  logo: `${SITE_URL}/logo.png`,
   parentOrganization: {
     '@type': 'CollegeOrUniversity',
     name: 'University of Energy and Natural Resources',
