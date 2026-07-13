@@ -23,8 +23,5 @@ Remaining — all Google Cloud Console / gcloud, no code:
       `https://einsnode-frontend-o3-586789243327.europe-west1.run.app`. No redirect URI
       needed for the ID-token flow.
 - [ ] If the consent screen is in **Testing**, only listed test users can sign in.
-- [ ] Set `GOOGLE_SIGNIN_CLIENT_ID` on the preview backend service (preview deploys pass
-      only `--image` and keep env as-is):
-      `gcloud run services update einsnode-backend-o3 --region=europe-west1 --update-env-vars=GOOGLE_SIGNIN_CLIENT_ID=586789243327-1a8lepopf0sni64idaf195t32ueb90dt.apps.googleusercontent.com`
 - [ ] Before this merges to **main**: run `prisma migrate deploy` against the prod DB
       (adds nullable unique `User.googleId`) ahead of the deploy.

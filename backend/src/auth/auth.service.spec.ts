@@ -389,15 +389,34 @@ describe('AuthService', () => {
 
     afterEach(() => {
       delete process.env.GOOGLE_SIGNIN_CLIENT_ID;
+      delete process.env.GOOGLE_CLIENT_ID;
     });
 
-    it('fails with 503 when GOOGLE_SIGNIN_CLIENT_ID is not configured', async () => {
+    it('fails with 503 when no Google client id is configured', async () => {
       delete process.env.GOOGLE_SIGNIN_CLIENT_ID;
+      delete process.env.GOOGLE_CLIENT_ID;
 
       await expect(service.googleLogin('cred')).rejects.toThrow(
         ServiceUnavailableException,
       );
       expect(verifyIdToken).not.toHaveBeenCalled();
+    });
+
+    it('falls back to GOOGLE_CLIENT_ID (the shared Drive client) as the audience', async () => {
+      delete process.env.GOOGLE_SIGNIN_CLIENT_ID;
+      process.env.GOOGLE_CLIENT_ID = 'drive-client-id';
+      mockVerifiedToken(tokenPayload());
+      prisma.user.findUnique.mockResolvedValue(
+        storedUser({ googleId: 'google-sub-1' }),
+      );
+
+      const result = await service.googleLogin('cred');
+
+      expect(result.status).toBe('ok');
+      expect(verifyIdToken).toHaveBeenCalledWith({
+        idToken: 'cred',
+        audience: 'drive-client-id',
+      });
     });
 
     it('rejects a credential that fails Google verification', async () => {
