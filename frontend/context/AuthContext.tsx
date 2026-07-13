@@ -65,8 +65,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const checkSession = async () => {
             try {
                 setUser(await fetchMe());
-            } catch {
-                logger.error("Session check failed");
+            } catch (err) {
+                logger.error("Session check failed", err);
                 setUser(null);
             } finally {
                 setIsLoading(false);
