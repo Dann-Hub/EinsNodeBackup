@@ -83,7 +83,7 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
               // 7px via content-box clipping.
               className="h-[25px] w-[25px] rounded-full p-[9px] transition-colors"
               style={{
-                background: i === index ? '#fff' : 'rgba(255,255,255,0.45)',
+                backgroundColor: i === index ? '#fff' : 'rgba(255,255,255,0.45)',
                 backgroundClip: 'content-box',
               }}
             />
