@@ -33,6 +33,9 @@ substitutions:
   # The same value is baked into the frontend bundle AND set on the backend
   # (it verifies the ID token's audience), so both must come from here.
   _GOOGLE_SIGNIN_CLIENT_ID: 586789243327-1a8lepopf0sni64idaf195t32ueb90dt.apps.googleusercontent.com
+  # Transactional email sender (staff invites, password resets) — Brevo.
+  # The API key lives in Secret Manager (einsnode-brevo-api-key-prod).
+  _MAIL_FROM: GESA-UENR <no-reply@gesauenr.com>
   # Photo uploads (member photos, hero images) go to this GCS bucket.
   # --set-env-vars/--set-secrets REPLACE the whole env on deploy, so every
   # var the service needs must be listed here or it silently disappears.
@@ -167,8 +170,8 @@ steps:
           --platform=managed \
           --allow-unauthenticated \
           --port=8080 \
-          --set-secrets=DATABASE_URL=einsnode-database-url-prod:latest,JWT_SECRET=einsnode-jwt-secret-prod:latest,GOOGLE_CLIENT_SECRET=einsnode-google-client-secret-prod:latest,PAYSTACK_SECRET_KEY=einsnode-paystack-secret-prod:latest,FILE_PASSWORD=einsnode-file-password-prod:latest \
-          --set-env-vars='^@^CORS_ORIGIN=${_CORS_ORIGIN}@FRONTEND_URL=${_FRONTEND_URL}@COOKIE_SAMESITE=lax@GOOGLE_CLIENT_ID=${_GOOGLE_CLIENT_ID}@GOOGLE_REDIRECT_URI=${_GOOGLE_REDIRECT_URI}@GOOGLE_SIGNIN_CLIENT_ID=${_GOOGLE_SIGNIN_CLIENT_ID}@GCS_BUCKET_NAME=${_GCS_BUCKET_NAME}' \
+          --set-secrets=DATABASE_URL=einsnode-database-url-prod:latest,JWT_SECRET=einsnode-jwt-secret-prod:latest,GOOGLE_CLIENT_SECRET=einsnode-google-client-secret-prod:latest,PAYSTACK_SECRET_KEY=einsnode-paystack-secret-prod:latest,FILE_PASSWORD=einsnode-file-password-prod:latest,BREVO_API_KEY=einsnode-brevo-api-key-prod:latest \
+          --set-env-vars='^@^CORS_ORIGIN=${_CORS_ORIGIN}@FRONTEND_URL=${_FRONTEND_URL}@COOKIE_SAMESITE=lax@GOOGLE_CLIENT_ID=${_GOOGLE_CLIENT_ID}@GOOGLE_REDIRECT_URI=${_GOOGLE_REDIRECT_URI}@GOOGLE_SIGNIN_CLIENT_ID=${_GOOGLE_SIGNIN_CLIENT_ID}@GCS_BUCKET_NAME=${_GCS_BUCKET_NAME}@MAIL_FROM=${_MAIL_FROM}' \
           --quiet
     waitFor: ['Push backend']
 
