@@ -33,8 +33,9 @@ export class CreateUserDto {
   @Length(2, 100)
   userName: string;
 
-  // Same strength rules as self-registration; omit to have the server
-  // generate one (returned once in the response for the admin to hand over).
+  // Same strength rules as self-registration; omit to email the new staff
+  // member an invite (set-password link) instead — the account is unusable
+  // until they consume it, which also verifies the email for Google sign-in.
   @IsOptional()
   @IsString()
   @MinLength(8)

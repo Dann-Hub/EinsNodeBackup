@@ -9,6 +9,7 @@ import { PermissionsModule } from './auth/permissions.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
+import { MailModule } from './mail/mail.module';
 import { StorageModule } from './storage/storage.module';
 import { AuditLogsModule } from './audit-logs/audit-logs.module';
 import { AuthModule } from './auth/auth.module';
@@ -41,6 +42,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 
     // 2. Core / Infrastructure
     PrismaModule,
+    MailModule,
     StorageModule,
     AuthModule,
     PermissionsModule,

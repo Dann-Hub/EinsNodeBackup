@@ -12,10 +12,11 @@ import { JwtService } from '@nestjs/jwt';
 import { OAuth2Client } from 'google-auth-library';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
+import { MailService } from '../mail/mail.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import * as crypto from 'crypto';
-import { Gender, Prisma } from '@prisma/client';
+import { Gender, Prisma, UserRole } from '@prisma/client';
 import { determineMemberCategory } from '../common/member-category';
 
 import {
@@ -35,6 +36,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly mail: MailService,
   ) {}
 
   private mapGender(genderStr: string): Gender {
@@ -304,9 +306,27 @@ export class AuthService {
             'This account is linked to a different Google account.',
           );
         }
+        // Staff accounts (PATRON/ADMIN/SUPER_ADMIN) are created by an admin
+        // typing an email — a typo there must not hand a staff session to
+        // whoever owns the mistyped address. Only auto-link staff once
+        // they've proven mailbox ownership (consumed their emailed
+        // invite/reset token). Members typed their own email at
+        // registration, so Google's email_verified is proof enough.
+        if (byEmail.role !== UserRole.MEMBER && !byEmail.emailVerifiedAt) {
+          this.logger.warn(
+            `Google sign-in blocked for unverified staff account: ${email}`,
+          );
+          throw new UnauthorizedException(
+            'Please set your password using your invite email before signing in with Google.',
+          );
+        }
         user = await this.prisma.user.update({
           where: { id: byEmail.id },
-          data: { googleId: payload.sub },
+          // Google attests the email is verified, so record that too.
+          data: {
+            googleId: payload.sub,
+            emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date(),
+          },
         });
         this.logger.log(`Google account linked for user: ${user.email}`);
       }
@@ -369,6 +389,21 @@ export class AuthService {
 
     this.logger.log(`Password reset token generated for user: ${user.email}`);
 
+    const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000';
+    const resetUrl = `${frontendUrl}/reset-password?token=${resetToken}`;
+    const sent = await this.mail.send(
+      user.email,
+      'Reset your GESA-UENR password',
+      `<p>Hello${user.userName ? ` ${user.userName}` : ''},</p>
+       <p>We received a request to reset your GESA-UENR password. The link below is valid for 1 hour:</p>
+       <p><a href="${resetUrl}">Reset your password</a></p>
+       <p>If you didn't request this, you can safely ignore this email.</p>`,
+    );
+    if (!sent && process.env.NODE_ENV !== 'production') {
+      // Dev convenience only — never log live reset links in production.
+      this.logger.log(`Password reset link (mail not configured): ${resetUrl}`);
+    }
+
     return { message: 'If an account exists, a reset link has been sent.' };
   }
 
@@ -394,6 +429,10 @@ export class AuthService {
         password: hashedPassword,
         resetToken: null,
         resetTokenExpiry: null,
+        // Consuming a token that was emailed to this address proves the
+        // user controls the mailbox — this is what activates staff invites
+        // (and unlocks Google sign-in auto-linking for staff).
+        emailVerifiedAt: new Date(),
       },
     });
 

@@ -11,6 +11,7 @@ import * as bcrypt from 'bcrypt';
 import { Prisma } from '@prisma/client';
 import { AuthService } from './auth.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { MailService } from '../mail/mail.service';
 import { RegisterDto } from './dto/register.dto';
 
 describe('AuthService', () => {
@@ -27,6 +28,7 @@ describe('AuthService', () => {
     $transaction: jest.Mock;
   };
   let jwtService: { signAsync: jest.Mock };
+  let mail: { send: jest.Mock };
 
   let passwordHash: string;
   const PASSWORD = 'correct-horse-battery';
@@ -50,9 +52,11 @@ describe('AuthService', () => {
       $transaction: jest.fn(),
     };
     jwtService = { signAsync: jest.fn().mockResolvedValue('signed-jwt') };
+    mail = { send: jest.fn().mockResolvedValue(true) };
     service = new AuthService(
       prisma as unknown as PrismaService,
       jwtService as unknown as JwtService,
+      mail as unknown as MailService,
     );
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -361,6 +365,7 @@ describe('AuthService', () => {
       userName: 'Kofi Mensah',
       memberId: 'member-1',
       googleId: null,
+      emailVerifiedAt: null,
       ...overrides,
     });
 
@@ -477,7 +482,47 @@ describe('AuthService', () => {
       });
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: 'user-1' },
-        data: { googleId: 'google-sub-1' },
+        // Google attests the email, so the link also marks it verified.
+        data: { googleId: 'google-sub-1', emailVerifiedAt: expect.any(Date) },
+      });
+    });
+
+    it('blocks email auto-link for staff accounts that never verified their email', async () => {
+      // An admin typo'd the email at Add Staff: the mistyped address's owner
+      // must not be able to claim the PATRON account via Google sign-in.
+      mockVerifiedToken(tokenPayload());
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.findFirst.mockResolvedValue(
+        storedUser({ role: 'PATRON', emailVerifiedAt: null }),
+      );
+
+      await expect(service.googleLogin('cred')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('auto-links staff once their email is verified (invite consumed)', async () => {
+      mockVerifiedToken(tokenPayload());
+      prisma.user.findUnique.mockResolvedValue(null);
+      const verifiedAt = new Date('2026-07-01T00:00:00Z');
+      prisma.user.findFirst.mockResolvedValue(
+        storedUser({ role: 'PATRON', emailVerifiedAt: verifiedAt }),
+      );
+      prisma.user.update.mockResolvedValue(
+        storedUser({
+          role: 'PATRON',
+          googleId: 'google-sub-1',
+          emailVerifiedAt: verifiedAt,
+        }),
+      );
+
+      const result = await service.googleLogin('cred');
+
+      expect(result.status).toBe('ok');
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user-1' },
+        data: { googleId: 'google-sub-1', emailVerifiedAt: verifiedAt },
       });
     });
 
@@ -526,6 +571,7 @@ describe('AuthService', () => {
 
       expect(result.message).toMatch(/If an account exists/);
       expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(mail.send).not.toHaveBeenCalled();
     });
 
     it('stores a reset token with an expiry for known emails', async () => {
@@ -546,6 +592,13 @@ describe('AuthService', () => {
       expect(updateArgs.data.resetToken).toEqual(expect.any(String));
       expect(updateArgs.data.resetTokenExpiry.getTime()).toBeGreaterThan(
         Date.now(),
+      );
+
+      // The reset link is emailed and carries the stored token.
+      const [to, , html] = mail.send.mock.calls[0] as [string, string, string];
+      expect(to).toBe('kofi@example.com');
+      expect(html).toContain(
+        `/reset-password?token=${updateArgs.data.resetToken}`,
       );
     });
   });
@@ -571,6 +624,8 @@ describe('AuthService', () => {
       const updateArgs = prisma.user.update.mock.calls[0][0];
       expect(updateArgs.data.resetToken).toBeNull();
       expect(updateArgs.data.resetTokenExpiry).toBeNull();
+      // Consuming an emailed token proves mailbox ownership.
+      expect(updateArgs.data.emailVerifiedAt).toEqual(expect.any(Date));
       expect(updateArgs.data.password).not.toBe('newpass1');
       await expect(
         bcrypt.compare('newpass1', updateArgs.data.password),

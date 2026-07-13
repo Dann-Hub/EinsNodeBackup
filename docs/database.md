@@ -30,6 +30,7 @@ Login/account record — separate from `Member` (the person/student record it op
 | `resetToken` | String? | temporary password-reset code |
 | `resetTokenExpiry` | DateTime? | reset token validity window |
 | `googleId` | String? | `@unique` — Google ID-token `sub`, linked on first "Sign in with Google" (stable across Google email changes) |
+| `emailVerifiedAt` | DateTime? | set when mailbox ownership is proven (emailed invite/reset token consumed, or Google attests the email); gates Google auto-link for staff accounts |
 | `memberId` | String? | `@unique` FK → `Member.id` |
 | `photoUrl` | String? | GCS URL |
 | `createdAt` / `updatedAt` | DateTime | auto |
