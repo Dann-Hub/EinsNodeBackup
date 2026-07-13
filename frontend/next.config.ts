@@ -21,6 +21,9 @@ const nextConfig: NextConfig = {
         root: path.join(__dirname, '..'),
     },
     images: {
+        // Next 16 only serves the qualities listed here (default: just 75).
+        // 65 is used for the hero slides — PSI flags them as undercompressed.
+        qualities: [65, 75],
         remotePatterns: [
             {
                 // Member/leadership/hero photos are uploaded to Google Cloud

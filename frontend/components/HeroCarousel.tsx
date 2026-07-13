@@ -9,12 +9,27 @@ const ADVANCE_MS = 6000;
 export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  // Don't auto-advance until the page has fully loaded: on slow connections
+  // the carousel would otherwise swap slides mid-load, making a later,
+  // unpreloaded slide the LCP element (PSI measured a 4.5s mobile LCP from
+  // exactly this — the preload only covers slide 1).
+  const [pageLoaded, setPageLoaded] = useState(false);
 
   useEffect(() => {
-    if (paused || slides.length <= 1) return;
+    if (document.readyState === 'complete') {
+      setPageLoaded(true);
+      return;
+    }
+    const onLoad = () => setPageLoaded(true);
+    window.addEventListener('load', onLoad);
+    return () => window.removeEventListener('load', onLoad);
+  }, []);
+
+  useEffect(() => {
+    if (!pageLoaded || paused || slides.length <= 1) return;
     const timer = setInterval(() => setIndex((i) => (i + 1) % slides.length), ADVANCE_MS);
     return () => clearInterval(timer);
-  }, [paused, slides.length]);
+  }, [pageLoaded, paused, slides.length]);
 
   if (slides.length === 0) return null;
 
@@ -43,6 +58,7 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
               fill
               sizes="(max-width: 860px) 100vw, 50vw"
               className="object-cover"
+              quality={65}
               priority={i === 0}
               fetchPriority={i === 0 ? 'high' : undefined}
             />
@@ -63,8 +79,13 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
               type="button"
               aria-label={`Show slide ${i + 1}`}
               onClick={() => setIndex(i)}
-              className="h-[7px] w-[7px] rounded-full transition-colors"
-              style={{ background: i === index ? '#fff' : 'rgba(255,255,255,0.45)' }}
+              // 25px hit area (a11y target-size) with the visible dot kept at
+              // 7px via content-box clipping.
+              className="h-[25px] w-[25px] rounded-full p-[9px] transition-colors"
+              style={{
+                background: i === index ? '#fff' : 'rgba(255,255,255,0.45)',
+                backgroundClip: 'content-box',
+              }}
             />
           ))}
         </div>

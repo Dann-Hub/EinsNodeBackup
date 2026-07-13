@@ -36,7 +36,7 @@ export default function GalleryTiles({
             <span className="mt-4 block text-[13px] font-bold uppercase tracking-[0.16em] text-[oklch(24%_0.01_80)]">
               {c.title}
             </span>
-            <span className="mt-1 block text-[10.5px] uppercase tracking-[0.16em] text-[oklch(60%_0.01_80)]">
+            <span className="mt-1 block text-[10.5px] uppercase tracking-[0.16em] text-[oklch(46%_0.01_80)]">
               {date ? `${date} · ` : ''}
               {c.photoCount} photo{c.photoCount === 1 ? '' : 's'}
             </span>

@@ -86,7 +86,7 @@ export default function CollectionGallery({
           <h2 className="text-[15px] font-bold uppercase tracking-[0.2em] text-[oklch(24%_0.01_80)]">
             {title}
           </h2>
-          <p className="mt-1.5 text-[10.5px] uppercase tracking-[0.18em] text-[oklch(60%_0.01_80)]">
+          <p className="mt-1.5 text-[10.5px] uppercase tracking-[0.18em] text-[oklch(46%_0.01_80)]">
             GESA UENR
           </p>
         </div>
