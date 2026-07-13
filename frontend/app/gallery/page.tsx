@@ -44,7 +44,7 @@ export default async function GalleryPage() {
                   {c.title}
                 </span>
                 {date && (
-                  <span className="mt-2 block text-center text-[10.5px] uppercase tracking-[0.18em] text-[oklch(60%_0.01_80)]">
+                  <span className="mt-2 block text-center text-[10.5px] uppercase tracking-[0.18em] text-[oklch(46%_0.01_80)]">
                     {date}
                   </span>
                 )}

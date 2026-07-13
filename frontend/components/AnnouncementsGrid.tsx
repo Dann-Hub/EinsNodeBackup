@@ -23,7 +23,7 @@ export default function AnnouncementsGrid({ items }: { items: Announcement[] }) 
             key={item.text}
             className="rounded-[12px] border border-[oklch(90%_0.01_80)] bg-white p-[26px] transition-shadow hover:shadow-[0_14px_30px_-22px_rgba(40,20,10,0.4)]"
           >
-            <div className="mb-[14px] text-[11.5px] font-bold uppercase tracking-[0.08em] text-[oklch(58%_0.01_80)]">
+            <div className="mb-[14px] text-[11.5px] font-bold uppercase tracking-[0.08em] text-[oklch(46%_0.01_80)]">
               {item.date}
             </div>
             <div className="text-[17px] font-semibold leading-[1.35] text-[oklch(22%_0.01_80)]">{item.text}</div>
