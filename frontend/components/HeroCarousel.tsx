@@ -44,6 +44,7 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
               sizes="(max-width: 860px) 100vw, 50vw"
               className="object-cover"
               priority={i === 0}
+              fetchPriority={i === 0 ? 'high' : undefined}
             />
           ) : (
             <span className="font-mono text-[13px] tracking-[0.05em] text-[oklch(45%_0.02_85)]">{slide.caption}</span>

@@ -46,7 +46,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (!response.ok) return null;
 
-        const userData = await response.json();
+        // Anonymous callers get 200 with an empty body (see backend
+        // auth.controller getProfile) — that's "not logged in", not an error.
+        const text = await response.text();
+        if (!text) return null;
+        const userData = JSON.parse(text);
+        if (!userData?.id && !userData?.sub) return null;
 
         // FIX: If the backend returns 'sub' instead of 'id' (from the JWT payload), map it safely!
         return {

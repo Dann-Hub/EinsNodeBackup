@@ -57,6 +57,13 @@ export const metadata: Metadata = {
     },
 };
 
+// Origins the page talks to on first load beyond its own: the API (session
+// probe + client data fetches) and Google's image CDN (gallery/spotlight
+// photos redirect there). React hoists these <link>s into <head>.
+const API_ORIGIN = process.env.NEXT_PUBLIC_BACKEND_API_URL
+    ? new URL(process.env.NEXT_PUBLIC_BACKEND_API_URL).origin
+    : null;
+
 export default function RootLayout({
                                        children,
                                    }: {
@@ -64,6 +71,8 @@ export default function RootLayout({
 }) {
     return (
         <html lang="en">
+        {API_ORIGIN && <link rel="preconnect" href={API_ORIGIN} crossOrigin="use-credentials" />}
+        <link rel="preconnect" href="https://lh3.googleusercontent.com" />
         {/* The flex layout ensures the Header is at the top,
         the main content expands to fill the middle,
         and the Footer is locked to the bottom.

@@ -17,6 +17,7 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import type { Response } from 'express';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { OptionalJwtAuthGuard } from './optional-jwt-auth.guard';
 import { Public } from './public.decorator';
 import { CurrentUser } from './current-user.decorator';
 import type { AuthUser } from './interfaces/auth-user.interface';
@@ -160,9 +161,14 @@ export class AuthController {
   // Returns the decoded token identity PLUS the caller's effective
   // permissions/current positions (resolved from the DB, not the JWT) so the
   // frontend can gate its UI. Backend guards remain the real enforcement.
+  // Optional auth (not JwtAuthGuard): every anonymous visitor probes this on
+  // page load, and a 401 here is just console noise — answer 200 with an
+  // empty body instead so "not logged in" is a normal response, not an error.
+  @Public()
   @Get('me')
-  @UseGuards(JwtAuthGuard)
-  async getProfile(@CurrentUser() user: AuthUser) {
+  @UseGuards(OptionalJwtAuthGuard)
+  async getProfile(@CurrentUser() user: AuthUser | null) {
+    if (!user) return null;
     const access = await this.permissionsService.getEffectiveAccess(user);
     return {
       ...user,
