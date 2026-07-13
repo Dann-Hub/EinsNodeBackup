@@ -10,27 +10,21 @@ survives Google email changes). No account → `signup_required`: the frontend s
 user to `/register` pre-filled with the verified name/email; registration stays
 identifier-based with all its anti-takeover checks (`User.password` stays non-nullable).
 
-Remaining — everything below is Google Cloud Console + config, no code:
+Decision: sign-in **reuses the existing Drive OAuth client** (`_GOOGLE_SIGNIN_CLIENT_ID`
+in `cloudbuild.yaml` is set to it, and it's kept as a separate substitution so a
+dedicated client can be swapped in later). Local `.env`s are filled; the o3 preview DB
+migration (`User.googleId`) is applied.
 
-### Google Cloud Console
-- [ ] Create a **new "Web application" OAuth client** just for sign-in (keeps its consent
-      screen clear of the Drive client's `drive.readonly` verification baggage). Add
-      **Authorized JavaScript origins**: `http://localhost:3000`,
-      `https://www.gesauenr.com`, `https://gesauenr.com`, and the preview frontend origin
+Remaining — all Google Cloud Console / gcloud, no code:
+
+- [ ] On the OAuth client, add **Authorized JavaScript origins**:
+      `http://localhost:3000`, `https://www.gesauenr.com`, `https://gesauenr.com`, and
+      the preview frontend origin
       `https://einsnode-frontend-o3-586789243327.europe-west1.run.app`. No redirect URI
       needed for the ID-token flow.
-- [ ] If the consent screen is still in **Testing**, only listed test users can sign
-      in — publish it. Sign-in scopes (`openid email profile`) are non-sensitive, so
-      publishing a sign-in-only client doesn't trigger heavy verification.
-
-### Config once the client exists
-- [ ] Put the client id into `_GOOGLE_SIGNIN_CLIENT_ID` in `cloudbuild.yaml` (it feeds
-      both the frontend build arg `NEXT_PUBLIC_GOOGLE_SIGNIN_CLIENT_ID` and the backend
-      env `GOOGLE_SIGNIN_CLIENT_ID`; while empty, the button is hidden and the endpoint
-      returns 503). The frontend image must be **rebuilt**, not just redeployed.
-- [ ] Set `GOOGLE_SIGNIN_CLIENT_ID` on the preview backend service
-      (`einsnode-backend-o3`) — preview deploys pass only `--image` and keep env as-is.
-- [ ] Run the migration out-of-band before deploying:
-      `prisma migrate deploy` (adds nullable unique `User.googleId`).
-- [ ] Local dev: `GOOGLE_SIGNIN_CLIENT_ID` in `backend/.env`,
-      `NEXT_PUBLIC_GOOGLE_SIGNIN_CLIENT_ID` in `frontend/.env.local`.
+- [ ] If the consent screen is in **Testing**, only listed test users can sign in.
+- [ ] Set `GOOGLE_SIGNIN_CLIENT_ID` on the preview backend service (preview deploys pass
+      only `--image` and keep env as-is):
+      `gcloud run services update einsnode-backend-o3 --region=europe-west1 --update-env-vars=GOOGLE_SIGNIN_CLIENT_ID=586789243327-1a8lepopf0sni64idaf195t32ueb90dt.apps.googleusercontent.com`
+- [ ] Before this merges to **main**: run `prisma migrate deploy` against the prod DB
+      (adds nullable unique `User.googleId`) ahead of the deploy.
