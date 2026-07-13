@@ -4,7 +4,6 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
-  IsStrongPassword,
   Length,
   MinLength,
 } from 'class-validator';
@@ -33,18 +32,12 @@ export class CreateUserDto {
   @Length(2, 100)
   userName: string;
 
-  // Same strength rules as self-registration; omit to email the new staff
-  // member an invite (set-password link) instead — the account is unusable
-  // until they consume it, which also verifies the email for Google sign-in.
+  // Same rules as self-registration; omit to email the new staff member an
+  // invite (set-password link) instead — the account is unusable until they
+  // consume it, which also verifies the email for Google sign-in.
   @IsOptional()
   @IsString()
-  @MinLength(8)
-  @IsStrongPassword({
-    minLowercase: 1,
-    minUppercase: 1,
-    minNumbers: 1,
-    minSymbols: 1,
-  })
+  @MinLength(8, { message: 'Password must be at least 8 characters long.' })
   password?: string;
 
   @IsOptional()

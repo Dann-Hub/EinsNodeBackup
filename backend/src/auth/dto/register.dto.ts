@@ -5,7 +5,6 @@ import {
   IsOptional,
   IsNumber,
   MinLength,
-  IsStrongPassword,
   ValidateNested,
 } from 'class-validator';
 import { Transform, TransformFnParams, Type } from 'class-transformer';
@@ -50,14 +49,7 @@ export class RegisterDto {
 
   @IsString()
   @IsNotEmpty()
-  @MinLength(8)
-  @IsStrongPassword({
-    minLength: 8,
-    minLowercase: 1,
-    minUppercase: 1,
-    minNumbers: 1,
-    minSymbols: 1,
-  })
+  @MinLength(8, { message: 'Password must be at least 8 characters long.' })
   password: string;
 
   @IsNotEmpty()

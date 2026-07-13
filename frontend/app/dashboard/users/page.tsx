@@ -518,7 +518,8 @@ export default function UsersPage() {
                                             type="password"
                                             value={staffForm.password}
                                             onChange={(e) => setStaffForm({ ...staffForm, password: e.target.value })}
-                                            placeholder="Blank = email invite"
+                                            placeholder="Blank = email invite (min 8 chars)"
+                                            minLength={staffForm.password ? 8 : undefined}
                                             className="mt-1.5 w-full bg-card border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all"
                                         />
                                     </label>
