@@ -26,13 +26,13 @@ substitutions:
   # Secret Manager (einsnode-google-client-secret-prod), set below.
   _GOOGLE_CLIENT_ID: 586789243327-1a8lepopf0sni64idaf195t32ueb90dt.apps.googleusercontent.com
   _GOOGLE_REDIRECT_URI: https://api.gesauenr.com/api/auth/google/callback
-  # "Sign in with Google" uses a separate OAuth client (openid/email/profile
-  # only, so its consent screen stays clear of drive.readonly verification).
-  # Empty until that client exists in Google Cloud Console — while empty, the
-  # frontend hides the button and the backend returns 503 for POST /auth/google.
+  # "Sign in with Google" reuses the Drive OAuth client above (sign-in only
+  # requests openid/email/profile; the client needs the frontend origins under
+  # Authorized JavaScript origins). Kept as its own substitution so a dedicated
+  # sign-in client can be swapped in later without touching the Drive flow.
   # The same value is baked into the frontend bundle AND set on the backend
   # (it verifies the ID token's audience), so both must come from here.
-  _GOOGLE_SIGNIN_CLIENT_ID: ''
+  _GOOGLE_SIGNIN_CLIENT_ID: 586789243327-1a8lepopf0sni64idaf195t32ueb90dt.apps.googleusercontent.com
   # Photo uploads (member photos, hero images) go to this GCS bucket.
   # --set-env-vars/--set-secrets REPLACE the whole env on deploy, so every
   # var the service needs must be listed here or it silently disappears.
