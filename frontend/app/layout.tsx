@@ -72,9 +72,10 @@ export const metadata: Metadata = {
 // Origins the page talks to on first load beyond its own: the API (session
 // probe + client data fetches) and Google's image CDN (gallery/spotlight
 // photos redirect there). React hoists these <link>s into <head>.
-const API_ORIGIN = process.env.NEXT_PUBLIC_BACKEND_API_URL
-    ? new URL(process.env.NEXT_PUBLIC_BACKEND_API_URL).origin
-    : null;
+// Local dev sets a relative URL (/api, same-origin proxy) — no preconnect
+// needed there, and new URL() would throw on it.
+const apiUrl = process.env.NEXT_PUBLIC_BACKEND_API_URL;
+const API_ORIGIN = apiUrl && URL.canParse(apiUrl) ? new URL(apiUrl).origin : null;
 
 export default function RootLayout({
                                        children,
