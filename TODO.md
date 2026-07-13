@@ -26,7 +26,7 @@ Remaining — all Google Cloud Console / gcloud, no code:
 - [ ] Before this merges to **main**: run `prisma migrate deploy` against the prod DB
       (adds nullable unique `User.googleId` + `User.emailVerifiedAt`) ahead of the deploy.
 
-## Staff invite emails (MailService / Resend)
+## Staff invite emails (MailService / Brevo)
 
 **Code shipped** — `POST /users` without a password now emails the new staff member a
 7-day set-password invite instead of returning a generated password. Consuming it (or
@@ -36,13 +36,14 @@ a stranger. Forgot-password links are emailed too (previously only `console.log`
 Unconfigured mail = logged no-op; the Add Staff UI warns when the invite couldn't send.
 
 Config to make sending real:
-- [ ] Resend: add + verify a sending domain for the project (the account currently has
-      only `notify.ofori.dev`, status *partially_failed* — a `gesauenr.com` sender,
-      e.g. `no-reply@mail.gesauenr.com`, is strongly preferred for deliverability).
-- [ ] Create a Resend API key; set locally in `backend/.env`:
-      `RESEND_API_KEY=...` and `MAIL_FROM="GESA-UENR <no-reply@mail.gesauenr.com>"`.
-- [ ] Cloud Run: add the key to Secret Manager (e.g. `einsnode-resend-api-key-prod`),
-      then in `cloudbuild.yaml` append `RESEND_API_KEY=einsnode-resend-api-key-prod:latest`
+- [ ] Brevo: authenticate the `gesauenr.com` domain (Settings → Senders & Domains →
+      Domains adds the DKIM/SPF/DMARC DNS records) and add the sender
+      `GESA-UENR <no-reply@gesauenr.com>`. Single-sender verification works for
+      quick testing but has poor deliverability — prefer full domain auth.
+- [ ] Create a Brevo API key (SMTP & API → API keys); set locally in `backend/.env`:
+      `BREVO_API_KEY=...` and `MAIL_FROM="GESA-UENR <no-reply@gesauenr.com>"`.
+- [ ] Cloud Run: add the key to Secret Manager (e.g. `einsnode-brevo-api-key-prod`),
+      then in `cloudbuild.yaml` append `BREVO_API_KEY=einsnode-brevo-api-key-prod:latest`
       to the backend deploy's `--set-secrets` and `MAIL_FROM` to its `--set-env-vars`
       (do this only once the secret exists, or main deploys will fail). Set both on
       `einsnode-backend-o3` manually for the preview.
