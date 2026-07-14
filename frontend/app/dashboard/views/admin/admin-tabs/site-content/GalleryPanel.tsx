@@ -22,6 +22,8 @@ interface GalleryCollection {
     coverImageUrl: string | null;
     published: boolean;
     sortOrder: number;
+    driveFolderId: string | null;
+    driveFolderName: string | null;
     photoCount: number;
 }
 
@@ -37,8 +39,8 @@ interface SourceDraft {
 }
 
 // An authorization that came back from /gallery/source/callback, being
-// finished in this session (Drive: pick photos in the Picker, then import;
-// Photos: wait for the hosted pick, then import).
+// finished in this session (Drive: open the Picker; Photos: wait for the
+// hosted pick, then import).
 interface SourceFlow {
     kind: SourceKind;
     pendingId: string;
@@ -60,15 +62,12 @@ const DRAFT_KEY = 'galleryPendingDraft';
 // --- Minimal Google Picker typings (the widget is loaded at runtime) ------
 
 interface PickerDocsView {
-    setIncludeFolders(include: boolean): PickerDocsView;
+    setSelectFolderEnabled(enabled: boolean): PickerDocsView;
     setMimeTypes(mimeTypes: string): PickerDocsView;
-    setOwnedByMe(ownedByMe: boolean): PickerDocsView;
-    setLabel?: (label: string) => PickerDocsView;
 }
 
 interface PickerBuilder {
     addView(view: PickerDocsView): PickerBuilder;
-    enableFeature(feature: unknown): PickerBuilder;
     setOAuthToken(token: string): PickerBuilder;
     setDeveloperKey(key: string): PickerBuilder;
     setAppId(appId: string): PickerBuilder;
@@ -79,8 +78,7 @@ interface PickerBuilder {
 interface PickerNamespace {
     PickerBuilder: new () => PickerBuilder;
     DocsView: new (viewId?: unknown) => PickerDocsView;
-    ViewId: { DOCS_IMAGES: unknown };
-    Feature: { MULTISELECT_ENABLED: unknown };
+    ViewId: { FOLDERS: unknown };
     Response: { ACTION: string; DOCUMENTS: string };
     Action: { PICKED: string; CANCEL: string };
     Document: { ID: string; NAME: string };
@@ -203,21 +201,21 @@ export default function GalleryPanel() {
         setSourceFlow(null);
     }, []);
 
-    // Imports the picked Drive photos (into a new or existing collection).
+    // Creates (or re-links) the Drive collection once a folder was picked.
     const submitDrivePick = useCallback(
-        async (flow: SourceFlow, fileIds: string[]) => {
-            setSourceFlow((prev) => (prev ? { ...prev, importing: true } : prev));
-            const isExisting = Boolean(flow.draft.collectionId);
-            const url = isExisting
+        async (flow: SourceFlow, folderId: string, folderName: string) => {
+            const isRebind = Boolean(flow.draft.collectionId);
+            const url = isRebind
                 ? `${API_BASE}/collections/${flow.draft.collectionId}/drive`
                 : `${API_BASE}/collections/drive`;
-            const body = isExisting
-                ? { pendingId: flow.pendingId, fileIds }
+            const body = isRebind
+                ? { pendingId: flow.pendingId, driveFolderId: folderId, driveFolderName: folderName }
                 : {
                       title: flow.draft.title,
                       ...(flow.draft.eventDate && { eventDate: flow.draft.eventDate }),
                       pendingId: flow.pendingId,
-                      fileIds,
+                      driveFolderId: folderId,
+                      driveFolderName: folderName,
                   };
             const res = await fetch(url, {
                 method: 'POST',
@@ -227,12 +225,12 @@ export default function GalleryPanel() {
             });
             if (!res.ok) {
                 const resBody = await res.json().catch(() => null);
-                throw new Error(resBody?.message || `Error ${res.status}: Import failed`);
+                throw new Error(resBody?.message || `Error ${res.status}: Saving the folder failed`);
             }
-            const created = (await res.json()) as { imported: number; skipped: number };
             toast.success(
-                `Imported ${created.imported} photo${created.imported === 1 ? '' : 's'} from Drive` +
-                    (created.skipped ? ` (${created.skipped} skipped)` : ''),
+                isRebind
+                    ? 'Drive folder updated — photos load live from the new folder'
+                    : 'Collection created — photos load live from the Drive folder',
             );
             setNewTitle('');
             setNewDate('');
@@ -242,8 +240,8 @@ export default function GalleryPanel() {
         [fetchAll, finishSourceFlow],
     );
 
-    // Drive flow: fetch the short-lived Picker token and open the image
-    // Picker (multi-select) as soon as we're back from consent.
+    // Drive flow: fetch the short-lived Picker token and open the folder
+    // Picker as soon as we're back from consent.
     const openDrivePicker = useCallback(
         async (flow: SourceFlow) => {
             try {
@@ -254,38 +252,33 @@ export default function GalleryPanel() {
                 const pending = (await res.json()) as { accessToken: string; email: string | null };
 
                 const picker = await loadPickerApi();
-                // Two tabs: the admin's own images (folder navigation) and a
-                // flattened "shared with me" view — event photo folders are
-                // usually shared by whoever shot them.
-                const ownView = new picker.DocsView(picker.ViewId.DOCS_IMAGES)
-                    .setIncludeFolders(true);
-                ownView.setLabel?.('My Drive');
-                const sharedView = new picker.DocsView(picker.ViewId.DOCS_IMAGES)
-                    .setOwnedByMe(false)
-                    .setIncludeFolders(true);
-                sharedView.setLabel?.('Shared with me');
+                const view = new picker.DocsView(picker.ViewId.FOLDERS)
+                    .setSelectFolderEnabled(true)
+                    .setMimeTypes('application/vnd.google-apps.folder');
                 new picker.PickerBuilder()
-                    .addView(ownView)
-                    .addView(sharedView)
-                    .enableFeature(picker.Feature.MULTISELECT_ENABLED)
+                    .addView(view)
                     .setOAuthToken(pending.accessToken)
                     .setDeveloperKey(PICKER_API_KEY)
                     .setAppId(PICKER_APP_ID)
                     .setCallback((data) => {
                         const action = data[picker.Response.ACTION];
                         if (action === picker.Action.PICKED) {
-                            const docs = (data[picker.Response.DOCUMENTS] ?? []) as Array<
+                            const docs = data[picker.Response.DOCUMENTS] as Array<
                                 Record<string, string>
                             >;
-                            const fileIds = docs.map((doc) => doc[picker.Document.ID]).filter(Boolean);
-                            if (fileIds.length === 0) return;
-                            void submitDrivePick(flow, fileIds).catch((err: unknown) => {
-                                toast.error(err instanceof Error ? err.message : 'Import failed.');
+                            const doc = docs?.[0];
+                            if (!doc) return;
+                            void submitDrivePick(
+                                flow,
+                                doc[picker.Document.ID],
+                                doc[picker.Document.NAME] ?? 'Drive folder',
+                            ).catch((err: unknown) => {
+                                toast.error(
+                                    err instanceof Error ? err.message : 'Saving the folder failed.',
+                                );
                                 // Let the admin reopen the picker and retry.
                                 pickerOpenedFor.current = null;
-                                setSourceFlow((prev) =>
-                                    prev ? { ...prev, importing: false } : prev,
-                                );
+                                setSourceFlow((prev) => (prev ? { ...prev } : prev));
                             });
                         }
                     })
@@ -300,7 +293,7 @@ export default function GalleryPanel() {
     );
 
     useEffect(() => {
-        if (sourceFlow?.kind !== 'drive' || sourceFlow.error || sourceFlow.importing) return;
+        if (sourceFlow?.kind !== 'drive' || sourceFlow.error) return;
         const key = `${sourceFlow.pendingId}`;
         if (pickerOpenedFor.current === key) return;
         pickerOpenedFor.current = key;
@@ -486,15 +479,14 @@ export default function GalleryPanel() {
                 <ol className="text-xs text-ink-muted space-y-1.5 list-decimal list-inside">
                     <li>Give the collection a title (and event date), then choose a source below.</li>
                     <li>
-                        <strong>Google Drive</strong> — Google asks for your consent, then you pick the
-                        photos in a Drive picker. The site only ever sees the photos you pick, and they
-                        are imported once.
+                        <strong>Google Drive</strong> — Google asks for your consent, then you pick one
+                        folder. The site only ever sees that folder, and photos added to it later appear
+                        automatically.
                     </li>
                     <li>
                         <strong>Google Photos</strong> — you pick photos in Google Photos and they are
-                        imported once.
+                        imported once. Adding more later means picking again.
                     </li>
-                    <li>Adding more photos later means picking again (edit the collection).</li>
                 </ol>
             </div>
 
@@ -587,6 +579,18 @@ export default function GalleryPanel() {
                                         {c.eventDate ? ` · ${toDateInput(c.eventDate)}` : ''}
                                         {!c.published && ' · hidden'}
                                     </p>
+                                    {c.driveFolderId && (
+                                        <a
+                                            href={`https://drive.google.com/drive/folders/${c.driveFolderId}`}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy-900 hover:underline"
+                                        >
+                                            <HardDrive className="h-3 w-3" />
+                                            {c.driveFolderName ?? 'Drive folder'}
+                                            <ExternalLink className="h-2.5 w-2.5" />
+                                        </a>
+                                    )}
                                 </div>
                                 <div className="flex items-center gap-1 shrink-0">
                                     <button
@@ -635,11 +639,11 @@ export default function GalleryPanel() {
                             <X className="h-5 w-5" />
                         </button>
                         <h3 className="font-display text-lg font-bold text-ink mb-2">
-                            {sourceFlow.kind === 'drive' ? 'Pick photos in Google Drive' : 'Pick photos in Google Photos'}
+                            {sourceFlow.kind === 'drive' ? 'Pick a Drive folder' : 'Pick photos in Google Photos'}
                         </h3>
                         <p className="text-xs text-ink-muted mb-5">
                             {sourceFlow.draft.collectionId
-                                ? 'Adding photos to this collection.'
+                                ? 'Re-linking this collection.'
                                 : `For the new collection “${sourceFlow.draft.title}”.`}
                             {sourceFlow.email ? ` Authorized as ${sourceFlow.email}.` : ''}
                         </p>
@@ -649,9 +653,7 @@ export default function GalleryPanel() {
                         ) : sourceFlow.kind === 'drive' ? (
                             <div className="flex items-center gap-2 text-sm text-ink-muted mb-4">
                                 <Loader2 className="h-4 w-4 animate-spin" />
-                                {sourceFlow.importing
-                                    ? 'Importing photos — this can take a minute…'
-                                    : 'Opening the Google photo picker…'}
+                                Opening the Google folder picker…
                             </div>
                         ) : sourceFlow.importing ? (
                             <div className="flex items-center gap-2 text-sm text-ink-muted mb-4">
@@ -683,7 +685,7 @@ export default function GalleryPanel() {
                             </div>
                         )}
 
-                        {sourceFlow.kind === 'drive' && !sourceFlow.error && !sourceFlow.importing && (
+                        {sourceFlow.kind === 'drive' && !sourceFlow.error && (
                             <button
                                 onClick={() => {
                                     pickerOpenedFor.current = null;
@@ -691,7 +693,7 @@ export default function GalleryPanel() {
                                 }}
                                 className="w-full py-2.5 border border-line text-ink-muted rounded-md font-semibold text-xs hover:bg-panel-alt transition-all"
                             >
-                                Reopen the photo picker
+                                Reopen the folder picker
                             </button>
                         )}
                         {sourceFlow.kind === 'photos' && !sourceFlow.error && (
@@ -745,7 +747,7 @@ export default function GalleryPanel() {
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <label className={labelClass}>Photos</label>
+                                <label className={labelClass}>Drive folder</label>
                                 <button
                                     type="button"
                                     disabled={editColLoading}
@@ -758,10 +760,12 @@ export default function GalleryPanel() {
                                     className="w-full inline-flex items-center gap-2 justify-center border border-line text-ink-muted text-xs font-bold rounded-md px-4 py-2.5 hover:bg-panel-alt transition-all disabled:opacity-40"
                                 >
                                     <HardDrive className="h-3.5 w-3.5" />
-                                    Add photos from Google Drive
+                                    {editingCollection.driveFolderName
+                                        ? `Change folder (now “${editingCollection.driveFolderName}”)`
+                                        : 'Link a Drive folder'}
                                 </button>
                                 <p className="text-[11px] text-ink-faint">
-                                    Google will ask for consent again, then you pick the photos to import.
+                                    Google will ask for consent again, then you pick the folder.
                                 </p>
                             </div>
                             <div className="space-y-1.5">

@@ -330,7 +330,7 @@ their photos were imported once into GCS as ordinary `GalleryItem` rows.
 | `sortOrder` | Int | default `0` |
 | `driveFolderId` | String? | Drive folder the photos are listed live from (Drive-sourced only) |
 | `driveFolderName` | String? | folder name snapshot (shown in the admin panel) |
-| `driveRefreshToken` | String? | per-collection `drive.file` refresh token, granted when the admin picked the folder. **Never selected into an API response or audit snapshot** (see `collectionSelect` in `gallery.service.ts`); discarded (not revoked — revocation is per app↔account grant) when the collection is deleted or re-linked. |
+| `driveRefreshToken` | String? | per-collection `drive.file` refresh token, granted when the admin picked the folder. **Never selected into an API response or audit snapshot** (see `collectionSelect` in `gallery.service.ts`); revoked at Google when the collection is deleted or re-linked. |
 | `driveAccountEmail` | String? | which Google account authorized the folder (backend-only, same rule as the token) |
 | `items` | GalleryItem[] | uploaded/imported photos; cascade-deleted with the collection |
 | `createdAt` / `updatedAt` | DateTime | auto |

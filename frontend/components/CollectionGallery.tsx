@@ -101,11 +101,18 @@ export default function CollectionGallery({
           elementClassNames="columns-1 gap-1.5 sm:columns-2 lg:columns-3"
         >
           {photos.map((photo, i) => {
-            // Photos are GCS-hosted imports; downloads go through the
-            // backend proxy so the lightbox button saves instead of opening.
-            const gridSrc = photo.imageUrl;
-            const slideSrc = photo.imageUrl;
-            const downloadUrl = `${API_BASE}/gallery/download?src=${encodeURIComponent(photo.imageUrl)}`;
+            // Drive-proxied photos support resized thumbnails (?sz=) and a
+            // direct attachment mode (?download=1); other hosts go through
+            // the generic download proxy.
+            const isDrive = photo.imageUrl.includes('/gallery/drive/');
+            const gridSrc = isDrive ? `${photo.imageUrl}?sz=w800` : photo.imageUrl;
+            // Lightbox slides use a wide resized variant (served via a CDN
+            // redirect) — far faster than the multi-MB original, which stays
+            // reachable through the download button.
+            const slideSrc = isDrive ? `${photo.imageUrl}?sz=w2000` : photo.imageUrl;
+            const downloadUrl = isDrive
+              ? `${photo.imageUrl}?download=1`
+              : `${API_BASE}/gallery/download?src=${encodeURIComponent(photo.imageUrl)}`;
             return (
             <a
               key={`${photo.imageUrl}-${i}`}

@@ -13,9 +13,16 @@ import type { Request, Response } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { StorageService } from '../storage/storage.service';
+import {
+  DriveApiError,
+  DriveService,
+  type DriveFile,
+} from '../drive/drive.service';
 import { GoogleOauthService } from '../google-oauth/google-oauth.service';
-import { DriveImportService } from './drive-import.service';
-import { PhotosPickerService, durationToMs } from './photos-picker.service';
+import {
+  PhotosPickerService,
+  durationToMs,
+} from './photos-picker.service';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 
 import { CreateGalleryItemDto } from './dto/create-gallery-item.dto';
@@ -23,7 +30,7 @@ import { UpdateGalleryItemDto } from './dto/update-gallery-item.dto';
 import {
   CreateDriveCollectionDto,
   CreatePhotosCollectionDto,
-  DriveImportDto,
+  DriveSourceDto,
 } from './dto/create-gallery-collection.dto';
 import { UpdateGalleryCollectionDto } from './dto/update-gallery-collection.dto';
 
@@ -37,6 +44,10 @@ const collectionsOrder = [
   { createdAt: 'desc' as const },
 ];
 
+// Every collection field that may leave the backend. driveRefreshToken and
+// driveAccountEmail are deliberately absent — the schema promises they are
+// never selected into an API response or audit snapshot; only the internal
+// Drive read paths add them (and strip them again before returning).
 const collectionSelect = {
   id: true,
   title: true,
@@ -45,17 +56,19 @@ const collectionSelect = {
   coverImageUrl: true,
   published: true,
   sortOrder: true,
+  driveFolderId: true,
+  driveFolderName: true,
   createdAt: true,
   updatedAt: true,
 } as const;
 
 export type GallerySourceKind = 'drive' | 'photos';
 
-// A completed Google authorization waiting for its import. Held in memory
-// only: it is disposable (the admin just re-runs the authorize step),
-// single-process is fine for a low-traffic admin feature, and nothing
-// Google-related is ever persisted — photos are imported once into GCS and
-// the credential is discarded.
+// A completed Google authorization waiting for its collection. Held in
+// memory only: it is disposable (the admin just re-runs the authorize
+// step), single-process is fine for a low-traffic admin feature, and it
+// keeps refresh tokens out of any table until a Drive collection actually
+// stores one.
 interface PendingSource {
   kind: GallerySourceKind;
   accessToken: string;
@@ -70,9 +83,23 @@ interface PendingSource {
   pollIntervalMs?: number;
 }
 
-// Long enough to authorize, pick photos in Google's UI, and confirm — but
-// short enough that an abandoned credential dies quickly.
+// Long enough to authorize, pick photos in Google's hosted UI, and confirm
+// — but short enough that an abandoned credential dies quickly.
 const PENDING_TTL_MS = 30 * 60 * 1000;
+
+// Browser-facing path (relative to the API base) that proxies a Drive photo;
+// the frontend prefixes it with its own API base URL.
+const drivePhotoPath = (fileId: string) => `/gallery/drive/${fileId}`;
+
+// Maps a Drive file to the same shape as a GalleryItem row so the public
+// pages render both sources identically.
+const drivePhotoItem = (file: DriveFile, index: number) => ({
+  id: file.id,
+  caption: file.name.replace(/\.[^.]+$/, ''),
+  imageUrl: drivePhotoPath(file.id),
+  sortOrder: index,
+  source: 'drive' as const,
+});
 
 @Injectable()
 export class GalleryService {
@@ -84,8 +111,8 @@ export class GalleryService {
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
     private readonly storage: StorageService,
+    private readonly drive: DriveService,
     private readonly googleOauth: GoogleOauthService,
-    private readonly driveImport: DriveImportService,
     private readonly photosPicker: PhotosPickerService,
   ) {}
 
@@ -114,7 +141,7 @@ export class GalleryService {
   }
 
   // ---------------------------------------------------------------------
-  // Pending Google authorizations (the authorize → pick → import handoff)
+  // Pending Google authorizations (the authorize → pick → create handoff)
   // ---------------------------------------------------------------------
 
   private prunePendingSources(): void {
@@ -222,12 +249,39 @@ export class GalleryService {
   // Public reads
   // ---------------------------------------------------------------------
 
-  // PUBLIC: homepage gallery preview (flat list of photos)
+  // PUBLIC: homepage gallery preview — uploaded/imported items first, then
+  // photos pulled live from the newest published Drive-backed collections
   async findAll() {
-    return this.prisma.galleryItem.findMany({
+    const items = await this.prisma.galleryItem.findMany({
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
-      take: 12,
     });
+
+    const limit = 12;
+    if (items.length >= limit) return items;
+
+    const driveCollections = await this.prisma.galleryCollection.findMany({
+      where: { published: true, driveFolderId: { not: null } },
+      orderBy: collectionsOrder,
+      select: { driveFolderId: true, driveRefreshToken: true },
+      take: 3,
+    });
+
+    const drivePhotos: ReturnType<typeof drivePhotoItem>[] = [];
+    for (const c of driveCollections) {
+      if (items.length + drivePhotos.length >= limit) break;
+      if (!c.driveRefreshToken) continue;
+      const files = await this.drive.listImagesSafe(
+        c.driveFolderId!,
+        c.driveRefreshToken,
+      );
+      drivePhotos.push(
+        ...files
+          .slice(0, limit - items.length - drivePhotos.length)
+          .map(drivePhotoItem),
+      );
+    }
+
+    return [...items, ...drivePhotos];
   }
 
   // PUBLIC: proxies a gallery photo with Content-Disposition: attachment so
@@ -289,18 +343,113 @@ export class GalleryService {
     Readable.fromWeb(upstream.body as WebReadableStream).pipe(res);
   }
 
-  // Resolves cover + photo count for a collection row.
-  private collectionSummary<
+  // A Drive file is only served if it lives in one of the linked collection
+  // folders — this keeps the photo proxy from becoming an open Drive proxy.
+  // Returns the owning collection's credential along with the file.
+  private async findDriveFile(
+    fileId: string,
+  ): Promise<{ file: DriveFile; refreshToken: string } | null> {
+    const collections = await this.prisma.galleryCollection.findMany({
+      where: { driveFolderId: { not: null } },
+      select: { driveFolderId: true, driveRefreshToken: true },
+    });
+    for (const c of collections) {
+      if (!c.driveRefreshToken) continue;
+      const files = await this.drive.listImagesSafe(
+        c.driveFolderId!,
+        c.driveRefreshToken,
+      );
+      const hit = files.find((f) => f.id === fileId);
+      if (hit) return { file: hit, refreshToken: c.driveRefreshToken };
+    }
+    return null;
+  }
+
+  // PUBLIC: streams a photo out of a linked Drive folder. `width` serves a
+  // resized thumbnail (falling back to the original bytes), `download` adds
+  // Content-Disposition: attachment for the lightbox download button.
+  async streamDrivePhoto(
+    fileId: string,
+    opts: { width?: number; download?: boolean },
+    res: Response,
+  ) {
+    if (!/^[\w-]{10,}$/.test(fileId)) {
+      throw new BadRequestException('Invalid photo id');
+    }
+    const found = await this.findDriveFile(fileId);
+    if (!found) {
+      throw new NotFoundException('Unknown gallery photo');
+    }
+    const { file, refreshToken } = found;
+
+    const width = opts.width
+      ? Math.min(2400, Math.max(100, Math.floor(opts.width)))
+      : undefined;
+
+    // Sized requests: send the browser straight to Google's CDN instead of
+    // proxying the bytes through this process — that's the difference
+    // between one Node instance streaming 600 grid thumbnails and the
+    // browser fetching them from lh3.googleusercontent.com in parallel.
+    // The signed link is short-lived, but the redirect is minted from the
+    // listing cache (5-min TTL), so the target is always fresh; cache the
+    // redirect itself no longer than that.
+    if (width && !opts.download) {
+      const sized = this.drive.sizedThumbnailUrl(file, width);
+      if (sized) {
+        res.setHeader('Cache-Control', 'public, max-age=300');
+        res.redirect(sized);
+        return;
+      }
+    }
+
+    let upstream: Awaited<ReturnType<DriveService['fetchFileMedia']>>;
+    try {
+      upstream = await this.drive.fetchFileMedia(fileId, refreshToken);
+    } catch (err) {
+      this.logger.error(`Drive photo fetch failed: ${String(err)}`);
+      throw new BadGatewayException(
+        'Could not fetch the photo from Google Drive',
+      );
+    }
+
+    res.setHeader(
+      'Content-Type',
+      upstream.headers.get('content-type') ?? file.mimeType ?? 'image/jpeg',
+    );
+    const length = upstream.headers.get('content-length');
+    if (length) res.setHeader('Content-Length', length);
+    // Originals are effectively immutable per fileId — cache a day.
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    if (opts.download) {
+      const safe = file.name.replace(/[^\w.\- ]/g, '').trim() || 'photo.jpg';
+      res.setHeader('Content-Disposition', `attachment; filename="${safe}"`);
+    }
+    Readable.fromWeb(upstream.body as WebReadableStream).pipe(res);
+  }
+
+  // Resolves cover + photo count for a collection, folding in the live Drive
+  // listing when the collection is folder-backed. Strips the credential the
+  // caller had to select for the listing.
+  private async collectionSummary<
     T extends {
+      driveFolderId: string | null;
+      driveRefreshToken: string | null;
       coverImageUrl: string | null;
       items: { imageUrl: string }[];
       _count: { items: number };
     },
-  >({ items, _count, ...c }: T) {
+  >({ items, _count, driveRefreshToken, ...c }: T) {
+    const driveFiles =
+      c.driveFolderId && driveRefreshToken
+        ? await this.drive.listImagesSafe(c.driveFolderId, driveRefreshToken)
+        : [];
     return {
       ...c,
-      coverImageUrl: c.coverImageUrl ?? items[0]?.imageUrl ?? null,
-      photoCount: _count.items,
+      coverImageUrl:
+        c.coverImageUrl ??
+        items[0]?.imageUrl ??
+        (driveFiles[0] ? drivePhotoPath(driveFiles[0].id) : null),
+      photoCount: _count.items + driveFiles.length,
     };
   }
 
@@ -312,29 +461,41 @@ export class GalleryService {
       orderBy: collectionsOrder,
       select: {
         ...collectionSelect,
+        driveRefreshToken: true,
         items: { orderBy: itemsOrder, take: 1, select: { imageUrl: true } },
         _count: { select: { items: true } },
       },
     });
-    return collections.map((c) => this.collectionSummary(c));
+    return Promise.all(collections.map((c) => this.collectionSummary(c)));
   }
 
-  // PUBLIC: one collection with all of its photos, for /gallery/[slug]
+  // PUBLIC: one collection with all of its photos (uploaded/imported items +
+  // the live Drive folder listing), for /gallery/[slug]
   async findCollectionBySlug(slug: string) {
     const collection = await this.prisma.galleryCollection.findFirst({
       where: { slug, published: true },
       select: {
         ...collectionSelect,
+        driveRefreshToken: true,
         items: { orderBy: itemsOrder },
       },
     });
     if (!collection) {
       throw new NotFoundException(`Gallery collection "${slug}" not found`);
     }
+    const { driveRefreshToken, ...pub } = collection;
+    const driveFiles =
+      pub.driveFolderId && driveRefreshToken
+        ? await this.drive.listImagesSafe(pub.driveFolderId, driveRefreshToken)
+        : [];
+    const items = [
+      ...pub.items,
+      ...driveFiles.map((f, i) => drivePhotoItem(f, pub.items.length + i)),
+    ];
     return {
-      ...collection,
-      coverImageUrl:
-        collection.coverImageUrl ?? collection.items[0]?.imageUrl ?? null,
+      ...pub,
+      items,
+      coverImageUrl: pub.coverImageUrl ?? items[0]?.imageUrl ?? null,
     };
   }
 
@@ -344,11 +505,12 @@ export class GalleryService {
       orderBy: collectionsOrder,
       select: {
         ...collectionSelect,
+        driveRefreshToken: true,
         items: { orderBy: itemsOrder, take: 1, select: { imageUrl: true } },
         _count: { select: { items: true } },
       },
     });
-    return collections.map((c) => this.collectionSummary(c));
+    return Promise.all(collections.map((c) => this.collectionSummary(c)));
   }
 
   private async uniqueSlug(title: string) {
@@ -369,86 +531,39 @@ export class GalleryService {
   }
 
   // ---------------------------------------------------------------------
-  // Collection creation / imports
+  // Collection creation / source binding
   // ---------------------------------------------------------------------
 
   /**
-   * Stores one imported image as an ordinary GalleryItem. Individual
-   * failures are the caller's to count — an import survives bad items.
+   * Verifies the pending credential can actually enumerate the picked
+   * folder's children (drive.file grants are per-item — a folder pick that
+   * doesn't propagate to its contents must fail loudly here, at create
+   * time, not silently render an empty gallery later).
    */
-  private async importItem(
-    collectionId: string,
-    sortOrder: number,
-    filename: string,
-    contentType: string | null,
-    buffer: Buffer,
-  ) {
-    // Converted renditions are JPEG/WebP regardless of the source name —
-    // keep the stored extension in line with the actual bytes.
-    const type = contentType ?? 'image/jpeg';
-    const ext = type.includes('png')
-      ? '.png'
-      : type.includes('webp')
-        ? '.webp'
-        : '.jpg';
-    const safeName = filename.replace(/\.[^.]+$/, '') + ext;
-    const imageUrl = await this.storage.uploadBuffer(
-      buffer,
-      type,
-      safeName,
-      'gallery',
-    );
-    await this.prisma.galleryItem.create({
-      data: {
-        caption: filename.replace(/\.[^.]+$/, ''),
-        imageUrl,
-        sortOrder,
-        collectionId,
-      },
-    });
-  }
-
-  /**
-   * Imports the Picker-selected Drive files into a collection. drive.file
-   * only grants the individually picked files (folder grants don't expose
-   * children — verified empirically), so the pick IS the import scope.
-   */
-  private async importDriveFiles(
-    pending: PendingSource,
-    collectionId: string,
-    fileIds: string[],
-    startIndex: number,
-  ): Promise<{ imported: number; skipped: number }> {
-    let imported = 0;
-    let skipped = 0;
-    for (const [index, fileId] of fileIds.entries()) {
-      try {
-        const accessToken = await this.pendingAccessToken(pending);
-        const meta = await this.driveImport.fetchFileMeta(accessToken, fileId);
-        if (!meta.mimeType?.startsWith('image/')) {
-          skipped++;
-          continue;
-        }
-        const { buffer, contentType } = await this.driveImport.downloadImage(
-          accessToken,
-          meta,
-        );
-        await this.importItem(
-          collectionId,
-          startIndex + index,
-          meta.name || `photo-${index + 1}.jpg`,
-          contentType,
-          buffer,
-        );
-        imported++;
-      } catch (err) {
-        skipped++;
-        this.logger.error(
-          `Drive import failed for file ${fileId}: ${String(err)}`,
+  private async verifyDriveFolder(folderId: string, refreshToken: string) {
+    try {
+      const folder = await this.drive.getFolder(folderId, refreshToken);
+      if (folder.mimeType !== 'application/vnd.google-apps.folder') {
+        throw new BadRequestException(
+          'The picked Drive item is not a folder — pick a folder instead.',
         );
       }
+      await this.drive.listImages(folderId, refreshToken, true);
+      return folder;
+    } catch (err) {
+      if (err instanceof DriveApiError) {
+        if (err.status === 403 || err.status === 404) {
+          throw new BadRequestException(
+            'The authorized Google account cannot read that folder — re-run the Google Drive step and pick the folder again.',
+          );
+        }
+        this.logger.error(`Drive folder check failed: ${err.message}`);
+        throw new BadGatewayException(
+          'Google Drive is not reachable right now — try again shortly.',
+        );
+      }
+      throw err;
     }
-    return { imported, skipped };
   }
 
   async createDriveCollection(
@@ -457,6 +572,10 @@ export class GalleryService {
     req?: Request,
   ) {
     const pending = this.requirePendingSource(dto.pendingId, 'drive');
+    const folder = await this.verifyDriveFolder(
+      dto.driveFolderId,
+      pending.refreshToken,
+    );
 
     const collection = await this.prisma.galleryCollection.create({
       data: {
@@ -464,70 +583,85 @@ export class GalleryService {
         slug: await this.uniqueSlug(dto.title),
         eventDate: dto.eventDate ? new Date(dto.eventDate) : null,
         sortOrder: dto.sortOrder ?? 0,
+        driveFolderId: folder.id,
+        driveFolderName: folder.name,
+        driveRefreshToken: pending.refreshToken,
+        driveAccountEmail: pending.email,
       },
       select: collectionSelect,
     });
-
-    const { imported, skipped } = await this.importDriveFiles(
-      pending,
-      collection.id,
-      dto.fileIds,
-      0,
-    );
     this.pendingSources.delete(dto.pendingId);
 
-    this.logger.log(
-      `Gallery collection imported from Drive: ${collection.id} (${imported} imported, ${skipped} skipped)`,
-    );
+    this.logger.log(`Gallery collection created from Drive: ${collection.id}`);
     this.logAudit(
       'CREATE',
       actor,
       collection.id,
-      `Created gallery collection "${collection.title}" from Google Drive (${imported} photos imported${skipped ? `, ${skipped} skipped` : ''})`,
+      `Created gallery collection "${collection.title}" from Drive folder "${folder.name}"`,
       { after: collection },
       req,
       'GALLERY_COLLECTION',
     );
 
-    return { ...collection, imported, skipped };
+    return collection;
   }
 
-  /** Imports additional Drive picks into an existing collection. */
-  async importDriveIntoCollection(
+  /** Points an existing collection at a newly authorized Drive folder. */
+  async rebindDriveSource(
     id: string,
-    dto: DriveImportDto,
+    dto: DriveSourceDto,
     actor?: AuthUser,
     req?: Request,
   ) {
-    const collection = await this.prisma.galleryCollection.findUnique({
+    const before = await this.prisma.galleryCollection.findUnique({
       where: { id },
-      select: { ...collectionSelect, _count: { select: { items: true } } },
+      select: { ...collectionSelect, driveRefreshToken: true },
     });
-    if (!collection) {
+    if (!before) {
       throw new NotFoundException(`Gallery collection ${id} not found`);
     }
 
     const pending = this.requirePendingSource(dto.pendingId, 'drive');
-    const { imported, skipped } = await this.importDriveFiles(
-      pending,
-      id,
-      dto.fileIds,
-      collection._count.items,
+    const folder = await this.verifyDriveFolder(
+      dto.driveFolderId,
+      pending.refreshToken,
     );
+
+    const updated = await this.prisma.galleryCollection.update({
+      where: { id },
+      data: {
+        driveFolderId: folder.id,
+        driveFolderName: folder.name,
+        driveRefreshToken: pending.refreshToken,
+        driveAccountEmail: pending.email,
+      },
+      select: collectionSelect,
+    });
     this.pendingSources.delete(dto.pendingId);
 
+    if (before.driveFolderId && before.driveFolderId !== folder.id) {
+      this.drive.invalidate(before.driveFolderId);
+    }
+    // The previous grant is no longer used by anything — drop it at Google.
+    if (
+      before.driveRefreshToken &&
+      before.driveRefreshToken !== pending.refreshToken
+    ) {
+      void this.googleOauth.revokeToken(before.driveRefreshToken);
+    }
+
+    const { driveRefreshToken: _omit, ...beforeSnapshot } = before;
     this.logAudit(
       'UPDATE',
       actor,
       id,
-      `Imported ${imported} photo${imported === 1 ? '' : 's'} from Google Drive into "${collection.title}"${skipped ? ` (${skipped} skipped)` : ''}`,
-      undefined,
+      `Re-linked gallery collection "${updated.title}" to Drive folder "${folder.name}"`,
+      { before: beforeSnapshot, after: updated },
       req,
       'GALLERY_COLLECTION',
     );
 
-    const { _count, ...pub } = collection;
-    return { ...pub, imported, skipped };
+    return updated;
   }
 
   async createPhotosCollection(
@@ -571,22 +705,33 @@ export class GalleryService {
       select: collectionSelect,
     });
 
+    // One-time import: the photos become ordinary GalleryItem rows backed
+    // by GCS, indistinguishable from manual uploads. Individual failures
+    // are skipped, not fatal — the admin sees the counts and can re-pick.
     let imported = 0;
     let skipped = 0;
     for (const [index, photo] of photos.entries()) {
       try {
         accessToken = await this.pendingAccessToken(pending);
-        const { buffer, contentType } = await this.photosPicker.downloadImage(
+        const { buffer, contentType } = await this.photosPicker.downloadOriginal(
           accessToken,
           photo.mediaFile!.baseUrl!,
         );
-        await this.importItem(
-          collection.id,
-          index,
-          photo.mediaFile?.filename || `photo-${index + 1}.jpg`,
-          contentType,
+        const filename = photo.mediaFile?.filename || `photo-${index + 1}.jpg`;
+        const imageUrl = await this.storage.uploadBuffer(
           buffer,
+          contentType ?? photo.mediaFile?.mimeType ?? 'image/jpeg',
+          filename,
+          'gallery',
         );
+        await this.prisma.galleryItem.create({
+          data: {
+            caption: filename.replace(/\.[^.]+$/, ''),
+            imageUrl,
+            sortOrder: index,
+            collectionId: collection.id,
+          },
+        });
         imported++;
       } catch (err) {
         skipped++;
@@ -596,13 +741,13 @@ export class GalleryService {
       }
     }
 
-    // Nothing Photos-related is kept: the session dies with the import and
-    // the refresh token is simply discarded. (Not revoked at Google —
-    // revocation kills the whole app↔account grant.)
+    // Nothing Photos-related is kept: the session and the credential die
+    // with the import.
     await this.photosPicker.deleteSession(
       accessToken,
       pending.sessionId as string,
     );
+    void this.googleOauth.revokeToken(pending.refreshToken);
     this.pendingSources.delete(dto.pendingId);
 
     this.logger.log(
@@ -666,6 +811,7 @@ export class GalleryService {
       where: { id },
       select: {
         ...collectionSelect,
+        driveRefreshToken: true,
         _count: { select: { items: true } },
       },
     });
@@ -677,7 +823,15 @@ export class GalleryService {
     // place (no delete API on StorageService), matching photo removal.
     await this.prisma.galleryCollection.delete({ where: { id } });
 
-    const { _count, ...beforeSnapshot } = before;
+    // Nothing references the collection's Drive grant anymore.
+    if (before.driveRefreshToken) {
+      void this.googleOauth.revokeToken(before.driveRefreshToken);
+    }
+    if (before.driveFolderId) {
+      this.drive.invalidate(before.driveFolderId);
+    }
+
+    const { driveRefreshToken: _omit, _count, ...beforeSnapshot } = before;
     this.logAudit(
       'DELETE',
       actor,

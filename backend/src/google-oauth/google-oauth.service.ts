@@ -169,11 +169,7 @@ export class GoogleOauthService {
     }
   }
 
-  /**
-   * Best-effort revocation. Use with care: Google revokes the whole
-   * app↔account grant, not just this token — the gallery deliberately
-   * never calls this for its per-collection credentials.
-   */
+  /** Best-effort revocation (used after one-time Photos imports). */
   async revokeToken(token: string): Promise<void> {
     await fetch(REVOKE_URL, {
       method: 'POST',

@@ -29,7 +29,7 @@ import { UpdateGalleryItemDto } from './dto/update-gallery-item.dto';
 import {
   CreateDriveCollectionDto,
   CreatePhotosCollectionDto,
-  DriveImportDto,
+  DriveSourceDto,
 } from './dto/create-gallery-collection.dto';
 import { UpdateGalleryCollectionDto } from './dto/update-gallery-collection.dto';
 import { Can } from '../auth/can.decorator';
@@ -183,6 +183,32 @@ export class GalleryController {
     return this.galleryService.getPendingSource(id);
   }
 
+  // PUBLIC: serves a photo out of a linked Drive folder. `sz` requests a
+  // resized thumbnail (302 to Google's CDN — cheap), `download` streams it
+  // as an attachment. Only files inside a collection's folder are served.
+  // The limit must clear a whole big collection grid in one page view
+  // (600+ images fire at once), and is per-client thanks to trust proxy.
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 2000, ttl: 60000 } })
+  @Get('drive/:fileId')
+  streamDrivePhoto(
+    @Param('fileId') fileId: string,
+    @Query('sz') sz: string | undefined,
+    @Query('download') download: string | undefined,
+    @Res() res: Response,
+  ) {
+    const width = sz ? Number(/^w?(\d+)$/.exec(sz)?.[1]) : undefined;
+    return this.galleryService.streamDrivePhoto(
+      fileId,
+      {
+        width: Number.isFinite(width) ? width : undefined,
+        download: download === '1' || download === 'true',
+      },
+      res,
+    );
+  }
+
   // PUBLIC: one collection with its photos, for /gallery/[slug]
   @Public()
   @Get('collections/:slug')
@@ -212,16 +238,16 @@ export class GalleryController {
     return this.galleryService.createPhotosCollection(dto, user, req);
   }
 
-  // Imports additional Drive picks into an existing collection.
+  // Re-points an existing collection at a newly authorized Drive folder.
   @Post('collections/:id/drive')
   @Can('gallery.manage')
-  importDriveIntoCollection(
+  rebindDriveSource(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: DriveImportDto,
+    @Body() dto: DriveSourceDto,
     @CurrentUser() user: AuthUser,
     @Req() req: Request,
   ) {
-    return this.galleryService.importDriveIntoCollection(id, dto, user, req);
+    return this.galleryService.rebindDriveSource(id, dto, user, req);
   }
 
   @Patch('collections/:id')

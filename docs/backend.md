@@ -69,9 +69,7 @@ to items picked in Google's hosted Photos Picker. One consent screen covers both
 The authorize/callback flow itself lives in the **gallery** module (`/gallery/source/*` routes,
 below): authorization is per collection, not per account — there is no persistent "connected
 Google account" anymore. Refresh tokens either live on the Drive-sourced `GalleryCollection`
-that owns them or are discarded as soon as a one-time Photos import finishes. (Tokens are
-never revoked at Google: revocation kills the whole app↔account grant, which would break
-every other credential the same Google account authorized.)
+that owns them or are revoked as soon as a one-time Photos import finishes.
 
 While the Google Cloud OAuth consent screen is in **Testing** status, refresh tokens expire after
 7 days and only listed test users can complete the flow; publishing the app lifts both limits.
@@ -335,15 +333,14 @@ routes): the admin picks a source and consents once, then
   cache) and image bytes are streamed through `/gallery/drive/:fileId` — only files inside a
   linked folder are served (not an open proxy). Create/rebind verify the folder's **children are
   listable** with the new credential before persisting, so a grant that doesn't propagate to the
-  folder contents fails loudly at create time. Deleting/re-linking discards the replaced token
-  (never revokes it — see google-oauth note above).
+  folder contents fails loudly at create time. Deleting/re-linking revokes the replaced token.
   `DriveService` takes the owning collection's refresh token per call — there is no multi-account
   failover and no service-account fallback anymore.
 - **Photos** (one-time import): the callback opens a Photos Picker session
   (`photospicker.googleapis.com/v1`); the admin picks in Google's hosted UI while the frontend
   polls `source/pending/:id`; on confirm the backend downloads each picked photo (`baseUrl=d`,
   Bearer token, videos skipped) into GCS via `StorageService.uploadBuffer` and creates ordinary
-  `GalleryItem` rows — then deletes the session and discards the credential. Nothing
+  `GalleryItem` rows — then deletes the session and revokes the credential. Nothing
   Photos-related is persisted; re-picking is how more photos get added.
 
 Pending authorizations live in an in-memory map (30-min TTL, single-use) keyed by a random
@@ -363,9 +360,9 @@ API response and audit-log snapshot (explicit `select`s — see `collectionSelec
 | GET | `/gallery/source/pending/:id` | `@Can('gallery.manage')` | Drive: `{ kind, email, accessToken }` (short-lived Picker token — the refresh token never leaves the backend). Photos: `{ kind, email, pickerUri, pollIntervalMs, mediaItemsSet }`. 404 when unknown/expired. |
 | POST | `/gallery/collections/drive` | `@Can('gallery.manage')` | Create from a Drive pick: `title`, `eventDate?`, `sortOrder?`, `pendingId`, `driveFolderId`, `driveFolderName`. Verifies the folder listing, stores the credential on the collection. |
 | POST | `/gallery/collections/photos` | `@Can('gallery.manage')` | Create by importing the Photos pick: `title`, `eventDate?`, `sortOrder?`, `pendingId`. Synchronous import (per-item failures skipped); returns the collection plus `{ imported, skipped }`. |
-| POST | `/gallery/collections/:id/drive` | `@Can('gallery.manage')` | Re-link an existing collection to a newly authorized Drive folder (`pendingId`, `driveFolderId`, `driveFolderName`); the replaced token is discarded. |
+| POST | `/gallery/collections/:id/drive` | `@Can('gallery.manage')` | Re-link an existing collection to a newly authorized Drive folder (`pendingId`, `driveFolderId`, `driveFolderName`); revokes the replaced grant. |
 | PATCH | `/gallery/collections/:id` | `@Can('gallery.manage')` | Update title/date/sortOrder/published/cover (folder changes go through `:id/drive`). |
-| DELETE | `/gallery/collections/:id` | `@Can('gallery.manage')` | Remove the collection (cascades to its items; photos at Google untouched; the stored token is discarded). |
+| DELETE | `/gallery/collections/:id` | `@Can('gallery.manage')` | Remove the collection (cascades to its items; photos at Google untouched; Drive grant revoked). |
 | POST | `/gallery` | `@Can('gallery.manage')` | Legacy multipart upload (no admin UI). |
 | PATCH | `/gallery/:id` | `@Can('gallery.manage')` | Legacy item update. |
 | DELETE | `/gallery/:id` | `@Can('gallery.manage')` | Legacy item delete (GCS object left in place). |

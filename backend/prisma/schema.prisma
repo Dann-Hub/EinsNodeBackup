@@ -327,11 +327,16 @@ model GalleryCollection {
   coverImageUrl String? // falls back to the collection's first photo
   published     Boolean       @default(true)
   sortOrder     Int           @default(0)
-  // Photos live in `items` (GCS), imported once from Google Drive or Google
-  // Photos via the admin's per-collection authorization. Nothing Google-
-  // related is persisted: drive.file folder grants don't expose a folder's
-  // children (empirically confirmed), so live folder listing is impossible
-  // and per-pick imports are the only reliable model.
+  // Drive-sourced collections only: the folder photos are listed live from,
+  // plus the drive.file refresh token (picked via Google's Picker widget)
+  // that grants access to it. Never selected into an API response or audit
+  // log snapshot — see DriveService/GalleryService for the one place that's
+  // allowed to read it. NULL for Photos-imported collections (their photos
+  // are ordinary GalleryItem rows instead).
+  driveFolderId    String?
+  driveFolderName  String?
+  driveRefreshToken String?
+  driveAccountEmail String?
   items         GalleryItem[]
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
