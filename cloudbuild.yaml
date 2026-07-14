@@ -18,10 +18,14 @@ substitutions:
   # but logins only work from the gesauenr.com origins now that the cookie
   # is SameSite=Lax (see COOKIE_SAMESITE below).
   _CORS_ORIGIN: https://gesauenr.com,https://www.gesauenr.com,https://einsnode-frontend-586789243327.europe-west1.run.app
-  # Inlined into the frontend's client bundle at build time. The backend URL
-  # is stable for this project, so it's safe to bake in for every branch's
-  # build, not just main's deploy.
+  # Inlined into the frontend's client bundle at build time. o3 builds must
+  # bake the o3 preview backend instead (see the Build frontend step):
+  # baking the prod URL pointed the preview frontend — server-side prerender
+  # AND browser calls — at prod data, so the homepage kept embedding the
+  # never-backfilled multi-MB hero originals and OOM'd the 512Mi preview
+  # instance in Next's image optimizer.
   _NEXT_PUBLIC_BACKEND_API_URL: https://api.gesauenr.com/api
+  _NEXT_PUBLIC_BACKEND_API_URL_O3: https://einsnode-backend-o3-586789243327.europe-west1.run.app/api
   # Google OAuth client (gallery Drive/Photos consent flow). The client
   # secret lives in Secret Manager (einsnode-google-client-secret-prod), set
   # below. The redirect URI must also be registered on the OAuth client in
@@ -112,33 +116,35 @@ steps:
         docker push ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}-${SHORT_SHA}
     waitFor: ['Build backend']
 
+  # o3 bakes the o3 preview backend URL so the preview frontend (prerender
+  # and browser alike) talks to the isolated preview stack, matching the o3
+  # backend's CORS_ORIGIN/COOKIE_SAMESITE=none config; every other branch
+  # bakes the prod URL.
   - id: Build frontend
     name: gcr.io/cloud-builders/docker
     env:
       - DOCKER_BUILDKIT=1
+    entrypoint: bash
     args:
-      - build
-      - -f
-      - frontend/Dockerfile
-      - --cache-from
-      - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}
-      - --cache-from
-      - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:main
-      - --build-arg
-      - BUILDKIT_INLINE_CACHE=1
-      - --build-arg
-      - NEXT_PUBLIC_BACKEND_API_URL=${_NEXT_PUBLIC_BACKEND_API_URL}
-      - --build-arg
-      - NEXT_PUBLIC_GOOGLE_SIGNIN_CLIENT_ID=${_GOOGLE_SIGNIN_CLIENT_ID}
-      - --build-arg
-      - NEXT_PUBLIC_GOOGLE_PICKER_API_KEY=${_GOOGLE_PICKER_API_KEY}
-      - --build-arg
-      - NEXT_PUBLIC_GOOGLE_APP_ID=${_GOOGLE_APP_ID}
-      - -t
-      - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}
-      - -t
-      - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}-${SHORT_SHA}
-      - .
+      - -c
+      - |
+        if [ "${BRANCH_NAME}" = "o3" ]; then
+          BACKEND_API_URL='${_NEXT_PUBLIC_BACKEND_API_URL_O3}'
+        else
+          BACKEND_API_URL='${_NEXT_PUBLIC_BACKEND_API_URL}'
+        fi
+        docker build \
+          -f frontend/Dockerfile \
+          --cache-from ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME} \
+          --cache-from ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:main \
+          --build-arg BUILDKIT_INLINE_CACHE=1 \
+          --build-arg NEXT_PUBLIC_BACKEND_API_URL=$$BACKEND_API_URL \
+          --build-arg NEXT_PUBLIC_GOOGLE_SIGNIN_CLIENT_ID=${_GOOGLE_SIGNIN_CLIENT_ID} \
+          --build-arg NEXT_PUBLIC_GOOGLE_PICKER_API_KEY=${_GOOGLE_PICKER_API_KEY} \
+          --build-arg NEXT_PUBLIC_GOOGLE_APP_ID=${_GOOGLE_APP_ID} \
+          -t ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME} \
+          -t ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME}-${SHORT_SHA} \
+          .
     waitFor: ['Pull frontend cache']
 
   - id: Push frontend
