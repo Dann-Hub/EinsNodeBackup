@@ -80,6 +80,43 @@ export class StorageService {
   }
 
   /**
+   * Uploads a single web-optimized AVIF rendition instead of the original
+   * bytes — for display-only images (hero carousel, spotlight portraits)
+   * where nothing ever needs the full original back. GIFs and conversion
+   * failures fall back to uploading the original unchanged, so the
+   * returned URL is always usable.
+   */
+  async uploadOptimizedImage(
+    buffer: Buffer,
+    contentType: string,
+    originalName: string,
+    folder: string,
+    width: number,
+    quality = THUMBNAIL_QUALITY,
+  ): Promise<string> {
+    if (contentType !== 'image/gif') {
+      try {
+        const optimized = await sharp(buffer)
+          .rotate() // bake in the EXIF orientation before it is stripped
+          .resize({ width, withoutEnlargement: true })
+          .avif({ quality })
+          .toBuffer();
+        return await this.uploadBuffer(
+          optimized,
+          'image/avif',
+          `${originalName.replace(/\.[^.]+$/, '')}.avif`,
+          folder,
+        );
+      } catch (error) {
+        this.logger.warn(
+          `Image optimization failed for ${originalName}, storing the original: ${String(error)}`,
+        );
+      }
+    }
+    return this.uploadBuffer(buffer, contentType, originalName, folder);
+  }
+
+  /**
    * uploadBuffer plus a small AVIF thumbnail rendition for grid views.
    * The thumbnail is best-effort: on generation failure the original still
    * uploads and thumbnailUrl comes back null (readers fall back to the

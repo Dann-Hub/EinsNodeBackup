@@ -69,6 +69,45 @@ describe('StorageService.uploadImageWithThumbnail', () => {
     expect(uploadBuffer).toHaveBeenCalledTimes(1);
   });
 
+  it('uploadOptimizedImage stores a single resized AVIF (no original)', async () => {
+    const url = await service.uploadOptimizedImage(
+      await testImage(),
+      'image/png',
+      'hero.png',
+      'hero-images',
+      2000,
+      60,
+    );
+
+    expect(url).toContain('/hero-images/hero.avif');
+    expect(uploadBuffer).toHaveBeenCalledTimes(1);
+    const [buf, type] = uploadBuffer.mock.calls[0] as [Buffer, string];
+    expect(type).toBe('image/avif');
+    const meta = await sharp(buf).metadata();
+    // Source is 1200px wide — never upscaled past the original.
+    expect(meta.width).toBe(1200);
+  });
+
+  it('uploadOptimizedImage falls back to the original for GIFs and bad bytes', async () => {
+    const gifUrl = await service.uploadOptimizedImage(
+      Buffer.from('gif-bytes'),
+      'image/gif',
+      'anim.gif',
+      'hero-images',
+      2000,
+    );
+    expect(gifUrl).toContain('/hero-images/anim.gif');
+
+    const brokenUrl = await service.uploadOptimizedImage(
+      Buffer.from('not an image'),
+      'image/png',
+      'broken.png',
+      'hero-images',
+      2000,
+    );
+    expect(brokenUrl).toContain('/hero-images/broken.png');
+  });
+
   it('still returns the original when thumbnail generation fails', async () => {
     const result = await service.uploadImageWithThumbnail(
       Buffer.from('not an image'),
