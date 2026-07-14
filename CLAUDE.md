@@ -102,7 +102,9 @@ Key cross-cutting facts (see `docs/backend.md` for the full route-by-route refer
   collections: a one-time import from Google's hosted Photos Picker
   (`photospicker.mediaitems.readonly`) into GCS as ordinary `GalleryItem` rows, fetching
   Google's converted sized renditions (HEIC originals aren't browser-renderable). Credentials
-  are discarded, never revoked — revocation kills the whole app↔account grant.
+  are discarded, never revoked — revocation kills the whole app↔account grant. Collections can
+  also be plain device uploads (`POST /gallery/collections` + `POST /gallery/collections/:id/photos`,
+  batched multipart straight to GCS) with no Google involvement at all.
 - Migrations are never run on container boot (Cloud Run instances scale concurrently/to zero); run
   `prisma migrate deploy` out-of-band against the target database before deploying a schema change.
 

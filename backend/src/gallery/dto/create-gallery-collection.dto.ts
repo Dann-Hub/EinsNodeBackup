@@ -10,9 +10,9 @@ import {
   MaxLength,
 } from 'class-validator';
 
-// Base fields shared by both collection sources. Collections are always
-// created through a source-specific route (Drive folder pick or Google
-// Photos import) — see CreateDriveCollectionDto / CreatePhotosCollectionDto.
+// Base fields shared by every collection source. Used directly by
+// POST /gallery/collections (device uploads); the Google-sourced routes
+// extend it — see CreateDriveCollectionDto / CreatePhotosCollectionDto.
 export class CreateGalleryCollectionDto {
   @IsString()
   @IsNotEmpty()

@@ -19,16 +19,14 @@ import {
   type DriveFile,
 } from '../drive/drive.service';
 import { GoogleOauthService } from '../google-oauth/google-oauth.service';
-import {
-  PhotosPickerService,
-  durationToMs,
-} from './photos-picker.service';
+import { PhotosPickerService, durationToMs } from './photos-picker.service';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 
 import { CreateGalleryItemDto } from './dto/create-gallery-item.dto';
 import { UpdateGalleryItemDto } from './dto/update-gallery-item.dto';
 import {
   CreateDriveCollectionDto,
+  CreateGalleryCollectionDto,
   CreatePhotosCollectionDto,
   DriveSourceDto,
 } from './dto/create-gallery-collection.dto';
@@ -188,9 +186,7 @@ export class GalleryService {
     };
 
     if (kind === 'photos') {
-      const session = await this.photosPicker.createSession(
-        tokens.accessToken,
-      );
+      const session = await this.photosPicker.createSession(tokens.accessToken);
       entry.sessionId = session.id;
       entry.pickerUri = session.pickerUri;
       entry.pollIntervalMs =
@@ -647,6 +643,7 @@ export class GalleryService {
     // Google: revocation kills the whole app↔account grant, which would
     // break every other collection the same account authorized.
 
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { driveRefreshToken: _omit, ...beforeSnapshot } = before;
     this.logAudit(
       'UPDATE',
@@ -722,10 +719,9 @@ export class GalleryService {
           : type.includes('webp')
             ? '.webp'
             : '.jpg';
-        const base = (photo.mediaFile?.filename || `photo-${index + 1}`).replace(
-          /\.[^.]+$/,
-          '',
-        );
+        const base = (
+          photo.mediaFile?.filename || `photo-${index + 1}`
+        ).replace(/\.[^.]+$/, '');
         const filename = base + ext;
         const imageUrl = await this.storage.uploadBuffer(
           buffer,
@@ -773,6 +769,96 @@ export class GalleryService {
     );
 
     return { ...collection, imported, skipped };
+  }
+
+  /**
+   * Creates a collection with no Google source — its photos arrive from
+   * the admin's device through addUploadedPhotos, as ordinary GCS-backed
+   * GalleryItem rows (the same shape a Photos import produces).
+   */
+  async createUploadCollection(
+    dto: CreateGalleryCollectionDto,
+    actor?: AuthUser,
+    req?: Request,
+  ) {
+    const collection = await this.prisma.galleryCollection.create({
+      data: {
+        title: dto.title,
+        slug: await this.uniqueSlug(dto.title),
+        eventDate: dto.eventDate ? new Date(dto.eventDate) : null,
+        sortOrder: dto.sortOrder ?? 0,
+      },
+      select: collectionSelect,
+    });
+
+    this.logger.log(`Gallery collection created for uploads: ${collection.id}`);
+    this.logAudit(
+      'CREATE',
+      actor,
+      collection.id,
+      `Created gallery collection "${collection.title}" for device uploads`,
+      { after: collection },
+      req,
+      'GALLERY_COLLECTION',
+    );
+
+    return collection;
+  }
+
+  /** Uploads a batch of device photos into a collection, appended in order. */
+  async addUploadedPhotos(
+    id: string,
+    files: Express.Multer.File[],
+    actor?: AuthUser,
+    req?: Request,
+  ) {
+    const collection = await this.prisma.galleryCollection.findUnique({
+      where: { id },
+      select: { id: true, title: true, _count: { select: { items: true } } },
+    });
+    if (!collection) {
+      throw new NotFoundException(`Gallery collection ${id} not found`);
+    }
+
+    // Individual failures are skipped, not fatal — the admin sees the
+    // counts and can retry the missing photos (same policy as the Photos
+    // import loop).
+    let uploaded = 0;
+    let skipped = 0;
+    for (const file of files) {
+      try {
+        const imageUrl = await this.storage.uploadFile(file, 'gallery');
+        await this.prisma.galleryItem.create({
+          data: {
+            caption: file.originalname.replace(/\.[^.]+$/, ''),
+            imageUrl,
+            sortOrder: collection._count.items + uploaded,
+            collectionId: collection.id,
+          },
+        });
+        uploaded++;
+      } catch (err) {
+        skipped++;
+        this.logger.error(
+          `Gallery upload failed for "${file.originalname}": ${String(err)}`,
+        );
+      }
+    }
+
+    this.logger.log(
+      `Gallery photos uploaded to ${collection.id}: ${uploaded} uploaded, ${skipped} skipped`,
+    );
+    this.logAudit(
+      'CREATE',
+      actor,
+      collection.id,
+      `Uploaded ${uploaded} photo${uploaded === 1 ? '' : 's'} to gallery collection "${collection.title}"${skipped ? ` (${skipped} failed)` : ''}`,
+      { after: { collectionId: collection.id, uploaded, skipped } },
+      req,
+      'GALLERY_COLLECTION',
+    );
+
+    return { collectionId: collection.id, uploaded, skipped };
   }
 
   async updateCollection(
@@ -839,6 +925,7 @@ export class GalleryService {
       this.drive.invalidate(before.driveFolderId);
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { driveRefreshToken: _omit, _count, ...beforeSnapshot } = before;
     this.logAudit(
       'DELETE',

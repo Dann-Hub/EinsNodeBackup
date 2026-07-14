@@ -28,7 +28,12 @@ export class StorageService {
   }
 
   async uploadFile(file: Express.Multer.File, folder: string): Promise<string> {
-    return this.uploadBuffer(file.buffer, file.mimetype, file.originalname, folder);
+    return this.uploadBuffer(
+      file.buffer,
+      file.mimetype,
+      file.originalname,
+      folder,
+    );
   }
 
   /** Same GCS write as uploadFile, for bytes that never were a Multer file. */

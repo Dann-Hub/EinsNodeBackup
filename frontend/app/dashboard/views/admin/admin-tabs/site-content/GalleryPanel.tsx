@@ -12,6 +12,7 @@ import {
     ExternalLink,
     HardDrive,
     Image as ImageIcon,
+    Upload,
 } from 'lucide-react';
 
 interface GalleryCollection {
@@ -62,11 +63,30 @@ interface SourceFlow {
     error?: string;
 }
 
+// A device photo staged in the dropzone, waiting for "Upload".
+interface StagedPhoto {
+    id: string;
+    file: File;
+    /** Object URL for the thumbnail preview — revoked when unstaged. */
+    url: string;
+}
+
+interface UploadProgress {
+    done: number;
+    total: number;
+}
+
 const API_ROOT = process.env.NEXT_PUBLIC_BACKEND_API_URL || '/api';
 const API_BASE = `${API_ROOT}/gallery`;
 const PICKER_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY || '';
 const PICKER_APP_ID = process.env.NEXT_PUBLIC_GOOGLE_APP_ID || '';
 const DRAFT_KEY = 'galleryPendingDraft';
+
+// Matches the backend's imageUploadOptions (JPEG/PNG/GIF/WEBP, 5MB each).
+const UPLOAD_ACCEPT = 'image/jpeg,image/png,image/gif,image/webp';
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+// Files per request: 5 × 5MB stays well under Cloud Run's 32MB body cap.
+const UPLOAD_BATCH_SIZE = 5;
 
 // --- Minimal Google Picker typings (the widget is loaded at runtime) ------
 
@@ -158,6 +178,24 @@ export default function GalleryPanel() {
     // In-progress Google authorization (set when we come back from consent)
     const [sourceFlow, setSourceFlow] = useState<SourceFlow | null>(null);
     const pickerOpenedFor = useRef<string | null>(null);
+
+    // Local (device) uploads: photos staged in the dropzone, drag state,
+    // and per-flow progress (create form vs. edit modal).
+    const [staged, setStaged] = useState<StagedPhoto[]>([]);
+    const [dragging, setDragging] = useState(false);
+    const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
+    const [editUploadProgress, setEditUploadProgress] = useState<UploadProgress | null>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    const editFileInputRef = useRef<HTMLInputElement>(null);
+    const stagedRef = useRef<StagedPhoto[]>([]);
+    useEffect(() => {
+        stagedRef.current = staged;
+    }, [staged]);
+    // Release the preview object URLs when the panel unmounts.
+    useEffect(
+        () => () => stagedRef.current.forEach((p) => URL.revokeObjectURL(p.url)),
+        [],
+    );
 
     const fetchAll = useCallback(async () => {
         try {
@@ -475,6 +513,148 @@ export default function GalleryPanel() {
         }
     };
 
+    // --- Local (device) uploads -----------------------------------------
+
+    const stageFiles = (list: FileList | null) => {
+        if (!list?.length) return;
+        const images = Array.from(list).filter((f) => f.type.startsWith('image/'));
+        const tooBig = images.filter((f) => f.size > MAX_UPLOAD_BYTES);
+        if (tooBig.length) {
+            toast.error(
+                `${tooBig.length} photo${tooBig.length === 1 ? ' is' : 's are'} over 5MB and can't be uploaded.`,
+            );
+        }
+        const ok = images.filter((f) => f.size <= MAX_UPLOAD_BYTES);
+        if (!ok.length) return;
+        setStaged((prev) => [
+            ...prev,
+            ...ok.map((file) => ({
+                id: crypto.randomUUID(),
+                file,
+                url: URL.createObjectURL(file),
+            })),
+        ]);
+    };
+
+    const removeStaged = (id: string) =>
+        setStaged((prev) => {
+            const hit = prev.find((p) => p.id === id);
+            if (hit) URL.revokeObjectURL(hit.url);
+            return prev.filter((p) => p.id !== id);
+        });
+
+    const clearStaged = () =>
+        setStaged((prev) => {
+            prev.forEach((p) => URL.revokeObjectURL(p.url));
+            return [];
+        });
+
+    // Uploads in small batches so each request stays under the body cap;
+    // reports cumulative progress after each batch lands.
+    const uploadPhotoBatches = async (
+        collectionId: string,
+        files: File[],
+        onProgress: (done: number) => void,
+    ) => {
+        let uploaded = 0;
+        let skipped = 0;
+        for (let i = 0; i < files.length; i += UPLOAD_BATCH_SIZE) {
+            const batch = files.slice(i, i + UPLOAD_BATCH_SIZE);
+            const form = new FormData();
+            batch.forEach((f) => form.append('photos', f));
+            const res = await fetch(`${API_BASE}/collections/${collectionId}/photos`, {
+                method: 'POST',
+                credentials: 'include',
+                body: form,
+            });
+            if (!res.ok) {
+                const body = await res.json().catch(() => null);
+                throw new Error(body?.message || `Error ${res.status}: Upload failed`);
+            }
+            const out = (await res.json()) as { uploaded: number; skipped: number };
+            uploaded += out.uploaded;
+            skipped += out.skipped;
+            onProgress(i + batch.length);
+        }
+        return { uploaded, skipped };
+    };
+
+    // Create-form flow: make a plain (no Google source) collection, then
+    // upload the staged photos into it.
+    const handleLocalUpload = async () => {
+        if (!newTitle.trim()) {
+            toast.error('Give the collection a title first.');
+            return;
+        }
+        if (!staged.length) return;
+        setUploadProgress({ done: 0, total: staged.length });
+        try {
+            const res = await fetch(`${API_BASE}/collections`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({
+                    title: newTitle.trim(),
+                    ...(newDate && { eventDate: newDate }),
+                }),
+            });
+            if (!res.ok) {
+                const body = await res.json().catch(() => null);
+                throw new Error(body?.message || `Error ${res.status}: Could not create the collection`);
+            }
+            const collection = (await res.json()) as { id: string; title: string };
+            const { uploaded, skipped } = await uploadPhotoBatches(
+                collection.id,
+                staged.map((p) => p.file),
+                (done) => setUploadProgress({ done, total: staged.length }),
+            );
+            toast.success(
+                `Uploaded ${uploaded} photo${uploaded === 1 ? '' : 's'} to “${collection.title}”` +
+                    (skipped ? ` (${skipped} failed)` : ''),
+            );
+            clearStaged();
+            setNewTitle('');
+            setNewDate('');
+            void fetchAll();
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : 'Upload failed.');
+        } finally {
+            setUploadProgress(null);
+        }
+    };
+
+    // Edit-modal flow: add device photos to the existing collection.
+    const handleEditUploadFiles = async (list: FileList | null) => {
+        if (!editingCollection || !list?.length) return;
+        const files = Array.from(list).filter(
+            (f) => f.type.startsWith('image/') && f.size <= MAX_UPLOAD_BYTES,
+        );
+        if (!files.length) {
+            toast.error('Only images up to 5MB each can be uploaded.');
+            return;
+        }
+        if (files.length < list.length) {
+            toast.error(`${list.length - files.length} file${list.length - files.length === 1 ? '' : 's'} skipped (not an image, or over 5MB).`);
+        }
+        setEditUploadProgress({ done: 0, total: files.length });
+        try {
+            const { uploaded, skipped } = await uploadPhotoBatches(
+                editingCollection.id,
+                files,
+                (done) => setEditUploadProgress({ done, total: files.length }),
+            );
+            toast.success(
+                `Added ${uploaded} photo${uploaded === 1 ? '' : 's'} to “${editingCollection.title}”` +
+                    (skipped ? ` (${skipped} failed)` : ''),
+            );
+            void fetchAll();
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : 'Upload failed.');
+        } finally {
+            setEditUploadProgress(null);
+        }
+    };
+
     // Kicks off a Google authorization: stash what we're doing, then leave
     // for the consent screen (full-page redirect, like the old connect flow).
     const startSourceFlow = (kind: SourceKind, draft: SourceDraft) => {
@@ -566,20 +746,20 @@ export default function GalleryPanel() {
             {/* HOW IT WORKS */}
             <div className="bg-card rounded-md border border-line p-5 mb-6">
                 <h3 className="text-[11px] font-bold text-ink-faint uppercase tracking-wider mb-3">
-                    Photos come from your Google account
+                    How photos get added
                 </h3>
                 <ol className="text-xs text-ink-muted space-y-1.5 list-decimal list-inside">
                     <li>Give the collection a title (and event date), then choose a source below.</li>
                     <li>
-                        <strong>Google Drive</strong> — Google asks for your consent, then you pick the
-                        photos in a Drive picker. The site only ever sees the photos you pick, and they
-                        are imported once.
+                        <strong>Upload from your device</strong> — drag in photos or browse your files.
+                        They&rsquo;re uploaded straight to the site.
                     </li>
                     <li>
-                        <strong>Google Photos</strong> — you pick photos in Google Photos and they are
-                        imported once.
+                        <strong>Google Drive</strong> / <strong>Google Photos</strong> — Google asks for
+                        your consent, then you pick the photos in a picker. The site only ever sees the
+                        photos you pick.
                     </li>
-                    <li>Adding more photos later means picking again (edit the collection).</li>
+                    <li>Adding more photos later means adding again (edit the collection).</li>
                 </ol>
             </div>
 
@@ -611,6 +791,116 @@ export default function GalleryPanel() {
                             />
                         </div>
                     </div>
+                    <div className="space-y-1.5">
+                        <label className={labelClass}>Add photos from</label>
+                        <div
+                            onClick={() => fileInputRef.current?.click()}
+                            onDragOver={(e) => {
+                                e.preventDefault();
+                                setDragging(true);
+                            }}
+                            onDragLeave={(e) => {
+                                e.preventDefault();
+                                setDragging(false);
+                            }}
+                            onDrop={(e) => {
+                                e.preventDefault();
+                                setDragging(false);
+                                stageFiles(e.dataTransfer.files);
+                            }}
+                            className={`border-2 border-dashed rounded-xl px-6 py-7 text-center cursor-pointer transition-all ${
+                                dragging ? 'border-navy-900 bg-panel-alt' : 'border-line bg-panel hover:bg-panel-alt'
+                            }`}
+                        >
+                            <div className="h-11 w-11 mx-auto mb-2.5 rounded-lg bg-navy-950 text-ink-inverse flex items-center justify-center">
+                                <Upload className="h-5 w-5" />
+                            </div>
+                            <p className="text-sm font-bold text-ink mb-0.5">
+                                {dragging ? 'Drop photos to add them' : 'Drag photos here to upload'}
+                            </p>
+                            <p className="text-xs text-ink-muted">
+                                or <span className="font-semibold underline text-ink">browse files</span> — JPG,
+                                PNG, WEBP or GIF up to 5MB each
+                            </p>
+                            <input
+                                ref={fileInputRef}
+                                type="file"
+                                accept={UPLOAD_ACCEPT}
+                                multiple
+                                className="hidden"
+                                onChange={(e) => {
+                                    stageFiles(e.target.files);
+                                    e.target.value = '';
+                                }}
+                            />
+                        </div>
+                    </div>
+
+                    {staged.length > 0 && (
+                        <>
+                            <div className="flex flex-wrap gap-2">
+                                {staged.map((p) => (
+                                    <div
+                                        key={p.id}
+                                        className="relative h-20 w-20 rounded-md overflow-hidden border border-line bg-panel-alt"
+                                    >
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                            src={p.url}
+                                            alt={p.file.name}
+                                            className="h-full w-full object-cover"
+                                        />
+                                        {!uploadProgress && (
+                                            <button
+                                                type="button"
+                                                onClick={() => removeStaged(p.id)}
+                                                title="Remove"
+                                                className="absolute top-1 right-1 h-5 w-5 rounded-full bg-slate-900/80 text-white flex items-center justify-center hover:bg-slate-900"
+                                            >
+                                                <X className="h-3 w-3" />
+                                            </button>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="flex items-center gap-3">
+                                <button
+                                    type="button"
+                                    onClick={() => void handleLocalUpload()}
+                                    disabled={!!uploadProgress}
+                                    className="bg-navy-950 text-ink-inverse px-6 py-2.5 rounded-md font-bold text-sm hover:bg-navy-900 transition-all disabled:opacity-60 flex items-center gap-2"
+                                >
+                                    {uploadProgress ? (
+                                        <>
+                                            <Loader2 className="h-4 w-4 animate-spin" />
+                                            Uploading {uploadProgress.done}/{uploadProgress.total}…
+                                        </>
+                                    ) : (
+                                        <>
+                                            Upload {staged.length} photo{staged.length === 1 ? '' : 's'}
+                                        </>
+                                    )}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={clearStaged}
+                                    disabled={!!uploadProgress}
+                                    className="text-sm font-semibold text-ink-muted hover:text-ink transition-all disabled:opacity-40"
+                                >
+                                    Clear
+                                </button>
+                            </div>
+                        </>
+                    )}
+
+                    <div className="flex items-center gap-3">
+                        <div className="h-px flex-1 bg-line" />
+                        <span className="text-[11px] font-semibold text-ink-faint">
+                            or import from Google
+                        </span>
+                        <div className="h-px flex-1 bg-line" />
+                    </div>
+
                     <div className="flex flex-col md:flex-row gap-3">
                         <button
                             type="button"
@@ -620,10 +910,11 @@ export default function GalleryPanel() {
                                     ...(newDate && { eventDate: newDate }),
                                 })
                             }
-                            className="flex-1 bg-navy-950 text-ink-inverse px-6 py-2.5 rounded-md font-bold text-sm hover:bg-navy-900 transition-all flex items-center gap-2 justify-center"
+                            className="flex-1 bg-card border border-line text-ink px-6 py-2.5 rounded-md font-bold text-sm hover:bg-panel-alt transition-all flex items-center gap-2 justify-center"
                         >
                             <HardDrive className="h-4 w-4" />
                             Add via Google Drive
+                            <span className="text-[11px] font-semibold text-ink-faint">(Recommended)</span>
                         </button>
                         <button
                             type="button"
@@ -633,7 +924,7 @@ export default function GalleryPanel() {
                                     ...(newDate && { eventDate: newDate }),
                                 })
                             }
-                            className="flex-1 bg-navy-950 text-ink-inverse px-6 py-2.5 rounded-md font-bold text-sm hover:bg-navy-900 transition-all flex items-center gap-2 justify-center"
+                            className="flex-1 bg-card border border-line text-ink px-6 py-2.5 rounded-md font-bold text-sm hover:bg-panel-alt transition-all flex items-center gap-2 justify-center"
                         >
                             <ImageIcon className="h-4 w-4" />
                             Add via Google Photos
@@ -796,7 +1087,7 @@ export default function GalleryPanel() {
                                                         : prev,
                                                 );
                                             }}
-                                            className="text-xs font-bold text-ink-muted hover:text-ink rounded-md px-4 py-2.5 border border-edge transition-all"
+                                            className="text-xs font-bold text-ink-muted hover:text-ink rounded-md px-4 py-2.5 border border-line transition-all"
                                         >
                                             Pick a different folder
                                         </button>
@@ -903,7 +1194,36 @@ export default function GalleryPanel() {
                                 <label className={labelClass}>Photos</label>
                                 <button
                                     type="button"
-                                    disabled={editColLoading}
+                                    disabled={editColLoading || !!editUploadProgress}
+                                    onClick={() => editFileInputRef.current?.click()}
+                                    className="w-full inline-flex items-center gap-2 justify-center border border-line text-ink-muted text-xs font-bold rounded-md px-4 py-2.5 hover:bg-panel-alt transition-all disabled:opacity-40"
+                                >
+                                    {editUploadProgress ? (
+                                        <>
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            Uploading {editUploadProgress.done}/{editUploadProgress.total}…
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Upload className="h-3.5 w-3.5" />
+                                            Upload photos from this device
+                                        </>
+                                    )}
+                                </button>
+                                <input
+                                    ref={editFileInputRef}
+                                    type="file"
+                                    accept={UPLOAD_ACCEPT}
+                                    multiple
+                                    className="hidden"
+                                    onChange={(e) => {
+                                        void handleEditUploadFiles(e.target.files);
+                                        e.target.value = '';
+                                    }}
+                                />
+                                <button
+                                    type="button"
+                                    disabled={editColLoading || !!editUploadProgress}
                                     onClick={() =>
                                         startSourceFlow('drive', {
                                             title: editingCollection.title,
@@ -916,7 +1236,8 @@ export default function GalleryPanel() {
                                     Add photos from Google Drive
                                 </button>
                                 <p className="text-[11px] text-ink-faint">
-                                    Google will ask for consent again, then you pick the photos to import.
+                                    Device uploads are added right away; for Drive, Google asks for consent
+                                    again and you pick the photos.
                                 </p>
                             </div>
                             <div className="space-y-1.5">

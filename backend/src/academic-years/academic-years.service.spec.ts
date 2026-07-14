@@ -42,7 +42,9 @@ describe('AcademicYearsService', () => {
         .fn()
         .mockImplementation((cb: (tx: unknown) => Promise<unknown>) => cb(tx)),
     };
-    membersService = { promoteAllMembers: jest.fn().mockResolvedValue(undefined) };
+    membersService = {
+      promoteAllMembers: jest.fn().mockResolvedValue(undefined),
+    };
     service = new AcademicYearsService(
       prisma as unknown as PrismaService,
       membersService as unknown as MembersService,
