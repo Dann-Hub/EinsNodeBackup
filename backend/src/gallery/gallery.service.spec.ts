@@ -1,14 +1,13 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { GalleryService } from './gallery.service';
-import { DriveApiError } from '../drive/drive.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { AuditLogsService } from '../audit-logs/audit-logs.service';
 import type { StorageService } from '../storage/storage.service';
-import type { DriveService } from '../drive/drive.service';
 import type { GoogleOauthService } from '../google-oauth/google-oauth.service';
+import type { DriveImportService } from './drive-import.service';
 import type { PhotosPickerService } from './photos-picker.service';
 
-describe('GalleryService (Google source flows)', () => {
+describe('GalleryService (Google import flows)', () => {
   let service: GalleryService;
   let prisma: {
     galleryCollection: {
@@ -23,26 +22,19 @@ describe('GalleryService (Google source flows)', () => {
   };
   let auditLogs: { createLog: jest.Mock };
   let storage: { uploadBuffer: jest.Mock; uploadFile: jest.Mock };
-  let drive: {
-    getFolder: jest.Mock;
-    listImages: jest.Mock;
-    listImagesSafe: jest.Mock;
-    invalidate: jest.Mock;
-    sizedThumbnailUrl: jest.Mock;
-    fetchFileMedia: jest.Mock;
-  };
   let googleOauth: {
     exchangeCode: jest.Mock;
     refreshAccessToken: jest.Mock;
     fetchAccountEmail: jest.Mock;
     revokeToken: jest.Mock;
   };
+  let driveImport: { fetchFileMeta: jest.Mock; downloadImage: jest.Mock };
   let photosPicker: {
     createSession: jest.Mock;
     getSession: jest.Mock;
     listMediaItems: jest.Mock;
     deleteSession: jest.Mock;
-    downloadOriginal: jest.Mock;
+    downloadImage: jest.Mock;
   };
 
   const collectionRow = (over: Partial<Record<string, unknown>> = {}) => ({
@@ -53,8 +45,6 @@ describe('GalleryService (Google source flows)', () => {
     coverImageUrl: null,
     published: true,
     sortOrder: 0,
-    driveFolderId: null,
-    driveFolderName: null,
     createdAt: new Date('2026-07-13T00:00:00.000Z'),
     updatedAt: new Date('2026-07-13T00:00:00.000Z'),
     ...over,
@@ -89,18 +79,6 @@ describe('GalleryService (Google source flows)', () => {
         .mockResolvedValue('https://storage.googleapis.com/b/gallery/x.jpg'),
       uploadFile: jest.fn(),
     };
-    drive = {
-      getFolder: jest.fn().mockResolvedValue({
-        id: 'folder-1234567890',
-        name: 'Event Photos',
-        mimeType: 'application/vnd.google-apps.folder',
-      }),
-      listImages: jest.fn().mockResolvedValue([]),
-      listImagesSafe: jest.fn().mockResolvedValue([]),
-      invalidate: jest.fn(),
-      sizedThumbnailUrl: jest.fn(),
-      fetchFileMedia: jest.fn(),
-    };
     googleOauth = {
       exchangeCode: jest.fn().mockResolvedValue(exchangedTokens()),
       refreshAccessToken: jest
@@ -108,6 +86,20 @@ describe('GalleryService (Google source flows)', () => {
         .mockResolvedValue({ token: 'access-2', expiresAt: Date.now() + 1e6 }),
       fetchAccountEmail: jest.fn().mockResolvedValue('admin@example.com'),
       revokeToken: jest.fn().mockResolvedValue(undefined),
+    };
+    driveImport = {
+      fetchFileMeta: jest.fn().mockImplementation((_t, id: string) =>
+        Promise.resolve({
+          id,
+          name: `${id}.HEIC`,
+          mimeType: 'image/heic',
+          thumbnailLink: `https://lh3/${id}=s220`,
+        }),
+      ),
+      downloadImage: jest.fn().mockResolvedValue({
+        buffer: Buffer.from('img'),
+        contentType: 'image/jpeg',
+      }),
     };
     photosPicker = {
       createSession: jest.fn().mockResolvedValue({
@@ -122,7 +114,7 @@ describe('GalleryService (Google source flows)', () => {
       }),
       listMediaItems: jest.fn().mockResolvedValue([]),
       deleteSession: jest.fn().mockResolvedValue(undefined),
-      downloadOriginal: jest.fn().mockResolvedValue({
+      downloadImage: jest.fn().mockResolvedValue({
         buffer: Buffer.from('img'),
         contentType: 'image/jpeg',
       }),
@@ -131,8 +123,8 @@ describe('GalleryService (Google source flows)', () => {
       prisma as unknown as PrismaService,
       auditLogs as unknown as AuditLogsService,
       storage as unknown as StorageService,
-      drive as unknown as DriveService,
       googleOauth as unknown as GoogleOauthService,
+      driveImport as unknown as DriveImportService,
       photosPicker as unknown as PhotosPickerService,
     );
   });
@@ -174,61 +166,67 @@ describe('GalleryService (Google source flows)', () => {
     const dto = {
       title: 'Homecoming',
       pendingId: '',
-      driveFolderId: 'folder-1234567890',
-      driveFolderName: 'Event Photos',
+      fileIds: ['file-aaaaaaaaaa', 'file-bbbbbbbbbb'],
     };
 
-    it('verifies the folder children are listable, then persists the credential', async () => {
+    it('imports the picked files into GCS as ordinary items and consumes the pending auth', async () => {
+      prisma.galleryCollection.create.mockResolvedValue(collectionRow());
       const pendingId = await service.createPendingSource('drive', 'code-1');
-      prisma.galleryCollection.create.mockResolvedValue(
-        collectionRow({
-          driveFolderId: 'folder-1234567890',
-          driveFolderName: 'Event Photos',
-        }),
-      );
 
-      const created = await service.createDriveCollection({
+      const result = await service.createDriveCollection({
         ...dto,
         pendingId,
       });
 
-      // The loud drive.file check: children must actually be enumerable.
-      expect(drive.listImages).toHaveBeenCalledWith(
-        'folder-1234567890',
-        'refresh-1',
-        true,
-      );
-      const createArgs = prisma.galleryCollection.create.mock
-        .calls[0][0] as {
+      expect(result.imported).toBe(2);
+      expect(result.skipped).toBe(0);
+      expect(driveImport.downloadImage).toHaveBeenCalledTimes(2);
+      expect(storage.uploadBuffer).toHaveBeenCalledTimes(2);
+      // Converted renditions are stored with an extension matching the
+      // actual bytes, not the HEIC source name.
+      const [, contentType, storedName] = storage.uploadBuffer.mock
+        .calls[0] as [Buffer, string, string, string];
+      expect(contentType).toBe('image/jpeg');
+      expect(storedName).toBe('file-aaaaaaaaaa.jpg');
+      const itemArgs = prisma.galleryItem.create.mock.calls[0][0] as {
         data: Record<string, unknown>;
-        select: Record<string, unknown>;
       };
-      expect(createArgs.data.driveRefreshToken).toBe('refresh-1');
-      expect(createArgs.data.driveAccountEmail).toBe('admin@example.com');
-      // The credential never leaves the backend: not in the response select…
-      expect(createArgs.select).not.toHaveProperty('driveRefreshToken');
-      expect(created).not.toHaveProperty('driveRefreshToken');
-      // …and not in the audit snapshot.
-      const snapshot = auditLogs.createLog.mock.calls[0][5] as {
-        after: Record<string, unknown>;
-      };
-      expect(snapshot.after).not.toHaveProperty('driveRefreshToken');
-
-      // The pending authorization is single-use.
+      expect(itemArgs.data).toMatchObject({
+        collectionId: 'col-1',
+        caption: 'file-aaaaaaaaaa',
+        sortOrder: 0,
+      });
+      // Nothing Google-related persists and no revocation ever happens
+      // (revoking kills the whole app↔account grant).
+      expect(googleOauth.revokeToken).not.toHaveBeenCalled();
       await expect(service.getPendingSource(pendingId)).rejects.toThrow(
         NotFoundException,
       );
     });
 
-    it('rejects (and keeps the pending entry retryable) when the folder is not readable', async () => {
+    it('skips non-image picks and individual failures instead of aborting', async () => {
+      driveImport.fetchFileMeta
+        .mockResolvedValueOnce({
+          id: 'f1',
+          name: 'clip.mov',
+          mimeType: 'video/quicktime',
+        })
+        .mockResolvedValueOnce({
+          id: 'f2',
+          name: 'ok.jpg',
+          mimeType: 'image/jpeg',
+        })
+        .mockRejectedValueOnce(new Error('403'));
+      prisma.galleryCollection.create.mockResolvedValue(collectionRow());
       const pendingId = await service.createPendingSource('drive', 'code-1');
-      drive.listImages.mockRejectedValue(new DriveApiError(403, 'nope'));
 
-      await expect(
-        service.createDriveCollection({ ...dto, pendingId }),
-      ).rejects.toThrow(BadRequestException);
-      expect(prisma.galleryCollection.create).not.toHaveBeenCalled();
-      await expect(service.getPendingSource(pendingId)).resolves.toBeDefined();
+      const result = await service.createDriveCollection({
+        title: 'Homecoming',
+        pendingId,
+        fileIds: ['file-aaaaaaaaaa', 'file-bbbbbbbbbb', 'file-cccccccccc'],
+      });
+      expect(result.imported).toBe(1);
+      expect(result.skipped).toBe(2);
     });
 
     it('rejects a Photos pending id', async () => {
@@ -239,34 +237,34 @@ describe('GalleryService (Google source flows)', () => {
     });
   });
 
-  describe('rebindDriveSource', () => {
-    it('re-points the collection and revokes the replaced grant', async () => {
-      prisma.galleryCollection.findUnique.mockResolvedValue(
-        collectionRow({
-          driveFolderId: 'old-folder-12345',
-          driveFolderName: 'Old',
-          driveRefreshToken: 'refresh-old',
-        }),
-      );
-      prisma.galleryCollection.update.mockResolvedValue(
-        collectionRow({
-          driveFolderId: 'folder-1234567890',
-          driveFolderName: 'Event Photos',
-        }),
-      );
+  describe('importDriveIntoCollection', () => {
+    it('appends imports after the existing items', async () => {
+      prisma.galleryCollection.findUnique.mockResolvedValue({
+        ...collectionRow(),
+        _count: { items: 3 },
+      });
       const pendingId = await service.createPendingSource('drive', 'code-1');
 
-      await service.rebindDriveSource('col-1', {
+      const result = await service.importDriveIntoCollection('col-1', {
         pendingId,
-        driveFolderId: 'folder-1234567890',
-        driveFolderName: 'Event Photos',
+        fileIds: ['file-aaaaaaaaaa'],
       });
 
-      expect(drive.invalidate).toHaveBeenCalledWith('old-folder-12345');
-      expect(googleOauth.revokeToken).toHaveBeenCalledWith('refresh-old');
-      const updateArgs = prisma.galleryCollection.update.mock
-        .calls[0][0] as { data: Record<string, unknown> };
-      expect(updateArgs.data.driveRefreshToken).toBe('refresh-1');
+      expect(result.imported).toBe(1);
+      const itemArgs = prisma.galleryItem.create.mock.calls[0][0] as {
+        data: Record<string, unknown>;
+      };
+      expect(itemArgs.data.sortOrder).toBe(3);
+    });
+
+    it('404s on an unknown collection', async () => {
+      const pendingId = await service.createPendingSource('drive', 'code-1');
+      await expect(
+        service.importDriveIntoCollection('col-missing', {
+          pendingId,
+          fileIds: ['file-aaaaaaaaaa'],
+        }),
+      ).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -282,12 +280,12 @@ describe('GalleryService (Google source flows)', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('imports picked photos into GCS as ordinary items, skipping videos, then cleans up', async () => {
+    it('imports picked photos into GCS, skipping videos, then cleans up', async () => {
       photosPicker.listMediaItems.mockResolvedValue([
         {
           id: 'm1',
           type: 'PHOTO',
-          mediaFile: { baseUrl: 'https://lh3/b1', filename: 'a.jpg' },
+          mediaFile: { baseUrl: 'https://lh3/b1', filename: 'a.HEIC' },
         },
         { id: 'm2', type: 'VIDEO', mediaFile: { baseUrl: 'https://lh3/b2' } },
         {
@@ -306,10 +304,8 @@ describe('GalleryService (Google source flows)', () => {
 
       expect(result.imported).toBe(2);
       expect(result.skipped).toBe(0);
-      expect(result).not.toHaveProperty('driveRefreshToken');
-      expect(photosPicker.downloadOriginal).toHaveBeenCalledTimes(2);
+      expect(photosPicker.downloadImage).toHaveBeenCalledTimes(2);
       expect(storage.uploadBuffer).toHaveBeenCalledTimes(2);
-      expect(prisma.galleryItem.create).toHaveBeenCalledTimes(2);
       const itemArgs = prisma.galleryItem.create.mock.calls[0][0] as {
         data: Record<string, unknown>;
       };
@@ -318,9 +314,9 @@ describe('GalleryService (Google source flows)', () => {
         caption: 'a',
         sortOrder: 0,
       });
-      // Ephemeral by design: session deleted, credential revoked, pending gone.
+      // Ephemeral by design: session deleted, pending gone, nothing revoked.
       expect(photosPicker.deleteSession).toHaveBeenCalled();
-      expect(googleOauth.revokeToken).toHaveBeenCalledWith('refresh-1');
+      expect(googleOauth.revokeToken).not.toHaveBeenCalled();
       await expect(service.getPendingSource(pendingId)).rejects.toThrow(
         NotFoundException,
       );
@@ -339,7 +335,7 @@ describe('GalleryService (Google source flows)', () => {
           mediaFile: { baseUrl: 'https://lh3/b2', filename: 'b.jpg' },
         },
       ]);
-      photosPicker.downloadOriginal
+      photosPicker.downloadImage
         .mockRejectedValueOnce(new Error('baseUrl expired'))
         .mockResolvedValueOnce({
           buffer: Buffer.from('img'),
