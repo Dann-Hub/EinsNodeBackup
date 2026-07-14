@@ -267,6 +267,7 @@ export async function getSpotlights(): Promise<{
 interface GalleryItemDto {
   caption: string;
   imageUrl: string;
+  thumbnailUrl?: string | null;
 }
 
 // Drive-backed photos come back as paths relative to the API base
@@ -291,7 +292,8 @@ export async function getGalleryItems(): Promise<GalleryItem[]> {
     const data: GalleryItemDto[] = await res.json();
     return data.map((g, i) => ({
       caption: g.caption,
-      imageUrl: resolvePhotoUrl(g.imageUrl, 800),
+      // Homepage tiles are small — the AVIF thumbnail beats the original.
+      imageUrl: g.thumbnailUrl ?? resolvePhotoUrl(g.imageUrl, 800),
       hue: [20, 85, 150][i % 3],
     }));
   } catch {
@@ -351,6 +353,7 @@ export async function getGalleryCollection(
       photos: data.items.map((i) => ({
         caption: i.caption,
         imageUrl: resolvePhotoUrl(i.imageUrl),
+        thumbnailUrl: i.thumbnailUrl ?? undefined,
       })),
     };
   } catch {

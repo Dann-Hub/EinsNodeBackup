@@ -22,7 +22,11 @@ describe('GalleryService (Google source flows)', () => {
     galleryItem: { create: jest.Mock; findMany: jest.Mock };
   };
   let auditLogs: { createLog: jest.Mock };
-  let storage: { uploadBuffer: jest.Mock; uploadFile: jest.Mock };
+  let storage: {
+    uploadBuffer: jest.Mock;
+    uploadFile: jest.Mock;
+    uploadImageWithThumbnail: jest.Mock;
+  };
   let drive: {
     getFolder: jest.Mock;
     listImages: jest.Mock;
@@ -88,6 +92,10 @@ describe('GalleryService (Google source flows)', () => {
         .fn()
         .mockResolvedValue('https://storage.googleapis.com/b/gallery/x.jpg'),
       uploadFile: jest.fn(),
+      uploadImageWithThumbnail: jest.fn().mockResolvedValue({
+        imageUrl: 'https://storage.googleapis.com/b/gallery/x.jpg',
+        thumbnailUrl: 'https://storage.googleapis.com/b/gallery/thumbs/x.avif',
+      }),
     };
     drive = {
       getFolder: jest.fn().mockResolvedValue({
@@ -309,7 +317,7 @@ describe('GalleryService (Google source flows)', () => {
       expect(result.skipped).toBe(0);
       expect(result).not.toHaveProperty('driveRefreshToken');
       expect(photosPicker.downloadImage).toHaveBeenCalledTimes(2);
-      expect(storage.uploadBuffer).toHaveBeenCalledTimes(2);
+      expect(storage.uploadImageWithThumbnail).toHaveBeenCalledTimes(2);
       expect(prisma.galleryItem.create).toHaveBeenCalledTimes(2);
       const itemArgs = prisma.galleryItem.create.mock.calls[0][0] as {
         data: Record<string, unknown>;
@@ -389,9 +397,6 @@ describe('GalleryService (Google source flows)', () => {
         title: 'Homecoming',
         _count: { items: 3 },
       });
-      storage.uploadFile.mockResolvedValue(
-        'https://storage.googleapis.com/b/gallery/x.jpg',
-      );
 
       const result = await service.addUploadedPhotos('col-1', [
         multerFile('IMG_0001.jpg'),
@@ -411,6 +416,7 @@ describe('GalleryService (Google source flows)', () => {
         collectionId: 'col-1',
         caption: 'IMG_0001',
         sortOrder: 3,
+        thumbnailUrl: 'https://storage.googleapis.com/b/gallery/thumbs/x.avif',
       });
     });
 
@@ -420,11 +426,12 @@ describe('GalleryService (Google source flows)', () => {
         title: 'Homecoming',
         _count: { items: 0 },
       });
-      storage.uploadFile
+      storage.uploadImageWithThumbnail
         .mockRejectedValueOnce(new Error('GCS down'))
-        .mockResolvedValueOnce(
-          'https://storage.googleapis.com/b/gallery/x.jpg',
-        );
+        .mockResolvedValueOnce({
+          imageUrl: 'https://storage.googleapis.com/b/gallery/x.jpg',
+          thumbnailUrl: null,
+        });
 
       const result = await service.addUploadedPhotos('col-1', [
         multerFile('a.jpg'),
