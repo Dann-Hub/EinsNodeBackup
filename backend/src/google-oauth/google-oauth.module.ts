@@ -1,16 +1,13 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 
-import { GoogleOauthController } from './google-oauth.controller';
 import { GoogleOauthService } from './google-oauth.service';
-import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 
 @Module({
-  imports: [ConfigModule, AuditLogsModule],
-  controllers: [GoogleOauthController],
+  imports: [ConfigModule],
   providers: [GoogleOauthService],
-  // Exported so Drive upload code can mint access tokens for the
-  // connected account (the read path stays on the service account).
+  // Exported so the gallery can run its authorize/callback flow and
+  // refresh a pending import's access token mid-import.
   exports: [GoogleOauthService],
 })
 export class GoogleOauthModule {}
