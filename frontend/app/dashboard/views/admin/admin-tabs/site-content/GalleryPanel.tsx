@@ -10,8 +10,6 @@ import {
     Eye,
     EyeOff,
     ExternalLink,
-    HardDrive,
-    Image as ImageIcon,
     Upload,
 } from 'lucide-react';
 
@@ -153,6 +151,77 @@ function loadPickerApi(): Promise<PickerNamespace> {
     });
     return pickerApiPromise;
 }
+
+// --- Google brand icons (inline; lucide has no branded marks) --------------
+
+const GoogleDriveIcon = ({ className }: { className?: string }) => (
+    <svg className={className} viewBox="0 0 192 192" fill="none" aria-hidden="true">
+        <mask
+            id="gdrv-mask"
+            width="168"
+            height="154"
+            x="12"
+            y="18"
+            maskUnits="userSpaceOnUse"
+            style={{ maskType: 'alpha' }}
+        >
+            <path
+                fill="#b43333"
+                d="M63.09 37c14.626-25.333 51.193-25.334 65.819 0l45.033 78c14.626 25.334-3.657 57.001-32.91 57.001H50.967c-29.253 0-47.536-31.667-32.91-57.001z"
+            />
+        </mask>
+        <g mask="url(#gdrv-mask)">
+            <path fill="url(#gdrv-b)" d="M206.905 172.02h-91.888l-19.015-32.934 45.944-79.578z" />
+            <path
+                fill="url(#gdrv-c)"
+                d="M-14.919 172.006 50.04 59.494v.002L31.032 92.422h38.02L115 172.004l-129.918.001z"
+            />
+            <path fill="url(#gdrv-d)" d="M96.007-20.085 141.954 59.5l-19.011 32.928H31.048z" />
+        </g>
+        <defs>
+            <linearGradient
+                id="gdrv-b"
+                x1="193.6"
+                x2="103.09"
+                y1="165.6"
+                y2="111.21"
+                gradientUnits="userSpaceOnUse"
+            >
+                <stop offset=".09" stopColor="#ffe921" />
+                <stop offset="1" stopColor="#fec700" />
+            </linearGradient>
+            <linearGradient
+                id="gdrv-c"
+                x1="114.4"
+                x2="15.53"
+                y1="181.61"
+                y2="121.8"
+                gradientUnits="userSpaceOnUse"
+            >
+                <stop offset=".15" stopColor="#a9a8ff" />
+                <stop offset=".33" stopColor="#6d97ff" />
+                <stop offset=".48" stopColor="#3186ff" />
+            </linearGradient>
+            <linearGradient
+                id="gdrv-d"
+                x1="128.88"
+                x2="28.7"
+                y1="37.88"
+                y2="84.64"
+                gradientUnits="userSpaceOnUse"
+            >
+                <stop offset=".55" stopColor="#0ebc5f" />
+                <stop offset=".85" stopColor="#78c9ff" />
+            </linearGradient>
+        </defs>
+    </svg>
+);
+
+const GooglePhotosIcon = ({ className }: { className?: string }) => (
+    <svg className={className} viewBox="0 0 24 24" fill="#4285F4" aria-hidden="true">
+        <path d="M12.678 16.672c0 2.175.002 4.565-.001 6.494-.001.576-.244.814-.817.833-7.045.078-8.927-7.871-4.468-11.334-1.95.016-4.019.007-5.986.007-1.351 0-1.414-.01-1.405-1.351.258-6.583 7.946-8.275 11.323-3.936L11.308.928c-.001-.695.212-.906.906-.925 6.409-.187 9.16 7.308 4.426 11.326l6.131.002c1.097 0 1.241.105 1.228 1.217-.223 6.723-7.802 8.376-11.321 4.124zm.002-15.284l-.003 9.972c6.56-.465 6.598-9.532.003-9.972zm-1.36 21.224l-.001-9.97c-6.927.598-6.29 9.726.002 9.97zM1.4 11.315l9.95.008c-.527-6.829-9.762-6.367-9.95-.008zm11.238 1.365c.682 6.875 9.67 6.284 9.977.01z" />
+    </svg>
+);
 
 const toDateInput = (iso: string | null) => (iso ? iso.slice(0, 10) : '');
 
@@ -912,7 +981,7 @@ export default function GalleryPanel() {
                             }
                             className="flex-1 bg-card border border-line text-ink px-6 py-2.5 rounded-md font-bold text-sm hover:bg-panel-alt transition-all flex items-center gap-2 justify-center"
                         >
-                            <HardDrive className="h-4 w-4" />
+                            <GoogleDriveIcon className="h-4 w-4" />
                             Add via Google Drive
                             <span className="text-[11px] font-semibold text-ink-faint">(Recommended)</span>
                         </button>
@@ -926,7 +995,7 @@ export default function GalleryPanel() {
                             }
                             className="flex-1 bg-card border border-line text-ink px-6 py-2.5 rounded-md font-bold text-sm hover:bg-panel-alt transition-all flex items-center gap-2 justify-center"
                         >
-                            <ImageIcon className="h-4 w-4" />
+                            <GooglePhotosIcon className="h-4 w-4" />
                             Add via Google Photos
                         </button>
                     </div>
@@ -1112,7 +1181,7 @@ export default function GalleryPanel() {
                                     rel="noreferrer"
                                     className={`w-full inline-flex items-center gap-2 justify-center bg-navy-950 text-ink-inverse text-xs font-bold rounded-md px-4 py-2.5 hover:bg-navy-900 transition-all ${sourceFlow.pickerUri ? '' : 'opacity-50 pointer-events-none'}`}
                                 >
-                                    <ImageIcon className="h-3.5 w-3.5" />
+                                    <GooglePhotosIcon className="h-3.5 w-3.5" />
                                     Open Google Photos to pick
                                     <ExternalLink className="h-3 w-3" />
                                 </a>
@@ -1232,7 +1301,7 @@ export default function GalleryPanel() {
                                     }
                                     className="w-full inline-flex items-center gap-2 justify-center border border-line text-ink-muted text-xs font-bold rounded-md px-4 py-2.5 hover:bg-panel-alt transition-all disabled:opacity-40"
                                 >
-                                    <HardDrive className="h-3.5 w-3.5" />
+                                    <GoogleDriveIcon className="h-3.5 w-3.5" />
                                     Add photos from Google Drive
                                 </button>
                                 <p className="text-[11px] text-ink-faint">
