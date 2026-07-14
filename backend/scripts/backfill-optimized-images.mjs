@@ -59,7 +59,7 @@ async function optimize(url, width, quality, label) {
   const folder = objectPath.includes('/')
     ? objectPath.slice(0, objectPath.lastIndexOf('/'))
     : '';
-  const destination = `${folder ? `${folder}/` : ''}${randomUUID()}.avif`;
+  const destination = `${folder ? `${folder}/` : ''}thumbs/${randomUUID()}.avif`;
   await storage.bucket(bucketName).file(destination).save(avif, {
     contentType: 'image/avif',
     resumable: false,
