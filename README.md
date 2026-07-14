@@ -153,28 +153,12 @@ CORS_ORIGIN=http://localhost:3000
 # Locally, auth via `gcloud auth application-default login` or point
 # GOOGLE_APPLICATION_CREDENTIALS at a service account key file.
 GCS_BUCKET_NAME=<your-gcs-bucket-name>
-
-# Google OAuth client (gallery: Drive folder picking + Google Photos import).
-# The redirect URI must be registered in the Google Cloud Console and point
-# at the backend's /api/gallery/source/callback route. Scopes requested:
-# drive.file + photospicker.mediaitems.readonly (enable the Google Drive API
-# and the Google Photos Picker API on the project).
-GOOGLE_CLIENT_ID=<oauth-client-id>
-GOOGLE_CLIENT_SECRET=<oauth-client-secret>
-GOOGLE_REDIRECT_URI=http://localhost:3001/api/gallery/source/callback
 ```
 
 #### Frontend Config (`frontend/.env.local`)
 ```env
 # Backend API base URL
 NEXT_PUBLIC_BACKEND_API_URL=http://localhost:3001/api
-
-# Google Picker widget (gallery "Add via Google Drive" folder picking).
-# API key restricted to the Google Picker API (+ HTTP referrers), and the
-# Google Cloud project *number* of the same project as GOOGLE_CLIENT_ID —
-# the drive.file grant only attaches to the app when they match.
-NEXT_PUBLIC_GOOGLE_PICKER_API_KEY=<picker-api-key>
-NEXT_PUBLIC_GOOGLE_APP_ID=<google-cloud-project-number>
 ```
 
 ### 3. Initialize the Database
@@ -241,8 +225,6 @@ docker push "$REGION-docker.pkg.dev/$PROJECT_ID/einsnode/backend:latest"
 # just set as a Cloud Run env var later.
 docker build -f frontend/Dockerfile \
   --build-arg NEXT_PUBLIC_BACKEND_API_URL="https://<your-backend-cloud-run-url>/api" \
-  --build-arg NEXT_PUBLIC_GOOGLE_PICKER_API_KEY="<picker-api-key>" \
-  --build-arg NEXT_PUBLIC_GOOGLE_APP_ID="<google-cloud-project-number>" \
   -t "$REGION-docker.pkg.dev/$PROJECT_ID/einsnode/frontend:latest" .
 docker push "$REGION-docker.pkg.dev/$PROJECT_ID/einsnode/frontend:latest"
 ```

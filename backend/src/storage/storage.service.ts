@@ -28,28 +28,18 @@ export class StorageService {
   }
 
   async uploadFile(file: Express.Multer.File, folder: string): Promise<string> {
-    return this.uploadBuffer(file.buffer, file.mimetype, file.originalname, folder);
-  }
-
-  /** Same GCS write as uploadFile, for bytes that never were a Multer file. */
-  async uploadBuffer(
-    buffer: Buffer,
-    contentType: string,
-    originalName: string,
-    folder: string,
-  ): Promise<string> {
     if (!this.bucketName) {
       throw new InternalServerErrorException(
         'File storage is not configured (missing GCS_BUCKET_NAME).',
       );
     }
 
-    const destination = `${folder}/${randomUUID()}${extname(originalName)}`;
+    const destination = `${folder}/${randomUUID()}${extname(file.originalname)}`;
     const bucket = this.storage.bucket(this.bucketName);
 
     try {
-      await bucket.file(destination).save(buffer, {
-        contentType,
+      await bucket.file(destination).save(file.buffer, {
+        contentType: file.mimetype,
         resumable: false,
       });
     } catch (error) {

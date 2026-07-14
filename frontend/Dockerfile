@@ -31,12 +31,6 @@ ENV NEXT_PUBLIC_BACKEND_API_URL=$NEXT_PUBLIC_BACKEND_API_URL
 # doesn't render the Google button.
 ARG NEXT_PUBLIC_GOOGLE_SIGNIN_CLIENT_ID
 ENV NEXT_PUBLIC_GOOGLE_SIGNIN_CLIENT_ID=$NEXT_PUBLIC_GOOGLE_SIGNIN_CLIENT_ID
-# Google Picker widget (gallery Drive folder picking): Picker API key +
-# Cloud project number of the OAuth client's project.
-ARG NEXT_PUBLIC_GOOGLE_PICKER_API_KEY
-ENV NEXT_PUBLIC_GOOGLE_PICKER_API_KEY=$NEXT_PUBLIC_GOOGLE_PICKER_API_KEY
-ARG NEXT_PUBLIC_GOOGLE_APP_ID
-ENV NEXT_PUBLIC_GOOGLE_APP_ID=$NEXT_PUBLIC_GOOGLE_APP_ID
 RUN pnpm --filter frontend build
 
 # next.config.ts sets output: 'standalone'. In a pnpm workspace this places

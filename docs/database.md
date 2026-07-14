@@ -314,10 +314,9 @@ Homepage feature blocks (patron, personality of the week). **One row per type** 
 
 ## GalleryCollection
 
-A Pixieset-style photo collection (one per event), created through a per-collection Google
-authorization. **Drive-sourced** collections list photos live from one Picker-picked folder and
-carry their own `drive.file` credential; **Photos-sourced** collections have no Google fields —
-their photos were imported once into GCS as ordinary `GalleryItem` rows.
+A Pixieset-style photo collection (one per event). Photos are **not stored** — each collection is
+linked to a Google Drive folder shared with the backend's service account, and the file listing is
+fetched live from the Drive API.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -328,19 +327,17 @@ their photos were imported once into GCS as ordinary `GalleryItem` rows.
 | `coverImageUrl` | String? | falls back to the collection's first photo |
 | `published` | Boolean | default `true` |
 | `sortOrder` | Int | default `0` |
-| `driveFolderId` | String? | Drive folder the photos are listed live from (Drive-sourced only) |
+| `driveFolderId` | String? | Google Drive folder the photos live in |
 | `driveFolderName` | String? | folder name snapshot (shown in the admin panel) |
-| `driveRefreshToken` | String? | per-collection `drive.file` refresh token, granted when the admin picked the folder. **Never selected into an API response or audit snapshot** (see `collectionSelect` in `gallery.service.ts`); revoked at Google when the collection is deleted or re-linked. |
-| `driveAccountEmail` | String? | which Google account authorized the folder (backend-only, same rule as the token) |
-| `items` | GalleryItem[] | uploaded/imported photos; cascade-deleted with the collection |
+| `items` | GalleryItem[] | legacy uploaded photos; cascade-deleted with the collection |
 | `createdAt` / `updatedAt` | DateTime | auto |
 
 ---
 
 ## GalleryItem
 
-Stored gallery photos (images in GCS `gallery/`): manual uploads and Google Photos imports.
-Drive-sourced collections list their photos live from Drive instead of storing rows here.
+Legacy uploaded gallery rows (images in GCS `gallery/`); still rendered, but new photos come from
+the collection's Drive folder instead.
 
 | Field | Type | Notes |
 |---|---|---|
