@@ -95,6 +95,9 @@ const drivePhotoItem = (file: DriveFile, index: number) => ({
   id: file.id,
   caption: file.name.replace(/\.[^.]+$/, ''),
   imageUrl: drivePhotoPath(file.id),
+  // Drive photos get sized renditions via ?sz= on the proxy path instead
+  // of a stored AVIF thumbnail.
+  thumbnailUrl: null,
   sortOrder: index,
   source: 'drive' as const,
 });
@@ -431,7 +434,7 @@ export class GalleryService {
       driveFolderId: string | null;
       driveRefreshToken: string | null;
       coverImageUrl: string | null;
-      items: { imageUrl: string }[];
+      items: { imageUrl: string; thumbnailUrl: string | null }[];
       _count: { items: number };
     },
   >({ items, _count, driveRefreshToken, ...c }: T) {
@@ -441,8 +444,11 @@ export class GalleryService {
         : [];
     return {
       ...c,
+      // Card-sized context, so the first photo's AVIF thumbnail beats its
+      // multi-MB original when no explicit cover is set.
       coverImageUrl:
         c.coverImageUrl ??
+        items[0]?.thumbnailUrl ??
         items[0]?.imageUrl ??
         (driveFiles[0] ? drivePhotoPath(driveFiles[0].id) : null),
       photoCount: _count.items + driveFiles.length,
@@ -458,7 +464,11 @@ export class GalleryService {
       select: {
         ...collectionSelect,
         driveRefreshToken: true,
-        items: { orderBy: itemsOrder, take: 1, select: { imageUrl: true } },
+        items: {
+          orderBy: itemsOrder,
+          take: 1,
+          select: { imageUrl: true, thumbnailUrl: true },
+        },
         _count: { select: { items: true } },
       },
     });
@@ -502,7 +512,11 @@ export class GalleryService {
       select: {
         ...collectionSelect,
         driveRefreshToken: true,
-        items: { orderBy: itemsOrder, take: 1, select: { imageUrl: true } },
+        items: {
+          orderBy: itemsOrder,
+          take: 1,
+          select: { imageUrl: true, thumbnailUrl: true },
+        },
         _count: { select: { items: true } },
       },
     });
@@ -723,16 +737,18 @@ export class GalleryService {
           photo.mediaFile?.filename || `photo-${index + 1}`
         ).replace(/\.[^.]+$/, '');
         const filename = base + ext;
-        const imageUrl = await this.storage.uploadBuffer(
-          buffer,
-          type,
-          filename,
-          'gallery',
-        );
+        const { imageUrl, thumbnailUrl } =
+          await this.storage.uploadImageWithThumbnail(
+            buffer,
+            type,
+            filename,
+            'gallery',
+          );
         await this.prisma.galleryItem.create({
           data: {
             caption: filename.replace(/\.[^.]+$/, ''),
             imageUrl,
+            thumbnailUrl,
             sortOrder: index,
             collectionId: collection.id,
           },
@@ -827,11 +843,18 @@ export class GalleryService {
     let skipped = 0;
     for (const file of files) {
       try {
-        const imageUrl = await this.storage.uploadFile(file, 'gallery');
+        const { imageUrl, thumbnailUrl } =
+          await this.storage.uploadImageWithThumbnail(
+            file.buffer,
+            file.mimetype,
+            file.originalname,
+            'gallery',
+          );
         await this.prisma.galleryItem.create({
           data: {
             caption: file.originalname.replace(/\.[^.]+$/, ''),
             imageUrl,
+            thumbnailUrl,
             sortOrder: collection._count.items + uploaded,
             collectionId: collection.id,
           },
@@ -960,9 +983,15 @@ export class GalleryService {
       }
     }
 
-    const imageUrl = await this.storage.uploadFile(file, 'gallery');
+    const { imageUrl, thumbnailUrl } =
+      await this.storage.uploadImageWithThumbnail(
+        file.buffer,
+        file.mimetype,
+        file.originalname,
+        'gallery',
+      );
     const item = await this.prisma.galleryItem.create({
-      data: { ...dto, imageUrl },
+      data: { ...dto, imageUrl, thumbnailUrl },
     });
 
     this.logger.log(`Gallery item created: ${item.id}`);

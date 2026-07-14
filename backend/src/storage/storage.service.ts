@@ -6,6 +6,13 @@ import {
 import { Storage } from '@google-cloud/storage';
 import { randomUUID } from 'crypto';
 import { extname } from 'path';
+import sharp from 'sharp';
+
+// Grid/card thumbnail rendition: wide enough for a 2x ~320px card, small
+// enough that a 600-photo grid stays cheap. AVIF beats WebP/JPEG at this
+// quality point and every current browser renders it.
+const THUMBNAIL_WIDTH = 640;
+const THUMBNAIL_QUALITY = 50;
 
 @Injectable()
 export class StorageService {
@@ -70,5 +77,51 @@ export class StorageService {
     this.logger.log(`Uploaded file to GCS: ${destination}`);
 
     return `https://storage.googleapis.com/${this.bucketName}/${destination}`;
+  }
+
+  /**
+   * uploadBuffer plus a small AVIF thumbnail rendition for grid views.
+   * The thumbnail is best-effort: on generation failure the original still
+   * uploads and thumbnailUrl comes back null (readers fall back to the
+   * original). Animated GIFs skip the thumbnail — a static AVIF frame
+   * would kill the animation in grids.
+   */
+  async uploadImageWithThumbnail(
+    buffer: Buffer,
+    contentType: string,
+    originalName: string,
+    folder: string,
+  ): Promise<{ imageUrl: string; thumbnailUrl: string | null }> {
+    const imageUrl = await this.uploadBuffer(
+      buffer,
+      contentType,
+      originalName,
+      folder,
+    );
+
+    if (contentType === 'image/gif') {
+      return { imageUrl, thumbnailUrl: null };
+    }
+
+    try {
+      const thumb = await sharp(buffer)
+        .rotate() // bake in the EXIF orientation before it is stripped
+        .resize({ width: THUMBNAIL_WIDTH, withoutEnlargement: true })
+        .avif({ quality: THUMBNAIL_QUALITY })
+        .toBuffer();
+      const baseName = originalName.replace(/\.[^.]+$/, '');
+      const thumbnailUrl = await this.uploadBuffer(
+        thumb,
+        'image/avif',
+        `${baseName}.avif`,
+        `${folder}/thumbs`,
+      );
+      return { imageUrl, thumbnailUrl };
+    } catch (error) {
+      this.logger.warn(
+        `Thumbnail generation failed for ${originalName}: ${String(error)}`,
+      );
+      return { imageUrl, thumbnailUrl: null };
+    }
   }
 }

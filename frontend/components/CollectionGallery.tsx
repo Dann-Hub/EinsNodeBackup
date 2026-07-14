@@ -105,7 +105,11 @@ export default function CollectionGallery({
             // direct attachment mode (?download=1); other hosts go through
             // the generic download proxy.
             const isDrive = photo.imageUrl.includes('/gallery/drive/');
-            const gridSrc = isDrive ? `${photo.imageUrl}?sz=w800` : photo.imageUrl;
+            // Grid tiles prefer the stored AVIF thumbnail (uploads/imports);
+            // Drive photos get a resized variant via ?sz= instead.
+            const gridSrc =
+              photo.thumbnailUrl ??
+              (isDrive ? `${photo.imageUrl}?sz=w800` : photo.imageUrl);
             // Lightbox slides use a wide resized variant (served via a CDN
             // redirect) — far faster than the multi-MB original, which stays
             // reachable through the download button.

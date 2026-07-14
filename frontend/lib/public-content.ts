@@ -39,6 +39,8 @@ export interface GalleryItem {
 // Pixieset-style photo collections for the public /gallery pages
 export interface GalleryPhoto {
   caption: string;
+  /** Small AVIF rendition for the grid; absent on older/Drive photos. */
+  thumbnailUrl?: string;
   imageUrl: string;
 }
 

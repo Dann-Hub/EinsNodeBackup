@@ -347,6 +347,10 @@ model GalleryItem {
   id           String             @id @default(uuid())
   caption      String
   imageUrl     String
+  // Small AVIF rendition for grid/card views, generated at upload/import
+  // time (sharp). Null on older rows and when generation failed — readers
+  // must fall back to imageUrl.
+  thumbnailUrl String?
   sortOrder    Int                @default(0)
   collectionId String?
   collection   GalleryCollection? @relation(fields: [collectionId], references: [id], onDelete: Cascade)

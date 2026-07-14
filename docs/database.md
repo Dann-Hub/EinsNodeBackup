@@ -348,6 +348,7 @@ Drive-sourced collections list their photos live from Drive instead of storing r
 | `id` | String (UUID) | PK |
 | `caption` | String | |
 | `imageUrl` | String | |
+| `thumbnailUrl` | String? | 640px AVIF rendition in GCS `gallery/thumbs/`, generated at upload/import time (sharp); null on older rows, GIFs, and when generation failed — readers fall back to `imageUrl` |
 | `sortOrder` | Int | default `0`; public list orders `sortOrder` asc, then `createdAt` desc |
 | `collectionId` | String? | FK → GalleryCollection; `onDelete: Cascade` |
 | `createdAt` | DateTime | auto |
