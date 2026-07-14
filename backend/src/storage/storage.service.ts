@@ -105,7 +105,8 @@ export class StorageService {
           optimized,
           'image/avif',
           `${originalName.replace(/\.[^.]+$/, '')}.avif`,
-          folder,
+          // Renditions live under <folder>/thumbs/, like gallery thumbnails.
+          `${folder}/thumbs`,
         );
       } catch (error) {
         this.logger.warn(

@@ -79,7 +79,7 @@ describe('StorageService.uploadImageWithThumbnail', () => {
       60,
     );
 
-    expect(url).toContain('/hero-images/hero.avif');
+    expect(url).toContain('/hero-images/thumbs/hero.avif');
     expect(uploadBuffer).toHaveBeenCalledTimes(1);
     const [buf, type] = uploadBuffer.mock.calls[0] as [Buffer, string];
     expect(type).toBe('image/avif');
