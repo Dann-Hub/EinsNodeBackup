@@ -15,10 +15,11 @@ import {
   ParseUUIDPipe,
   UseInterceptors,
   UploadedFile,
+  UploadedFiles,
   UseGuards,
   BadRequestException,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { randomBytes } from 'crypto';
 import type { Request, Response } from 'express';
@@ -31,6 +32,7 @@ import { CreateGalleryItemDto } from './dto/create-gallery-item.dto';
 import { UpdateGalleryItemDto } from './dto/update-gallery-item.dto';
 import {
   CreateDriveCollectionDto,
+  CreateGalleryCollectionDto,
   CreatePhotosCollectionDto,
   DriveSourceDto,
 } from './dto/create-gallery-collection.dto';
@@ -221,6 +223,19 @@ export class GalleryController {
     return this.galleryService.findCollectionBySlug(slug);
   }
 
+  // Creates a collection with no Google source — photos are uploaded from
+  // the admin's device via POST collections/:id/photos below.
+  @Post('collections')
+  @Can('gallery.manage')
+  @HttpCode(HttpStatus.CREATED)
+  createCollection(
+    @Body() dto: CreateGalleryCollectionDto,
+    @CurrentUser() user: AuthUser,
+    @Req() req: Request,
+  ) {
+    return this.galleryService.createUploadCollection(dto, user, req);
+  }
+
   @Post('collections/drive')
   @Can('gallery.manage')
   @HttpCode(HttpStatus.CREATED)
@@ -241,6 +256,25 @@ export class GalleryController {
     @Req() req: Request,
   ) {
     return this.galleryService.createPhotosCollection(dto, user, req);
+  }
+
+  // Uploads a batch of photos from the admin's device into a collection.
+  // The frontend sends small batches (files are capped at 5MB each) so a
+  // request stays well under Cloud Run's 32MB body limit.
+  @Post('collections/:id/photos')
+  @Can('gallery.manage')
+  @UseInterceptors(FilesInterceptor('photos', 10, imageUploadOptions))
+  @HttpCode(HttpStatus.CREATED)
+  uploadCollectionPhotos(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFiles() files: Express.Multer.File[],
+    @CurrentUser() user: AuthUser,
+    @Req() req: Request,
+  ) {
+    if (!files?.length) {
+      throw new BadRequestException('No files uploaded');
+    }
+    return this.galleryService.addUploadedPhotos(id, files, user, req);
   }
 
   // Re-points an existing collection at a newly authorized Drive folder.

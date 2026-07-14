@@ -90,9 +90,7 @@ describe('GoogleOauthService', () => {
       expect(tokens.refreshToken).toBe('refresh-1');
       expect(tokens.scope).toBe(GALLERY_SOURCE_SCOPES.drive);
       // expires_in minus the safety minute
-      expect(tokens.expiresAt).toBeGreaterThanOrEqual(
-        before + 3539 * 1000,
-      );
+      expect(tokens.expiresAt).toBeGreaterThanOrEqual(before + 3539 * 1000);
 
       const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
       expect(url).toBe('https://oauth2.googleapis.com/token');

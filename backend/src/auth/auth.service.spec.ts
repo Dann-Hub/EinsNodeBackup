@@ -128,7 +128,11 @@ describe('AuthService', () => {
 
       await service.register(
         registerDto({
-          memberDetails: { firstName: 'Kofi', lastName: 'Mensah', level: '300' },
+          memberDetails: {
+            firstName: 'Kofi',
+            lastName: 'Mensah',
+            level: '300',
+          },
         }),
       );
       expect(tx.member.upsert.mock.calls[0][0].create.memberCategory).toBe(
@@ -148,7 +152,11 @@ describe('AuthService', () => {
       tx = mockTransactionSuccess();
       await service.register(
         registerDto({
-          memberDetails: { firstName: 'Yaw', lastName: 'Boateng', level: '500' },
+          memberDetails: {
+            firstName: 'Yaw',
+            lastName: 'Boateng',
+            level: '500',
+          },
         }),
       );
       expect(tx.member.upsert.mock.calls[0][0].create.memberCategory).toBe(
@@ -541,9 +549,7 @@ describe('AuthService', () => {
     });
 
     it('returns signup_required with the verified profile when no account exists', async () => {
-      mockVerifiedToken(
-        tokenPayload({ email: 'New.Student@Example.com' }),
-      );
+      mockVerifiedToken(tokenPayload({ email: 'New.Student@Example.com' }));
       prisma.user.findUnique.mockResolvedValue(null);
       prisma.user.findFirst.mockResolvedValue(null);
 

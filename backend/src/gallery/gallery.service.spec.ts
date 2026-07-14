@@ -198,8 +198,7 @@ describe('GalleryService (Google source flows)', () => {
         'refresh-1',
         true,
       );
-      const createArgs = prisma.galleryCollection.create.mock
-        .calls[0][0] as {
+      const createArgs = prisma.galleryCollection.create.mock.calls[0][0] as {
         data: Record<string, unknown>;
         select: Record<string, unknown>;
       };
@@ -265,8 +264,9 @@ describe('GalleryService (Google source flows)', () => {
       expect(drive.invalidate).toHaveBeenCalledWith('old-folder-12345');
       // Never revoke: revocation kills the whole app↔account grant.
       expect(googleOauth.revokeToken).not.toHaveBeenCalled();
-      const updateArgs = prisma.galleryCollection.update.mock
-        .calls[0][0] as { data: Record<string, unknown> };
+      const updateArgs = prisma.galleryCollection.update.mock.calls[0][0] as {
+        data: Record<string, unknown>;
+      };
       expect(updateArgs.data.driveRefreshToken).toBe('refresh-1');
     });
   });
@@ -356,6 +356,91 @@ describe('GalleryService (Google source flows)', () => {
       });
       expect(result.imported).toBe(1);
       expect(result.skipped).toBe(1);
+    });
+  });
+
+  describe('device uploads', () => {
+    const multerFile = (originalname: string) =>
+      ({
+        originalname,
+        mimetype: 'image/jpeg',
+        buffer: Buffer.from('img'),
+      }) as unknown as Express.Multer.File;
+
+    it('creates a source-less collection (no Google fields)', async () => {
+      prisma.galleryCollection.create.mockResolvedValue(collectionRow());
+
+      const created = await service.createUploadCollection({
+        title: 'Homecoming',
+      });
+
+      const createArgs = prisma.galleryCollection.create.mock.calls[0][0] as {
+        data: Record<string, unknown>;
+      };
+      expect(createArgs.data).not.toHaveProperty('driveRefreshToken');
+      expect(createArgs.data).not.toHaveProperty('driveFolderId');
+      expect(created).not.toHaveProperty('driveRefreshToken');
+      expect(auditLogs.createLog).toHaveBeenCalled();
+    });
+
+    it('appends uploaded photos after the existing items, captioned by filename', async () => {
+      prisma.galleryCollection.findUnique.mockResolvedValue({
+        id: 'col-1',
+        title: 'Homecoming',
+        _count: { items: 3 },
+      });
+      storage.uploadFile.mockResolvedValue(
+        'https://storage.googleapis.com/b/gallery/x.jpg',
+      );
+
+      const result = await service.addUploadedPhotos('col-1', [
+        multerFile('IMG_0001.jpg'),
+        multerFile('IMG_0002.jpg'),
+      ]);
+
+      expect(result).toEqual({
+        collectionId: 'col-1',
+        uploaded: 2,
+        skipped: 0,
+      });
+      expect(prisma.galleryItem.create).toHaveBeenCalledTimes(2);
+      const firstItem = prisma.galleryItem.create.mock.calls[0][0] as {
+        data: Record<string, unknown>;
+      };
+      expect(firstItem.data).toMatchObject({
+        collectionId: 'col-1',
+        caption: 'IMG_0001',
+        sortOrder: 3,
+      });
+    });
+
+    it('skips individual upload failures instead of aborting the batch', async () => {
+      prisma.galleryCollection.findUnique.mockResolvedValue({
+        id: 'col-1',
+        title: 'Homecoming',
+        _count: { items: 0 },
+      });
+      storage.uploadFile
+        .mockRejectedValueOnce(new Error('GCS down'))
+        .mockResolvedValueOnce(
+          'https://storage.googleapis.com/b/gallery/x.jpg',
+        );
+
+      const result = await service.addUploadedPhotos('col-1', [
+        multerFile('a.jpg'),
+        multerFile('b.jpg'),
+      ]);
+      expect(result).toEqual({
+        collectionId: 'col-1',
+        uploaded: 1,
+        skipped: 1,
+      });
+    });
+
+    it('404s on an unknown collection', async () => {
+      await expect(
+        service.addUploadedPhotos('nope', [multerFile('a.jpg')]),
+      ).rejects.toThrow(NotFoundException);
     });
   });
 });
