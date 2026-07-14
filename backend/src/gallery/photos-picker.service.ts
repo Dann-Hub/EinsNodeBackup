@@ -139,14 +139,17 @@ export class PhotosPickerService {
   }
 
   /**
-   * Downloads a picked photo's original bytes. baseUrls require the same
-   * Bearer token that listed them and the `=d` (download) parameter.
+   * Downloads a picked photo's bytes. baseUrls require the same Bearer
+   * token that listed them. Sized parameters (`=wN-hN`) are used instead of
+   * `=d` (original): Google serves a browser-friendly converted rendition,
+   * which matters because iPhone HEIC originals can't be rendered by
+   * browsers, and a bounded size keeps GCS storage sane.
    */
-  async downloadOriginal(
+  async downloadImage(
     accessToken: string,
     baseUrl: string,
   ): Promise<{ buffer: Buffer; contentType: string | null }> {
-    const res = await fetch(`${baseUrl}=d`, {
+    const res = await fetch(`${baseUrl}=w2048-h2048`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (!res.ok) {

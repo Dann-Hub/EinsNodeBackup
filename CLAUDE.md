@@ -99,7 +99,7 @@ Key cross-cutting facts (see `docs/backend.md` for the full route-by-route refer
   from Drive, and sized photo requests 302 to Google's CDN (`lh3.googleusercontent.com`) rather
   than proxied. Photos-sourced collections: a one-time import from Google's hosted Photos Picker
   (`photospicker.mediaitems.readonly`) into GCS as ordinary `GalleryItem` rows — the credential is
-  revoked after the import.
+  discarded after the import.
 - Migrations are never run on container boot (Cloud Run instances scale concurrently/to zero); run
   `prisma migrate deploy` out-of-band against the target database before deploying a schema change.
 

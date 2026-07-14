@@ -269,10 +269,9 @@ interface GalleryItemDto {
   imageUrl: string;
 }
 
-// Drive-backed photos come back as paths relative to the API base
-// (/gallery/drive/<fileId>); resolve them against the browser-facing base
-// (the same-origin /api rewrite in dev, the real backend URL in prod) and
-// optionally request a resized variant via ?sz=.
+// Imported photos carry absolute GCS URLs and pass through unchanged; any
+// legacy relative paths are resolved against the browser-facing base (the
+// same-origin /api rewrite in dev, the real backend URL in prod).
 const BROWSER_API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL || '/api';
 
 function resolvePhotoUrl(url: string, size?: number): string;
