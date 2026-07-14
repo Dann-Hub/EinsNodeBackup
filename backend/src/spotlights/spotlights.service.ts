@@ -97,7 +97,14 @@ export class SpotlightsService {
       );
     }
 
-    const url = await this.storage.uploadFile(file, 'spotlights');
+    // Card-sized portrait — store a single ~800px AVIF rendition.
+    const url = await this.storage.uploadOptimizedImage(
+      file.buffer,
+      file.mimetype,
+      file.originalname,
+      'spotlights',
+      800,
+    );
     const updated = await this.prisma.spotlight.update({
       where: { type },
       data: { photoUrl: url },

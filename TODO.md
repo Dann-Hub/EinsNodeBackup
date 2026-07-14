@@ -65,4 +65,7 @@ Remaining:
       (five gallery migrations: collections/source rework/import-only/drive-live-readonly/
       item-thumbnail), then run the backfill script against prod
       (`DATABASE_URL=<prod> node backend/scripts/backfill-gallery-thumbnails.mjs`)
-      so pre-existing photos get thumbnails.
+      so pre-existing photos get thumbnails, and
+      `backend/scripts/backfill-optimized-images.mjs` to convert prod's spotlight
+      portraits + hero images to AVIF renditions (both already run against local
+      and o3-preview).

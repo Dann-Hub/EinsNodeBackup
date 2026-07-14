@@ -19,6 +19,11 @@ const HERO_IMAGE_KEY = 'HERO_IMAGE_URL';
 // folded in as the first slide until it's replaced.
 const HERO_IMAGES_KEY = 'HERO_IMAGE_URLS';
 const MAX_HERO_IMAGES = 8;
+// Full-viewport carousel backgrounds: stored as a single ~2000px AVIF
+// rendition (StorageService.uploadOptimizedImage) — nothing ever needs the
+// multi-MB original back.
+const HERO_IMAGE_WIDTH = 2000;
+const HERO_IMAGE_QUALITY = 60;
 
 export interface HomeStats {
   memberCount: number;
@@ -60,7 +65,14 @@ export class HomeService {
     file: Express.Multer.File,
     activeUser: ActiveUserPayload,
   ): Promise<{ url: string | null }> {
-    const url = await this.storage.uploadFile(file, 'hero-images');
+    const url = await this.storage.uploadOptimizedImage(
+      file.buffer,
+      file.mimetype,
+      file.originalname,
+      'hero-images',
+      HERO_IMAGE_WIDTH,
+      HERO_IMAGE_QUALITY,
+    );
     await this.settingsService.update(
       { key: HERO_IMAGE_KEY, value: url },
       activeUser,
@@ -107,7 +119,14 @@ export class HomeService {
       );
     }
 
-    const url = await this.storage.uploadFile(file, 'hero-images');
+    const url = await this.storage.uploadOptimizedImage(
+      file.buffer,
+      file.mimetype,
+      file.originalname,
+      'hero-images',
+      HERO_IMAGE_WIDTH,
+      HERO_IMAGE_QUALITY,
+    );
     await this.settingsService.update(
       { key: HERO_IMAGES_KEY, value: JSON.stringify([...urls, url]) },
       activeUser,
