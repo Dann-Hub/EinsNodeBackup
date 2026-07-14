@@ -13,6 +13,13 @@ import { getMemberPhotoUrl } from '@/utils/memberPhoto';
 // These helpers fetch on the server, where a relative /api base (used by the
 // browser via the same-origin rewrite proxy) is not a valid fetch URL — talk
 // to the backend directly instead.
+//
+// Public pages using these are prerendered at *build* time and revalidated
+// per-instance at runtime; on scale-to-zero Cloud Run a cold instance serves
+// the build-baked HTML first, so content changes (e.g. swapped hero images)
+// only reliably appear after the next frontend image rebuild — a
+// backend-only push cache-hits the `next build` Docker layer and keeps the
+// old prerender.
 const API_URL = process.env.BACKEND_INTERNAL_API_URL
     || (process.env.NEXT_PUBLIC_BACKEND_API_URL?.startsWith('http')
         ? process.env.NEXT_PUBLIC_BACKEND_API_URL
