@@ -28,7 +28,7 @@ const vertexProject = () => process.env.GOOGLE_VERTEX_PROJECT;
 function defaultModel(): string {
     if (process.env.AI_MODEL) return process.env.AI_MODEL;
     if (process.env.ANTHROPIC_API_KEY) return 'claude-opus-4-8';
-    if (vertexProject() || process.env.GOOGLE_GENERATIVE_AI_API_KEY) return 'gemini-2.5-flash';
+    if (vertexProject() || process.env.GOOGLE_GENERATIVE_AI_API_KEY) return 'gemini-3.1-flash-lite';
     return 'claude-opus-4-8';
 }
 

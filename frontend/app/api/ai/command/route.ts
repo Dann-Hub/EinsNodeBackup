@@ -31,6 +31,12 @@ import {
   getGeneratePrompt,
 } from './prompt';
 
+// Editor actions are shallow writing tasks — Gemini 2.5's default thinking
+// only adds latency here. Ignored by non-Google providers.
+const NO_THINKING = {
+  google: { thinkingConfig: { thinkingBudget: 0 } },
+} as const;
+
 export async function POST(req: NextRequest) {
   const { apiKey: key, ctx, messages: messagesRaw, model } = await req.json();
 
@@ -76,6 +82,7 @@ export async function POST(req: NextRequest) {
             model: resolvedModel,
             output: Output.choice({ options: enumOptions }),
             prompt,
+            providerOptions: NO_THINKING,
           });
 
           writer.write({
@@ -102,6 +109,7 @@ export async function POST(req: NextRequest) {
         const result = streamText({
           experimental_transform: markdownJoinerTransform(),
           model: resolvedModel,
+          providerOptions: NO_THINKING,
           // Only reaches the model on the comment/table tool paths (edit and
           // generate replace `messages` in prepareStep). Must be non-empty:
           // Anthropic rejects empty text content blocks.
@@ -220,6 +228,7 @@ const getCommentTool = (
         output: Output.array<z.infer<typeof commentSchema>>({
           element: commentSchema,
         }),
+        providerOptions: NO_THINKING,
         prompt: getCommentPrompt(editor, {
           messages: messagesRaw,
         }),
@@ -278,6 +287,7 @@ const getTableTool = (
         output: Output.array<z.infer<typeof cellUpdateSchema>>({
           element: cellUpdateSchema,
         }),
+        providerOptions: NO_THINKING,
         prompt: buildEditTableMultiCellPrompt(editor, messagesRaw),
       });
 
