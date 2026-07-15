@@ -203,15 +203,18 @@ export default function BlogPanel() {
 
     const publishedCount = posts.filter((p) => p.published).length;
 
-    // ---- EDIT / CREATE VIEW --------------------------------------------------
+    // ---- EDIT / CREATE VIEW (full-screen overlay) ----------------------------
     if (view === 'edit') {
         return (
-            <div>
-                {/* action bar */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between mb-5 gap-4">
+            <div className="fixed inset-0 z-[60] flex flex-col" style={{ background: 'oklch(96% 0.01 90)' }}>
+                {/* app action bar */}
+                <div
+                    className="flex flex-shrink-0 items-center justify-between gap-4 px-4 py-2.5 border-b bg-card"
+                    style={{ borderColor: 'oklch(88% 0.015 85)' }}
+                >
                     <button
                         onClick={backToList}
-                        className="flex items-center gap-2 text-sm font-bold text-ink-muted hover:text-ink transition-colors w-fit"
+                        className="flex items-center gap-2 text-sm font-bold text-ink-muted hover:text-ink transition-colors"
                     >
                         <ArrowLeft className="h-4 w-4" /> Back to posts
                     </button>
@@ -238,32 +241,37 @@ export default function BlogPanel() {
                     </div>
                 </div>
 
-                {/* title + excerpt */}
-                <div className="space-y-3 mb-4">
-                    <input
-                        autoFocus
-                        maxLength={200}
-                        className="w-full bg-transparent border-0 border-b border-line focus:border-navy-900 transition-colors outline-none font-display text-2xl font-bold text-ink placeholder:text-ink-faint/50 pb-2"
-                        placeholder="Post title"
-                        value={title}
-                        onChange={(e) => setTitle(e.target.value)}
-                    />
-                    <input
-                        maxLength={500}
-                        className="w-full bg-transparent border-0 outline-none text-sm text-ink-muted placeholder:text-ink-faint/50"
-                        placeholder="Optional summary shown on cards and search results…"
-                        value={excerpt}
-                        onChange={(e) => setExcerpt(e.target.value)}
-                    />
+                {/* title + excerpt — aligned to the editor's writing column */}
+                <div className="flex-shrink-0 px-6 pt-5 pb-3">
+                    <div className="mx-auto w-full space-y-2" style={{ maxWidth: 760 }}>
+                        <input
+                            autoFocus
+                            maxLength={200}
+                            className="w-full bg-transparent border-0 outline-none font-display text-3xl font-bold text-ink placeholder:text-ink-faint/50"
+                            placeholder="Post title"
+                            value={title}
+                            onChange={(e) => setTitle(e.target.value)}
+                        />
+                        <input
+                            maxLength={500}
+                            className="w-full bg-transparent border-0 outline-none text-sm text-ink-muted placeholder:text-ink-faint/50"
+                            placeholder="Optional summary shown on cards and search results…"
+                            value={excerpt}
+                            onChange={(e) => setExcerpt(e.target.value)}
+                        />
+                    </div>
                 </div>
 
-                {/* the GESA editor — remounts per post so it loads that post's content */}
-                <GesaEditor
-                    key={editing?.id ?? 'new'}
-                    initialValue={docValue}
-                    onChange={handleDocChange}
-                    savedLabel={saveLabel}
-                />
+                {/* the GESA editor fills the rest of the screen */}
+                <div className="min-h-0 flex-1">
+                    <GesaEditor
+                        key={editing?.id ?? 'new'}
+                        initialValue={docValue}
+                        onChange={handleDocChange}
+                        savedLabel={saveLabel}
+                        fill
+                    />
+                </div>
             </div>
         );
     }

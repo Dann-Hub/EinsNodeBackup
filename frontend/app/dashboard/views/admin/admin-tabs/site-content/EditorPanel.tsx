@@ -62,7 +62,7 @@ const SCOPED_CSS = `
 .gesa-li { display:list-item; }
 .gesa-a { color:oklch(48% 0.13 250); text-decoration:underline; text-underline-offset:2px; }
 .gesa-bq { margin:16px 0; padding:6px 0 6px 22px; border-left:3px solid oklch(58% 0.14 85); font-family:'Newsreader',serif; font-style:italic; font-size:18px; color:oklch(38% 0.02 60); }
-.gesa-pre { margin:18px 0; background:oklch(22% 0.02 60); border-radius:8px; padding:18px 20px; overflow:auto; }
+.gesa-pre { margin:18px 0; background:oklch(23% 0.07 258); border-radius:8px; padding:18px 20px; overflow:auto; }
 .gesa-codeline { font-family:'JetBrains Mono',monospace; font-size:14px; color:oklch(90% 0.02 85); line-height:1.6; }
 .gesa-doc code { font-family:'JetBrains Mono',monospace; font-size:0.88em; background:oklch(92% 0.02 85); color:oklch(30% 0.06 45); padding:2px 6px; border-radius:4px; }
 .gesa-doc mark { background:oklch(88% 0.13 95); color:inherit; padding:1px 2px; border-radius:3px; }
@@ -70,14 +70,14 @@ const SCOPED_CSS = `
 .gesa-doc ::selection { background:oklch(80% 0.09 85); }
 
 .gesa-tb-btn { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border:none; border-radius:7px; background:transparent; color:oklch(88% 0.01 85); cursor:pointer; padding:0; }
-.gesa-tb-btn:hover { background:oklch(31% 0.02 55); color:oklch(97% 0.01 85); }
-.gesa-tb-div { width:1px; height:22px; background:oklch(34% 0.015 55); margin:0 4px; }
+.gesa-tb-btn:hover { background:oklch(33% 0.06 258); color:oklch(97% 0.01 85); }
+.gesa-tb-div { width:1px; height:22px; background:oklch(37% 0.05 258); margin:0 4px; }
 .gesa-ai-btn { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px; border:none; border-radius:7px; background:linear-gradient(135deg,oklch(60% 0.15 85),oklch(72% 0.14 90)); color:oklch(22% 0.03 45); font-family:'Manrope'; font-weight:700; font-size:12.5px; cursor:pointer; }
 .gesa-ai-btn:hover { filter:brightness(1.06); }
-.gesa-block-btn { display:inline-flex; align-items:center; gap:8px; height:32px; padding:0 10px 0 12px; border:1px solid oklch(34% 0.02 55); border-radius:7px; background:oklch(29% 0.02 55); color:oklch(90% 0.01 85); font-family:'Manrope'; font-weight:600; font-size:12.5px; cursor:pointer; min-width:118px; justify-content:space-between; }
-.gesa-block-btn:hover { background:oklch(33% 0.02 55); }
-.gesa-step-btn { width:30px; height:32px; border:none; background:oklch(29% 0.02 55); color:oklch(85% 0.01 85); font-size:16px; cursor:pointer; }
-.gesa-step-btn:hover { background:oklch(33% 0.02 55); }
+.gesa-block-btn { display:inline-flex; align-items:center; gap:8px; height:32px; padding:0 10px 0 12px; border:1px solid oklch(37% 0.06 258); border-radius:7px; background:oklch(31% 0.06 258); color:oklch(90% 0.01 85); font-family:'Manrope'; font-weight:600; font-size:12.5px; cursor:pointer; min-width:118px; justify-content:space-between; }
+.gesa-block-btn:hover { background:oklch(36% 0.07 258); }
+.gesa-step-btn { width:30px; height:32px; border:none; background:oklch(31% 0.06 258); color:oklch(85% 0.01 85); font-size:16px; cursor:pointer; }
+.gesa-step-btn:hover { background:oklch(36% 0.07 258); }
 .gesa-menu-item { display:flex; align-items:center; gap:10px; width:100%; text-align:left; border:none; background:transparent; padding:8px 10px; border-radius:6px; cursor:pointer; font-family:'Manrope'; font-size:13.5px; color:oklch(28% 0.02 60); }
 .gesa-menu-item:hover { background:oklch(94% 0.03 85); }
 .gesa-swatch { width:22px; height:22px; border-radius:5px; border:1px solid oklch(85% 0.01 85 / 0.6); cursor:pointer; transition:transform .12s; }
@@ -251,9 +251,11 @@ export interface GesaEditorProps {
     onChange?: (value: Value) => void;
     /** Saved-state label shown in the window chrome (e.g. "Saved", "Saving…"). */
     savedLabel?: string;
+    /** Fill the parent's full height (for full-screen editing) instead of a card. */
+    fill?: boolean;
 }
 
-export default function EditorPanel({ initialValue, onChange: onDocChange, savedLabel }: GesaEditorProps) {
+export default function EditorPanel({ initialValue, onChange: onDocChange, savedLabel, fill }: GesaEditorProps) {
     const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const startValue = useMemo(() => initialValue ?? DEMO_VALUE, [initialValue]);
     const seedText = useMemo(() => textOf(startValue).trim(), [startValue]);
@@ -353,14 +355,14 @@ export default function EditorPanel({ initialValue, onChange: onDocChange, saved
     );
 
     return (
-        <div className="gesa-editor overflow-hidden rounded-lg border border-line shadow-sm">
+        <div className={fill ? 'gesa-editor h-full overflow-hidden' : 'gesa-editor overflow-hidden rounded-lg border border-line shadow-sm'}>
             <style>{SCOPED_CSS}</style>
 
             <Plate editor={editor} onChange={onChange}>
-                <div className="flex flex-col" style={{ height: 'clamp(560px, calc(100vh - 240px), 900px)', background: 'oklch(96% 0.01 90)' }}>
+                <div className="flex flex-col" style={{ height: fill ? '100%' : 'clamp(560px, calc(100vh - 240px), 900px)', background: 'oklch(96% 0.01 90)' }}>
 
                     {/* window chrome */}
-                    <div className="flex flex-shrink-0 items-center gap-[14px] px-[18px]" style={{ height: 44, background: 'oklch(23% 0.025 55)', borderBottom: '1px solid oklch(18% 0.02 55)' }}>
+                    <div className="flex flex-shrink-0 items-center gap-[14px] px-[18px]" style={{ height: 44, background: 'oklch(24% 0.07 258)', borderBottom: '1px solid oklch(18% 0.05 258)' }}>
                         <div className="ml-1.5 flex items-center gap-[9px]">
                             <span className="inline-flex items-center justify-center" style={{ width: 20, height: 20, borderRadius: '50%', background: 'oklch(78% 0.12 85)', fontFamily: "'Space Grotesk',sans-serif", fontWeight: 700, fontSize: 10, color: 'oklch(25% 0.03 45)' }}>G</span>
                             <span style={{ fontFamily: "'Newsreader',serif", fontSize: 15, fontWeight: 500, color: 'oklch(94% 0.01 85)', letterSpacing: '0.01em' }}>GESA Editor</span>
@@ -373,7 +375,7 @@ export default function EditorPanel({ initialValue, onChange: onDocChange, saved
                     </div>
 
                     {/* toolbar */}
-                    <div className="flex flex-shrink-0 flex-wrap items-center gap-[5px] px-4 py-2" style={{ background: 'oklch(25% 0.03 55)', borderBottom: '1px solid oklch(19% 0.02 55)' }}>
+                    <div className="flex flex-shrink-0 flex-wrap items-center gap-[5px] px-4 py-2" style={{ background: 'oklch(27% 0.08 258)', borderBottom: '1px solid oklch(20% 0.05 258)' }}>
                         <button onClick={() => { focus(); editor.tf.undo(); }} title="Undo" className="gesa-tb-btn">{ICONS.undo}</button>
                         <button onClick={() => { focus(); editor.tf.redo(); }} title="Redo" className="gesa-tb-btn">{ICONS.redo}</button>
 
@@ -401,7 +403,7 @@ export default function EditorPanel({ initialValue, onChange: onDocChange, saved
                         </div>
 
                         {/* font size stepper */}
-                        <div className="flex items-center overflow-hidden" style={{ border: '1px solid oklch(34% 0.02 55)', borderRadius: 7 }}>
+                        <div className="flex items-center overflow-hidden" style={{ border: '1px solid oklch(37% 0.06 258)', borderRadius: 7 }}>
                             <button onClick={() => stepFont(-1)} className="gesa-step-btn">−</button>
                             <span className="text-center" style={{ width: 34, fontFamily: "'Space Grotesk',sans-serif", fontSize: 13, color: 'oklch(92% 0.01 85)' }}>{fontSize}</span>
                             <button onClick={() => stepFont(1)} className="gesa-step-btn">+</button>
@@ -459,7 +461,7 @@ export default function EditorPanel({ initialValue, onChange: onDocChange, saved
                     </div>
 
                     {/* status bar */}
-                    <div className="flex flex-shrink-0 items-center gap-5 px-5" style={{ height: 34, background: 'oklch(25% 0.03 55)', borderTop: '1px solid oklch(19% 0.02 55)', fontFamily: 'Manrope', fontSize: 11.5, color: 'oklch(72% 0.02 60)' }}>
+                    <div className="flex flex-shrink-0 items-center gap-5 px-5" style={{ height: 34, background: 'oklch(27% 0.08 258)', borderTop: '1px solid oklch(20% 0.05 258)', fontFamily: 'Manrope', fontSize: 11.5, color: 'oklch(72% 0.02 60)' }}>
                         <span>{wordCount} words</span>
                         <span>{charCount} characters</span>
                         <span className="ml-auto" style={{ fontFamily: "'Space Grotesk',sans-serif", letterSpacing: '0.04em' }}>GESA UENR · Rich Text · Plate</span>
