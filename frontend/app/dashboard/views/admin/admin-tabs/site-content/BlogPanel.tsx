@@ -14,7 +14,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
     Plus, Pencil, Trash2, AlertCircle, Loader2, Eye, EyeOff,
-    Inbox, ArrowLeft, Save, Clock,
+    Inbox, ArrowLeft, Save, Clock, Sparkles,
 } from 'lucide-react';
 import type { Value } from 'platejs';
 import GesaEditor, { EMPTY_DOC } from './EditorPanel';
@@ -46,6 +46,17 @@ function previewText(nodes: unknown[]): string {
     return out.trim();
 }
 
+// Full plain text of a Plate document — the input for AI title generation.
+function fullText(nodes: unknown[]): string {
+    let out = '';
+    for (const n of nodes) {
+        const node = n as { text?: string; children?: unknown[] };
+        if (typeof node.text === 'string') out += node.text;
+        else if (Array.isArray(node.children)) out += fullText(node.children) + '\n';
+    }
+    return out.trim();
+}
+
 const fmtDate = (iso: string) =>
     new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -63,6 +74,7 @@ export default function BlogPanel() {
     const [saveLabel, setSaveLabel] = useState('Draft');
     const [saving, setSaving] = useState(false);
 
+    const [titleGenerating, setTitleGenerating] = useState(false);
     const [toDelete, setToDelete] = useState<BlogPost | null>(null);
     const [deleteLoading, setDeleteLoading] = useState(false);
     const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -108,6 +120,30 @@ export default function BlogPanel() {
     const backToList = () => {
         setView('list');
         setEditing(null);
+    };
+
+    const generateTitle = async () => {
+        const text = fullText(docValue);
+        if (!text) {
+            toast.error('Write some content first — the title is generated from it.');
+            return;
+        }
+        setTitleGenerating(true);
+        try {
+            const res = await fetch('/api/ai/title', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text }),
+            });
+            const body = await res.json().catch(() => null);
+            if (!res.ok) throw new Error(body?.error || `Error ${res.status}: title generation failed`);
+            setTitle(body.title);
+            setSaveLabel('Unsaved');
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : 'Failed to generate a title.');
+        } finally {
+            setTitleGenerating(false);
+        }
     };
 
     const handleDocChange = useCallback((value: Value) => {
@@ -227,6 +263,16 @@ export default function BlogPanel() {
                             value={title}
                             onChange={(e) => { setTitle(e.target.value); setSaveLabel('Unsaved'); }}
                         />
+                        <button
+                            onClick={() => void generateTitle()}
+                            disabled={titleGenerating}
+                            title="Generate title from the post content"
+                            className="shrink-0 rounded-md border border-transparent p-1.5 text-ink-faint transition-all hover:border-line hover:text-amber-accent disabled:opacity-40"
+                        >
+                            {titleGenerating
+                                ? <Loader2 className="h-4 w-4 animate-spin" />
+                                : <Sparkles className="h-4 w-4" />}
+                        </button>
                         <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-ink-faint whitespace-nowrap">
                             <span
                                 className="h-1.5 w-1.5 rounded-full"
