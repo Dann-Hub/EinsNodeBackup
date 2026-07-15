@@ -102,8 +102,10 @@ export async function POST(req: NextRequest) {
         const result = streamText({
           experimental_transform: markdownJoinerTransform(),
           model: resolvedModel,
-          // Not used
-          prompt: '',
+          // Only reaches the model on the comment/table tool paths (edit and
+          // generate replace `messages` in prepareStep). Must be non-empty:
+          // Anthropic rejects empty text content blocks.
+          prompt: 'Use the selected tool.',
           tools,
           prepareStep: async (step) => {
             if (toolName === 'comment') {

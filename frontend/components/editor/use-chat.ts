@@ -14,6 +14,7 @@ import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { type UIMessage, DefaultChatTransport } from 'ai';
 import { type TNode, KEYS, nanoid, NodeApi, TextApi } from 'platejs';
 import { type PlateEditor, useEditorRef, usePluginOption } from 'platejs/react';
+import { toast } from 'sonner';
 
 import { aiChatPlugin } from '@/components/editor/plugins/ai-kit';
 
@@ -95,6 +96,17 @@ export const useChat = () => {
   const baseChat = useBaseChat<ChatMessage>({
     id: 'editor',
     transport,
+    // Surface failures (missing API key, provider errors) — without this the
+    // AI menu fails silently.
+    onError(error) {
+      let message = error.message || 'AI request failed';
+      try {
+        message = JSON.parse(message).error ?? message;
+      } catch {
+        // not a JSON body — keep the raw message
+      }
+      toast.error(message);
+    },
     onData(data) {
       if (data.type === 'data-toolName') {
         editor.setOption(AIChatPlugin, 'toolName', data.data as ToolName);
