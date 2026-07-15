@@ -60,6 +60,19 @@ function fullText(nodes: unknown[]): string {
 const fmtDate = (iso: string) =>
     new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
+// Unsaved work survives a page refresh: while editing, the draft is mirrored
+// to localStorage (cleared on save / back-to-list) and restored on mount.
+const DRAFT_KEY = 'gesa-blog-draft';
+
+interface StoredDraft {
+    editing: BlogPost | null;
+    title: string;
+    excerpt: string;
+    published: boolean;
+    docValue: Value;
+    savedAt: number;
+}
+
 export default function BlogPanel() {
     const [posts, setPosts] = useState<BlogPost[]>([]);
     const [loading, setLoading] = useState(true);
@@ -97,6 +110,51 @@ export default function BlogPanel() {
         return () => clearTimeout(timer);
     }, [fetchPosts]);
 
+    // Restore an unsaved draft after a refresh (runs once on mount).
+    useEffect(() => {
+        try {
+            const raw = localStorage.getItem(DRAFT_KEY);
+            if (!raw) return;
+            const draft = JSON.parse(raw) as StoredDraft;
+            if (!Array.isArray(draft.docValue)) return;
+            // Deferred so the effect doesn't set state synchronously.
+            queueMicrotask(() => {
+                setEditing(draft.editing);
+                setTitle(draft.title ?? '');
+                setExcerpt(draft.excerpt ?? '');
+                setPublished(Boolean(draft.published));
+                setDocValue(draft.docValue);
+                setSaveLabel('Unsaved');
+                setView('edit');
+                toast('Restored your unsaved draft.');
+            });
+        } catch {
+            localStorage.removeItem(DRAFT_KEY);
+        }
+    }, []);
+
+    // Mirror unsaved edits to localStorage (debounced).
+    useEffect(() => {
+        if (view !== 'edit' || saveLabel !== 'Unsaved') return;
+        const timer = setTimeout(() => {
+            try {
+                const draft: StoredDraft = { editing, title, excerpt, published, docValue, savedAt: Date.now() };
+                localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+            } catch {
+                // storage unavailable/full — refresh protection degrades gracefully
+            }
+        }, 400);
+        return () => clearTimeout(timer);
+    }, [view, saveLabel, editing, title, excerpt, published, docValue]);
+
+    // Native "unsaved changes" prompt on refresh/close while editing.
+    useEffect(() => {
+        if (view !== 'edit' || saveLabel !== 'Unsaved') return;
+        const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+    }, [view, saveLabel]);
+
     const openCreate = () => {
         setEditing(null);
         setTitle('');
@@ -118,6 +176,8 @@ export default function BlogPanel() {
     };
 
     const backToList = () => {
+        // Explicit navigation away discards the working draft (same as before).
+        localStorage.removeItem(DRAFT_KEY);
         setView('list');
         setEditing(null);
     };
@@ -180,6 +240,7 @@ export default function BlogPanel() {
             setEditing(saved);
             setPublished(saved.published);
             setSaveLabel('Saved');
+            localStorage.removeItem(DRAFT_KEY);
             toast.success(
                 nextPublished
                     ? isEdit ? 'Post updated and published' : 'Post published'
