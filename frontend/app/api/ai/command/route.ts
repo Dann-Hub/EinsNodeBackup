@@ -1,74 +1,302 @@
-/**
- * POST /api/ai/command — Claude-backed editor AI actions for the GESA Editor.
- *
- * Runs server-side (the route handler), so ANTHROPIC_API_KEY never reaches the
- * browser — it is NOT a NEXT_PUBLIC_ var. Uses the Vercel AI SDK's Anthropic
- * provider (@ai-sdk/anthropic) because the client streams the text deltas back
- * into the editor. Model defaults to claude-opus-4-8 (override with AI_MODEL,
- * e.g. claude-haiku-4-5 / claude-sonnet-5 for cheaper, faster editor actions).
- */
+import type {
+  ChatMessage,
+  ToolName,
+} from '@/components/editor/use-chat';
+import type { NextRequest } from 'next/server';
 
-import { anthropic } from '@ai-sdk/anthropic';
-import { streamText } from 'ai';
+import {
+  type LanguageModel,
+  type UIMessageStreamWriter,
+  createUIMessageStream,
+  createUIMessageStreamResponse,
+  generateText,
+  Output,
+  streamText,
+  tool,
+  toUIMessageStream,
+} from 'ai';
+import { NextResponse } from 'next/server';
+import { type SlateEditor, createSlateEditor, nanoid } from 'platejs';
+import { z } from 'zod';
 
-export const runtime = 'nodejs';
-export const maxDuration = 60;
+import { BaseEditorKit } from '@/components/editor/editor-base-kit';
+import { aiModel, hasAIKey } from '@/lib/ai-models';
+import { markdownJoinerTransform } from '@/lib/markdown-joiner-transform';
 
-type Action = 'improve' | 'fix' | 'shorter' | 'longer' | 'summarize' | 'continue' | 'custom';
+import {
+  buildEditTableMultiCellPrompt,
+  getChooseToolPrompt,
+  getCommentPrompt,
+  getEditPrompt,
+  getGeneratePrompt,
+} from './prompt';
 
-// Each action's job. All share: output only the result, Markdown, no preamble.
-const BASE_RULES =
-    'Output ONLY the resulting text as Markdown. Do not add any preamble, ' +
-    'explanation, or wrapping code fences. Preserve the original language.';
+export async function POST(req: NextRequest) {
+  const { apiKey: key, ctx, messages: messagesRaw, model } = await req.json();
 
-const SYSTEM_BY_ACTION: Record<Action, string> = {
-    improve: `You improve the writing quality, clarity, and flow of the given text while preserving its meaning and structure. ${BASE_RULES}`,
-    fix: `You correct spelling, grammar, and punctuation in the given text. Change nothing else. ${BASE_RULES}`,
-    shorter: `You make the given text more concise while preserving its key information and tone. ${BASE_RULES}`,
-    longer: `You expand the given text with relevant detail and elaboration while preserving its meaning and tone. ${BASE_RULES}`,
-    summarize: `You write a brief, faithful summary of the given text as a short paragraph. ${BASE_RULES}`,
-    continue: `You continue writing naturally from where the given text ends, matching its voice, tone, and formatting. Do not repeat the existing text. ${BASE_RULES}`,
-    custom: `You are a writing assistant editing a document. Apply the user's instruction to the given text. ${BASE_RULES}`,
-};
+  const { children, selection, toolName: toolNameParam } = ctx;
 
-const ACTIONS = new Set<Action>(['improve', 'fix', 'shorter', 'longer', 'summarize', 'continue', 'custom']);
+  const editor = createSlateEditor({
+    plugins: BaseEditorKit,
+    selection,
+    value: children,
+  });
 
-export async function POST(req: Request) {
-    let body: { action?: string; text?: string; instruction?: string };
-    try {
-        body = await req.json();
-    } catch {
-        return new Response('Invalid JSON body', { status: 400 });
-    }
+  if (!hasAIKey(key)) {
+    return NextResponse.json(
+      {
+        error:
+          'No AI credentials configured (set ANTHROPIC_API_KEY, GOOGLE_GENERATIVE_AI_API_KEY, or AI_GATEWAY_API_KEY).',
+      },
+      { status: 401 }
+    );
+  }
 
-    const action = body.action as Action;
-    const text = (body.text ?? '').toString();
+  const isSelecting = editor.api.isExpanded();
 
-    if (!action || !ACTIONS.has(action)) {
-        return new Response('Unknown or missing action', { status: 400 });
-    }
-    if (action !== 'continue' && !text.trim()) {
-        return new Response('No text provided', { status: 400 });
-    }
+  // Claude/Gemini picked from AI_MODEL (or the request's model/apiKey).
+  const resolvedModel = aiModel(model, key);
 
-    const system = SYSTEM_BY_ACTION[action];
-    const prompt =
-        action === 'custom'
-            ? `Instruction: ${body.instruction ?? ''}\n\nText:\n${text}`
-            : action === 'continue'
-              ? `Continue this text:\n\n${text}`
-              : `Text:\n\n${text}`;
+  try {
+    const stream = createUIMessageStream<ChatMessage>({
+      execute: async ({ writer }) => {
+        let toolName = toolNameParam;
 
-    try {
-        const result = streamText({
-            model: anthropic(process.env.AI_MODEL || 'claude-opus-4-8'),
-            system,
+        if (!toolName) {
+          const prompt = getChooseToolPrompt({
+            isSelecting,
+            messages: messagesRaw,
+          });
+
+          const enumOptions = isSelecting
+            ? ['generate', 'edit', 'comment']
+            : ['generate', 'comment'];
+
+          const { output: AIToolName } = await generateText({
+            model: resolvedModel,
+            output: Output.choice({ options: enumOptions }),
             prompt,
+          });
+
+          writer.write({
+            data: AIToolName as ToolName,
+            type: 'data-toolName',
+          });
+
+          toolName = AIToolName;
+        }
+
+        const tools = {
+          comment: getCommentTool(editor, {
+            messagesRaw,
+            model: resolvedModel,
+            writer,
+          }),
+          table: getTableTool(editor, {
+            messagesRaw,
+            model: resolvedModel,
+            writer,
+          }),
+        };
+
+        const result = streamText({
+          experimental_transform: markdownJoinerTransform(),
+          model: resolvedModel,
+          // Not used
+          prompt: '',
+          tools,
+          prepareStep: async (step) => {
+            if (toolName === 'comment') {
+              return {
+                ...step,
+                toolChoice: { toolName: 'comment', type: 'tool' },
+              };
+            }
+
+            if (toolName === 'edit') {
+              const [editPrompt, editType] = getEditPrompt(editor, {
+                isSelecting,
+                messages: messagesRaw,
+              });
+
+              // Table editing uses the table tool
+              if (editType === 'table') {
+                return {
+                  ...step,
+                  toolChoice: { toolName: 'table', type: 'tool' },
+                };
+              }
+
+              return {
+                ...step,
+                activeTools: [],
+                model: resolvedModel,
+                messages: [
+                  {
+                    content: editPrompt,
+                    role: 'user',
+                  },
+                ],
+              };
+            }
+
+            if (toolName === 'generate') {
+              const generatePrompt = getGeneratePrompt(editor, {
+                isSelecting,
+                messages: messagesRaw,
+              });
+
+              return {
+                ...step,
+                activeTools: [],
+                messages: [
+                  {
+                    content: generatePrompt,
+                    role: 'user',
+                  },
+                ],
+                model: resolvedModel,
+              };
+            }
+          },
         });
-        return result.toTextStreamResponse();
-    } catch (err) {
-        const message = err instanceof Error ? err.message : 'AI request failed';
-        // Most likely a missing/invalid ANTHROPIC_API_KEY.
-        return new Response(message, { status: 500 });
-    }
+
+        writer.merge(
+          toUIMessageStream({
+            sendFinish: false,
+            stream: result.stream,
+            tools,
+          })
+        );
+      },
+    });
+
+    return createUIMessageStreamResponse({ stream });
+  } catch {
+    return NextResponse.json(
+      { error: 'Failed to process AI request' },
+      { status: 500 }
+    );
+  }
 }
+
+const getCommentTool = (
+  editor: SlateEditor,
+  {
+    messagesRaw,
+    model,
+    writer,
+  }: {
+    messagesRaw: ChatMessage[];
+    model: LanguageModel;
+    writer: UIMessageStreamWriter<ChatMessage>;
+  }
+) =>
+  tool({
+    description: 'Comment on the content',
+    inputSchema: z.object({}),
+    strict: true,
+    execute: async () => {
+      const commentSchema = z.object({
+        blockId: z
+          .string()
+          .describe(
+            'The id of the starting block. If the comment spans multiple blocks, use the id of the first block.'
+          ),
+        comment: z
+          .string()
+          .describe('A brief comment or explanation for this fragment.'),
+        content: z
+          .string()
+          .describe(
+            String.raw`The original document fragment to be commented on.It can be the entire block, a small part within a block, or span multiple blocks. If spanning multiple blocks, separate them with two \n\n.`
+          ),
+      });
+
+      const { elementStream } = streamText({
+        model,
+        output: Output.array<z.infer<typeof commentSchema>>({
+          element: commentSchema,
+        }),
+        prompt: getCommentPrompt(editor, {
+          messages: messagesRaw,
+        }),
+      });
+
+      for await (const comment of elementStream) {
+        writer.write({
+          id: nanoid(),
+          data: {
+            comment,
+            status: 'streaming',
+          },
+          type: 'data-comment',
+        });
+      }
+
+      writer.write({
+        id: nanoid(),
+        data: {
+          comment: null,
+          status: 'finished',
+        },
+        type: 'data-comment',
+      });
+    },
+  });
+
+const getTableTool = (
+  editor: SlateEditor,
+  {
+    messagesRaw,
+    model,
+    writer,
+  }: {
+    messagesRaw: ChatMessage[];
+    model: LanguageModel;
+    writer: UIMessageStreamWriter<ChatMessage>;
+  }
+) =>
+  tool({
+    description: 'Edit table cells',
+    inputSchema: z.object({}),
+    strict: true,
+    execute: async () => {
+      const cellUpdateSchema = z.object({
+        content: z
+          .string()
+          .describe(
+            String.raw`The new content for the cell. Can contain multiple paragraphs separated by \n\n.`
+          ),
+        id: z.string().describe('The id of the table cell to update.'),
+      });
+
+      const { elementStream } = streamText({
+        model,
+        output: Output.array<z.infer<typeof cellUpdateSchema>>({
+          element: cellUpdateSchema,
+        }),
+        prompt: buildEditTableMultiCellPrompt(editor, messagesRaw),
+      });
+
+      for await (const cellUpdate of elementStream) {
+        writer.write({
+          id: nanoid(),
+          data: {
+            cellUpdate,
+            status: 'streaming',
+          },
+          type: 'data-table',
+        });
+      }
+
+      writer.write({
+        id: nanoid(),
+        data: {
+          cellUpdate: null,
+          status: 'finished',
+        },
+        type: 'data-table',
+      });
+    },
+  });
