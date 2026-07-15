@@ -47,6 +47,7 @@ import { CodeBlockPlugin, CodeLinePlugin } from '@platejs/code-block/react';
 import { toggleCodeBlock } from '@platejs/code-block';
 import { LinkPlugin } from '@platejs/link/react';
 import { insertLink } from '@platejs/link';
+import { MarkdownPlugin, deserializeMd, serializeMd } from '@platejs/markdown';
 
 // ---- fonts + styling, scoped to .gesa-editor --------------------------------
 const SCOPED_CSS = `
@@ -286,6 +287,8 @@ export default function EditorPanel({ initialValue, onChange: onDocChange, saved
             LinkPlugin.withComponent(LinkEl),
             // structure
             TextAlignPlugin, IndentPlugin, ListPlugin,
+            // markdown (de)serialization — used to turn AI output into blocks
+            MarkdownPlugin,
         ],
         value: startValue,
         // Paragraph is the default element type — give it our styled component.
@@ -340,7 +343,83 @@ export default function EditorPanel({ initialValue, onChange: onDocChange, saved
         if (url) { focus(); insertLink(editor, { url }); }
     };
     const doHr = () => { focus(); editor.tf.insertNodes({ type: KEYS.hr, children: [{ text: '' }] } as never); };
-    const closeMenus = () => { setBlockMenuOpen(false); setColorMenuOpen(false); };
+    const closeMenus = () => { setBlockMenuOpen(false); setColorMenuOpen(false); setAiOpen(false); };
+
+    // ---- AI menu (Claude via /api/ai/command) -------------------------------
+    const savedSel = useRef<typeof editor.selection>(null);
+    const savedExpanded = useRef(false);
+    const [aiOpen, setAiOpen] = useState(false);
+    const [aiBusy, setAiBusy] = useState(false);
+    const [aiText, setAiText] = useState('');
+    const [aiError, setAiError] = useState<string | null>(null);
+    const [aiInstruction, setAiInstruction] = useState('');
+
+    const resetAi = () => { setAiText(''); setAiError(null); setAiBusy(false); setAiInstruction(''); };
+
+    const runAi = async (action: string) => {
+        // Capture the selection now — clicking menu buttons can move focus.
+        savedSel.current = editor.selection;
+        savedExpanded.current = editor.api.isExpanded();
+        const editActions = new Set(['improve', 'fix', 'shorter', 'longer', 'custom']);
+        // Edit a live selection; otherwise operate on the whole document.
+        const text =
+            editActions.has(action) && savedExpanded.current && editor.selection
+                ? editor.api.string(editor.selection)
+                : serializeMd(editor);
+
+        setAiBusy(true);
+        setAiError(null);
+        setAiText('');
+        try {
+            const res = await fetch('/api/ai/command', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ action, text, instruction: aiInstruction }),
+            });
+            if (!res.ok || !res.body) {
+                setAiError((await res.text().catch(() => '')) || `Request failed (${res.status})`);
+                return;
+            }
+            const reader = res.body.getReader();
+            const dec = new TextDecoder();
+            let acc = '';
+            for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                acc += dec.decode(value, { stream: true });
+                setAiText(acc);
+            }
+        } catch (err) {
+            setAiError(err instanceof Error ? err.message : 'AI request failed');
+        } finally {
+            setAiBusy(false);
+        }
+    };
+
+    const acceptAi = () => {
+        const nodes = deserializeMd(editor, aiText);
+        editor.tf.focus();
+        if (savedSel.current && savedExpanded.current) {
+            editor.tf.select(savedSel.current);
+            editor.tf.insertFragment(nodes);
+        } else {
+            // Append as new blocks at the end of the document.
+            editor.tf.insertNodes(nodes, { at: [editor.children.length] });
+        }
+        setAiOpen(false);
+        resetAi();
+        updateStatus();
+    };
+
+    const AI_ACTIONS: { id: string; label: string }[] = [
+        { id: 'improve', label: 'Improve writing' },
+        { id: 'fix', label: 'Fix spelling & grammar' },
+        { id: 'shorter', label: 'Make shorter' },
+        { id: 'longer', label: 'Make longer' },
+        { id: 'summarize', label: 'Add a summary' },
+        { id: 'continue', label: 'Continue writing' },
+    ];
 
     const editorEl = useMemo(
         () => (
@@ -381,7 +460,72 @@ export default function EditorPanel({ initialValue, onChange: onDocChange, saved
 
                         <span className="gesa-tb-div" />
 
-                        <button onClick={() => { focus(); editor.tf.insertText('✨ '); }} title="Ask AI" className="gesa-ai-btn">{ICONS.ai} AI</button>
+                        <div className="relative">
+                            <button
+                                onClick={() => { setAiOpen((o) => !o); setBlockMenuOpen(false); setColorMenuOpen(false); }}
+                                title="Ask AI"
+                                className="gesa-ai-btn"
+                            >
+                                {ICONS.ai} AI
+                            </button>
+                            {aiOpen && (
+                                <div
+                                    className="absolute left-0 top-[38px] z-40 p-2"
+                                    style={{ background: 'oklch(99% 0.005 85)', border: '1px solid oklch(88% 0.015 85)', borderRadius: 10, boxShadow: '0 12px 34px rgba(20,20,40,0.24)', width: 320, color: 'oklch(28% 0.02 60)' }}
+                                    onClick={(e) => e.stopPropagation()}
+                                >
+                                    {aiBusy || aiText || aiError ? (
+                                        <div style={{ fontFamily: 'Manrope' }}>
+                                            {aiError ? (
+                                                <p style={{ margin: '4px 6px 10px', fontSize: 13, color: 'oklch(50% 0.16 25)' }}>{aiError}</p>
+                                            ) : (
+                                                <div
+                                                    className="mb-2 max-h-[240px] overflow-auto whitespace-pre-wrap"
+                                                    style={{ padding: '8px 10px', fontSize: 13.5, lineHeight: 1.55, background: 'oklch(97% 0.01 85)', borderRadius: 7, color: 'oklch(30% 0.02 60)' }}
+                                                >
+                                                    {aiText || 'Thinking…'}
+                                                    {aiBusy && <span style={{ opacity: 0.5 }}> ▍</span>}
+                                                </div>
+                                            )}
+                                            <div className="flex items-center gap-2">
+                                                <button
+                                                    onClick={acceptAi}
+                                                    disabled={aiBusy || !aiText}
+                                                    className="gesa-ai-btn"
+                                                    style={{ height: 30, padding: '0 14px', opacity: aiBusy || !aiText ? 0.5 : 1 }}
+                                                >
+                                                    Accept
+                                                </button>
+                                                <button onClick={resetAi} disabled={aiBusy} className="gesa-menu-item" style={{ width: 'auto', padding: '6px 12px', border: '1px solid oklch(88% 0.015 85)', borderRadius: 7, opacity: aiBusy ? 0.5 : 1 }}>
+                                                    Discard
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div>
+                                            {AI_ACTIONS.map((a) => (
+                                                <button key={a.id} onClick={() => runAi(a.id)} className="gesa-menu-item">
+                                                    <span style={{ width: 16, color: 'oklch(58% 0.14 85)' }}>{ICONS.ai}</span>{a.label}
+                                                </button>
+                                            ))}
+                                            <div className="mt-1 flex items-center gap-1.5 px-1.5 pt-1.5" style={{ borderTop: '1px solid oklch(92% 0.01 85)' }}>
+                                                <input
+                                                    value={aiInstruction}
+                                                    onChange={(e) => setAiInstruction(e.target.value)}
+                                                    onKeyDown={(e) => { if (e.key === 'Enter' && aiInstruction.trim()) runAi('custom'); }}
+                                                    placeholder="Tell AI what to do…"
+                                                    className="flex-1 outline-none"
+                                                    style={{ fontFamily: 'Manrope', fontSize: 13, padding: '7px 9px', borderRadius: 6, border: '1px solid oklch(88% 0.015 85)', background: 'oklch(98% 0.005 85)' }}
+                                                />
+                                                <button onClick={() => aiInstruction.trim() && runAi('custom')} disabled={!aiInstruction.trim()} className="gesa-ai-btn" style={{ height: 32, padding: '0 12px', opacity: aiInstruction.trim() ? 1 : 0.5 }}>
+                                                    Run
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
 
                         <span className="gesa-tb-div" />
 
