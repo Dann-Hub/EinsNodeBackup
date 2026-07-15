@@ -16,11 +16,12 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   const [pageLoaded, setPageLoaded] = useState(false);
 
   useEffect(() => {
+    const onLoad = () => setPageLoaded(true);
     if (document.readyState === 'complete') {
-      setPageLoaded(true);
+      // Deferred so the effect doesn't set state synchronously (cascading render).
+      queueMicrotask(onLoad);
       return;
     }
-    const onLoad = () => setPageLoaded(true);
     window.addEventListener('load', onLoad);
     return () => window.removeEventListener('load', onLoad);
   }, []);
