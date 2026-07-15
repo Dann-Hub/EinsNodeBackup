@@ -110,28 +110,96 @@ export default function BlogPanel() {
         return () => clearTimeout(timer);
     }, [fetchPosts]);
 
-    // Restore an unsaved draft after a refresh (runs once on mount).
-    useEffect(() => {
+    // ---- URL-driven editor -------------------------------------------------
+    // The editor lives at /dashboard/content?panel=blog&post=<id|new>, so a
+    // refresh (or back/forward, or a shared link) lands back in the editor.
+    // localStorage only protects the unsaved *content* of that session.
+
+    // A ?post=<id> from the URL that couldn't be resolved yet (posts still loading).
+    const [pendingPostId, setPendingPostId] = useState<string | null>(null);
+
+    const readDraft = (): StoredDraft | null => {
         try {
             const raw = localStorage.getItem(DRAFT_KEY);
-            if (!raw) return;
+            if (!raw) return null;
             const draft = JSON.parse(raw) as StoredDraft;
-            if (!Array.isArray(draft.docValue)) return;
-            // Deferred so the effect doesn't set state synchronously.
-            queueMicrotask(() => {
-                setEditing(draft.editing);
-                setTitle(draft.title ?? '');
-                setExcerpt(draft.excerpt ?? '');
-                setPublished(Boolean(draft.published));
-                setDocValue(draft.docValue);
-                setSaveLabel('Unsaved');
-                setView('edit');
-                toast('Restored your unsaved draft.');
-            });
+            return Array.isArray(draft.docValue) ? draft : null;
         } catch {
             localStorage.removeItem(DRAFT_KEY);
+            return null;
         }
+    };
+
+    const applyDraft = (draft: StoredDraft) => {
+        setEditing(draft.editing);
+        setTitle(draft.title ?? '');
+        setExcerpt(draft.excerpt ?? '');
+        setPublished(Boolean(draft.published));
+        setDocValue(draft.docValue);
+        setSaveLabel('Unsaved');
+        setView('edit');
+        toast('Restored your unsaved draft.');
+    };
+
+    const applyPost = (post: BlogPost | null) => {
+        setEditing(post);
+        setTitle(post?.title ?? '');
+        setExcerpt(post?.excerpt ?? '');
+        setPublished(post?.published ?? false);
+        setDocValue(post?.content ?? EMPTY_DOC);
+        setSaveLabel(post ? 'Saved' : 'Draft');
+        setView('edit');
+    };
+
+    const postUrl = (post: string | null) =>
+        post ? `/dashboard/content?panel=blog&post=${post}` : '/dashboard/content?panel=blog';
+
+    // Derive the view from the current URL (on mount and on back/forward).
+    const syncFromLocation = useCallback(() => {
+        const param = new URLSearchParams(window.location.search).get('post');
+        if (!param) {
+            setPendingPostId(null);
+            setView('list');
+            setEditing(null);
+            return;
+        }
+        const draft = readDraft();
+        if (param === 'new') {
+            if (draft && !draft.editing) applyDraft(draft);
+            else applyPost(null);
+        } else if (draft?.editing?.id === param) {
+            applyDraft(draft);
+        } else {
+            // Resolved once the posts list is available (effect below).
+            setPendingPostId(param);
+            setView('edit');
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    useEffect(() => {
+        queueMicrotask(syncFromLocation);
+        window.addEventListener('popstate', syncFromLocation);
+        return () => window.removeEventListener('popstate', syncFromLocation);
+    }, [syncFromLocation]);
+
+    // Resolve a URL post id once the posts list has loaded.
+    useEffect(() => {
+        if (!pendingPostId || loading) return;
+        queueMicrotask(() => {
+            const post = posts.find((p) => p.id === pendingPostId);
+            setPendingPostId(null);
+            if (post) {
+                applyPost(post);
+            } else if (!error) {
+                toast.error('Post not found.');
+                window.history.replaceState(null, '', postUrl(null));
+                setView('list');
+                setEditing(null);
+            }
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pendingPostId, loading, posts, error]);
 
     // Mirror unsaved edits to localStorage (debounced).
     useEffect(() => {
@@ -156,23 +224,16 @@ export default function BlogPanel() {
     }, [view, saveLabel]);
 
     const openCreate = () => {
-        setEditing(null);
-        setTitle('');
-        setExcerpt('');
-        setPublished(false);
-        setDocValue(EMPTY_DOC);
-        setSaveLabel('Draft');
-        setView('edit');
+        // An explicit fresh open supersedes any stale stored draft.
+        localStorage.removeItem(DRAFT_KEY);
+        applyPost(null);
+        window.history.pushState(null, '', postUrl('new'));
     };
 
     const openEdit = (post: BlogPost) => {
-        setEditing(post);
-        setTitle(post.title);
-        setExcerpt(post.excerpt ?? '');
-        setPublished(post.published);
-        setDocValue(post.content);
-        setSaveLabel('Saved');
-        setView('edit');
+        localStorage.removeItem(DRAFT_KEY);
+        applyPost(post);
+        window.history.pushState(null, '', postUrl(post.id));
     };
 
     const backToList = () => {
@@ -180,6 +241,7 @@ export default function BlogPanel() {
         localStorage.removeItem(DRAFT_KEY);
         setView('list');
         setEditing(null);
+        window.history.pushState(null, '', postUrl(null));
     };
 
     const generateTitle = async () => {
@@ -241,6 +303,9 @@ export default function BlogPanel() {
             setPublished(saved.published);
             setSaveLabel('Saved');
             localStorage.removeItem(DRAFT_KEY);
+            // A first save turns ?post=new into the real id, so refresh
+            // keeps editing the saved post.
+            window.history.replaceState(null, '', postUrl(saved.id));
             toast.success(
                 nextPublished
                     ? isEdit ? 'Post updated and published' : 'Post published'
