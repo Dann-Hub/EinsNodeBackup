@@ -28,8 +28,8 @@ export const mediaUploadOptions: MulterOptions = {
     cb(null, true);
   },
   limits: {
-    // Generous enough for short videos embedded in a post while still
-    // bounding an abusive upload.
-    fileSize: 50 * 1024 * 1024, // 50MB
+    // Generous enough for high-resolution images and short videos embedded in
+    // a post while still bounding an abusive upload.
+    fileSize: 100 * 1024 * 1024, // 100MB
   },
 };
