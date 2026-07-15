@@ -27,6 +27,7 @@ import { ListStyleType } from '@platejs/list';
 
 import { EditorKit } from '@/components/editor/editor-kit';
 import { Editor, EditorContainer } from '@/components/ui/editor';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 // ---- fonts + typography, scoped to .gesa-editor ------------------------------
 // The Plate node components handle layout/spacing; this only re-skins the
@@ -149,6 +150,9 @@ export default function EditorPanel({ initialValue, onChange: onDocChange, saved
         <div className={fill ? 'gesa-editor h-full overflow-hidden' : 'gesa-editor overflow-hidden rounded-lg border border-line shadow-sm'}>
             <style>{SCOPED_CSS}</style>
 
+            {/* The Plate UI components (drag handles, toolbars) require a
+                TooltipProvider ancestor — they don't self-wrap. */}
+            <TooltipProvider>
             <Plate editor={editor} onChange={onChange}>
                 <div className="flex flex-col" style={{ height: fill ? '100%' : 'clamp(560px, calc(100vh - 240px), 900px)', background: 'oklch(98% 0.005 90)' }}>
 
@@ -180,6 +184,7 @@ export default function EditorPanel({ initialValue, onChange: onDocChange, saved
                     </div>
                 </div>
             </Plate>
+            </TooltipProvider>
         </div>
     );
 }
