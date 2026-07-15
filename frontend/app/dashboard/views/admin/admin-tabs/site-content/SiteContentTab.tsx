@@ -7,9 +7,9 @@ import OpportunitiesPanel from './OpportunitiesPanel';
 import SpotlightsPanel from './SpotlightsPanel';
 import GalleryPanel from './GalleryPanel';
 import HeroImagesPanel from './HeroImagesPanel';
-import EditorPanel from './EditorPanel';
+import BlogPanel from './BlogPanel';
 
-type PanelId = 'opportunities' | 'spotlights' | 'gallery' | 'hero' | 'editor';
+type PanelId = 'opportunities' | 'spotlights' | 'gallery' | 'hero' | 'blog';
 
 export default function SiteContentTab() {
     const { user } = useAuth();
@@ -20,8 +20,8 @@ export default function SiteContentTab() {
         { id: 'gallery', label: 'Gallery', visible: hasPermission(user, 'gallery.manage') },
         // Hero uploads are admin-only on the backend (@Roles(ADMIN))
         { id: 'hero', label: 'Hero Carousel', visible: isAdmin(user) },
-        // Editor playground — admin-only for now, not yet backed by an API
-        { id: 'editor', label: 'Editor', visible: isAdmin(user) },
+        // Rich-text bulletins/blog posts authored in the GESA Editor
+        { id: 'blog', label: 'Blog', visible: hasPermission(user, 'blog.manage') },
     ];
     const visiblePanels = panels.filter((p) => p.visible);
     const [active, setActive] = useState<PanelId>(visiblePanels[0]?.id ?? 'opportunities');
@@ -70,7 +70,7 @@ export default function SiteContentTab() {
             {active === 'spotlights' && <SpotlightsPanel />}
             {active === 'gallery' && <GalleryPanel />}
             {active === 'hero' && <HeroImagesPanel />}
-            {active === 'editor' && <EditorPanel />}
+            {active === 'blog' && <BlogPanel />}
         </div>
     );
 }

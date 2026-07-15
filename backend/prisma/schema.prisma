@@ -298,6 +298,24 @@ model Opportunity {
   updatedAt   DateTime            @updatedAt
 }
 
+// Rich-text bulletins/blog posts authored in the GESA Editor (Site Content).
+// `content` is the Plate/Slate document as structured JSON (array of block
+// nodes) — rendered by the editor's read-only view, never as raw HTML.
+model BlogPost {
+  id          String    @id @default(uuid())
+  title       String
+  slug        String    @unique // public URL segment, derived from the title
+  excerpt     String? // short summary for cards / meta description
+  content     Json // Plate document (array of nodes)
+  coverImage  String? // optional GCS cover image URL
+  published   Boolean   @default(false)
+  publishedAt DateTime? // set the first time it is published; drives public ordering
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([published, publishedAt])
+}
+
 enum SpotlightType {
   PATRON
   PERSONALITY
