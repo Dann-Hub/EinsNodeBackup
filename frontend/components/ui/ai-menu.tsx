@@ -101,6 +101,12 @@ export function AIMenu() {
   const setOpen = (open: boolean) => {
     if (open) {
       api.aiChat.show();
+    } else if (mode === 'insert' && messages.length > 0 && status === 'ready') {
+      // Click-away after a finished generation keeps the inserted text —
+      // hide() would undo the preview and silently lose it. Discarding stays
+      // available explicitly (Escape / the Discard menu item).
+      editor.getTransforms(AIChatPlugin).aiChat.accept();
+      editor.tf.focus({ edge: 'end' });
     } else {
       api.aiChat.hide();
     }
