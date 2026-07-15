@@ -69,3 +69,23 @@ Remaining:
       `backend/scripts/backfill-optimized-images.mjs` to convert prod's spotlight
       portraits + hero images to AVIF renditions (both already run against local
       and o3-preview).
+
+## Editor AI agent harness (smarter than plain generation)
+
+**Idea (2026-07-15, not started):** extend `/api/ai/command` from single-shot generation
+into a small tool-loop agent (AI SDK multi-step with `stopWhen`; no separate agent
+platform needed — keep streaming, the Plate UI, and Vertex ADC auth as-is). Two-tier so
+speed isn't lost: quick actions (improve/fix/continue) stay single-call on
+`gemini-3.1-flash-lite` with `thinkingBudget: 0`; "deep" actions run the tool loop,
+optionally on a stronger model with thinking, with progress shown in the UI.
+
+Ordered by value-for-effort:
+- [ ] **Google Search grounding** — Vertex Gemini's built-in `google_search` tool (one
+      provider option, no infra) so research-style prompts cite real, current info.
+- [ ] **App-data tools** — read tools against our own backend (events, announcements,
+      executives, dues stats) so "draft this week's bulletin" writes around real data.
+- [ ] **Document-level tools** — read-whole-doc + apply-structured-edit pair for
+      multi-step restructuring ("split into sections with a TOC", "make formatting
+      consistent").
+- [ ] Skip Vertex Agent Engine / ADK / Claude Agent SDK for now — overkill for an
+      in-editor assistant; revisit only for long-running multi-session agents.
