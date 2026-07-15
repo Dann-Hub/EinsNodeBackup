@@ -10,7 +10,7 @@
  * published posts only).
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
     Plus, Pencil, Trash2, AlertCircle, Loader2, Eye, EyeOff,
@@ -86,6 +86,12 @@ export default function BlogPanel() {
     const [docValue, setDocValue] = useState<Value>(EMPTY_DOC);
     const [saveLabel, setSaveLabel] = useState('Draft');
     const [saving, setSaving] = useState(false);
+
+    // Refs kept current each render so the ⌘/Ctrl+S listener (registered once)
+    // always calls the latest handleSave and reads live view/saving state.
+    const saveRef = useRef<(publishOverride?: boolean) => void>(() => {});
+    const editStateRef = useRef({ view: 'list' as 'list' | 'edit', saving: false });
+    editStateRef.current = { view, saving };
 
     const [titleGenerating, setTitleGenerating] = useState(false);
     const [toDelete, setToDelete] = useState<BlogPost | null>(null);
@@ -223,6 +229,18 @@ export default function BlogPanel() {
         return () => window.removeEventListener('beforeunload', warn);
     }, [view, saveLabel]);
 
+    // ⌘/Ctrl+S saves the post while editing (overrides the browser's Save Page).
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 's') return;
+            e.preventDefault();
+            const { view: v, saving: busy } = editStateRef.current;
+            if (v === 'edit' && !busy) void saveRef.current();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, []);
+
     const openCreate = () => {
         // An explicit fresh open supersedes any stale stored draft.
         localStorage.removeItem(DRAFT_KEY);
@@ -318,6 +336,7 @@ export default function BlogPanel() {
             setSaving(false);
         }
     };
+    saveRef.current = handleSave;
 
     const handleTogglePublish = async (post: BlogPost) => {
         setTogglingId(post.id);
