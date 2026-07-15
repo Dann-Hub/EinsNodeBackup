@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { StorageService } from '../storage/storage.service';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 
 import { CreateBlogPostDto } from './dto/create-blog-post.dto';
@@ -16,7 +17,22 @@ export class BlogService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
+    private readonly storage: StorageService,
   ) {}
+
+  // Streams an editor media file to GCS (folder: blog-media) and returns a
+  // descriptor the rich-text editor embeds. Originals are kept as-is — a post
+  // can hold video/audio/PDF, not just images, so no optimization pass here.
+  async uploadMedia(file: Express.Multer.File) {
+    const url = await this.storage.uploadFile(file, 'blog-media');
+    return {
+      key: url,
+      name: file.originalname,
+      size: file.size,
+      type: file.mimetype,
+      url,
+    };
+  }
 
   private logAudit(
     action: string,
