@@ -27,7 +27,15 @@ export class BlogService {
     req?: Request,
   ) {
     void this.auditLogs
-      .createLog(action, 'BLOG_POST', actor, entityId, description, snapshots, req)
+      .createLog(
+        action,
+        'BLOG_POST',
+        actor,
+        entityId,
+        description,
+        snapshots,
+        req,
+      )
       .catch((err: unknown) =>
         this.logger.error('Audit Log failed', String(err)),
       );
