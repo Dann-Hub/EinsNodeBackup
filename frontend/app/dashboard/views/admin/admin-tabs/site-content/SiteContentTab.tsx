@@ -7,8 +7,9 @@ import OpportunitiesPanel from './OpportunitiesPanel';
 import SpotlightsPanel from './SpotlightsPanel';
 import GalleryPanel from './GalleryPanel';
 import HeroImagesPanel from './HeroImagesPanel';
+import EditorPanel from './EditorPanel';
 
-type PanelId = 'opportunities' | 'spotlights' | 'gallery' | 'hero';
+type PanelId = 'opportunities' | 'spotlights' | 'gallery' | 'hero' | 'editor';
 
 export default function SiteContentTab() {
     const { user } = useAuth();
@@ -19,6 +20,8 @@ export default function SiteContentTab() {
         { id: 'gallery', label: 'Gallery', visible: hasPermission(user, 'gallery.manage') },
         // Hero uploads are admin-only on the backend (@Roles(ADMIN))
         { id: 'hero', label: 'Hero Carousel', visible: isAdmin(user) },
+        // Editor playground — admin-only for now, not yet backed by an API
+        { id: 'editor', label: 'Editor', visible: isAdmin(user) },
     ];
     const visiblePanels = panels.filter((p) => p.visible);
     const [active, setActive] = useState<PanelId>(visiblePanels[0]?.id ?? 'opportunities');
@@ -67,6 +70,7 @@ export default function SiteContentTab() {
             {active === 'spotlights' && <SpotlightsPanel />}
             {active === 'gallery' && <GalleryPanel />}
             {active === 'hero' && <HeroImagesPanel />}
+            {active === 'editor' && <EditorPanel />}
         </div>
     );
 }
