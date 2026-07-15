@@ -4,7 +4,8 @@
  * GesaEditor — GESA Editor body surface, powered by the full Plate editor-ai
  * block (npx shadcn add @plate/editor-ai).
  *
- * The chrome (window bar + status bar) is the "GESA Editor" navy design; the
+ * A full-bleed writing surface with a navy status bar (word/char count); the
+ * title, save state, and actions live in BlogPanel's action bar above. The
  * editing core is `EditorKit` from components/editor/editor-kit.tsx — the
  * complete kit: AI menu (⌘+J / Space on an empty line), Copilot ghost text
  * (ctrl+space), slash commands (/), fixed + floating toolbars, tables, media,
@@ -19,7 +20,7 @@
  * live Plate document to persist as BlogPost.content.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import type { Value } from 'platejs';
 import { KEYS } from 'platejs';
 import { Plate, usePlateEditor } from 'platejs/react';
@@ -105,22 +106,16 @@ export interface GesaEditorProps {
     initialValue?: Value;
     /** Called with the live Plate document on every change (for persistence). */
     onChange?: (value: Value) => void;
-    /** Saved-state label shown in the window chrome (e.g. "Saved", "Saving…"). */
-    savedLabel?: string;
     /** Fill the parent's full height (for full-screen editing) instead of a card. */
     fill?: boolean;
 }
 
-export default function EditorPanel({ initialValue, onChange: onDocChange, savedLabel, fill }: GesaEditorProps) {
-    const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+export default function EditorPanel({ initialValue, onChange: onDocChange, fill }: GesaEditorProps) {
     const startValue = useMemo(() => initialValue ?? DEMO_VALUE, [initialValue]);
     const seedText = useMemo(() => textOf(startValue).trim(), [startValue]);
 
     const [wordCount, setWordCount] = useState(() => (seedText ? seedText.split(/\s+/).length : 0));
     const [charCount, setCharCount] = useState(() => seedText.length);
-    // When the parent controls the saved label, defer to it; else self-manage.
-    const [localSave, setLocalSave] = useState('Saved');
-    const saveLabel = savedLabel ?? localSave;
 
     const editor = usePlateEditor({
         plugins: EditorKit,
@@ -133,18 +128,9 @@ export default function EditorPanel({ initialValue, onChange: onDocChange, saved
             setWordCount(trimmed ? trimmed.split(/\s+/).length : 0);
             setCharCount(trimmed.length);
             onDocChange?.(opts.value);
-            // Only self-manage the saved label when the parent isn't driving it.
-            if (savedLabel === undefined) {
-                setLocalSave('Saving…');
-                if (saveTimer.current) clearTimeout(saveTimer.current);
-                saveTimer.current = setTimeout(() => setLocalSave('Saved'), 700);
-            }
         },
-        [editor, onDocChange, savedLabel],
+        [editor, onDocChange],
     );
-
-    // clear the pending "Saved" debounce on unmount
-    useEffect(() => () => { if (saveTimer.current) clearTimeout(saveTimer.current); }, []);
 
     return (
         <div className={fill ? 'gesa-editor h-full overflow-hidden' : 'gesa-editor overflow-hidden rounded-lg border border-line shadow-sm'}>
@@ -155,19 +141,6 @@ export default function EditorPanel({ initialValue, onChange: onDocChange, saved
             <TooltipProvider>
             <Plate editor={editor} onChange={onChange}>
                 <div className="flex flex-col" style={{ height: fill ? '100%' : 'clamp(560px, calc(100vh - 240px), 900px)', background: 'oklch(98% 0.005 90)' }}>
-
-                    {/* window chrome */}
-                    <div className="flex flex-shrink-0 items-center gap-[14px] px-[18px]" style={{ height: 44, background: 'oklch(24% 0.07 258)', borderBottom: '1px solid oklch(18% 0.05 258)' }}>
-                        <div className="ml-1.5 flex items-center gap-[9px]">
-                            <span className="inline-flex items-center justify-center" style={{ width: 20, height: 20, borderRadius: '50%', background: 'oklch(78% 0.12 85)', fontFamily: "'Space Grotesk',sans-serif", fontWeight: 700, fontSize: 10, color: 'oklch(25% 0.03 45)' }}>G</span>
-                            <span style={{ fontFamily: "'Newsreader',serif", fontSize: 15, fontWeight: 500, color: 'oklch(94% 0.01 85)', letterSpacing: '0.01em' }}>GESA Editor</span>
-                        </div>
-                        <span style={{ fontFamily: 'Manrope', fontSize: 12, color: 'oklch(65% 0.02 60)' }}>— Bulletin Draft</span>
-                        <div className="ml-auto flex items-center gap-1.5" style={{ fontFamily: 'Manrope', fontSize: 11.5, color: 'oklch(70% 0.02 60)' }}>
-                            <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'oklch(72% 0.14 150)' }} />
-                            {saveLabel}
-                        </div>
-                    </div>
 
                     {/* editor (the fixed toolbar renders itself above the editable) */}
                     <div className="min-h-0 flex-1">
