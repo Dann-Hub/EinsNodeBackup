@@ -10,7 +10,11 @@ import {
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
+  UseInterceptors,
+  UploadedFile,
+  BadRequestException,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
 import { BlogService } from './blog.service';
 import { CreateBlogPostDto } from './dto/create-blog-post.dto';
@@ -19,6 +23,7 @@ import { Can } from '../auth/can.decorator';
 import { Public } from '../auth/public.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
+import { mediaUploadOptions } from '../storage/media-upload.options';
 
 @Controller('blog')
 export class BlogController {
@@ -33,6 +38,19 @@ export class BlogController {
     @Req() req: Request,
   ) {
     return this.blogService.create(dto, user, req);
+  }
+
+  // Uploads a piece of inline editor media (image/video/audio/PDF) straight to
+  // GCS and returns its public URL for the rich-text editor to embed.
+  @Post('media')
+  @Can('blog.manage')
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(FileInterceptor('file', mediaUploadOptions))
+  async uploadMedia(@UploadedFile() file: Express.Multer.File) {
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+    return this.blogService.uploadMedia(file);
   }
 
   // Includes drafts — admin/management surface
