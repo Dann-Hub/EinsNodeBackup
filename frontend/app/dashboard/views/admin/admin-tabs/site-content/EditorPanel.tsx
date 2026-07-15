@@ -1,19 +1,19 @@
 'use client';
 
 /**
- * EditorPanel — GESA Editor playground, powered by the Plate.js runtime.
+ * GesaEditor — GESA Editor body surface, powered by the Plate.js runtime.
  *
  * The chrome (window bar + dark toolbar + status bar) is the faithful
  * "GESA Editor.dc.html" Claude Design mockup; the editing core is the real
  * Plate/Slate runtime (platejs 53), so the document is structured Plate JSON —
- * the storage format we chose for BlogPost.content. Toolbar buttons call actual
- * Plate transforms (editor.tf.*, toggleList, toggleCodeBlock, insertLink), not
- * document.execCommand. Not wired to a backend yet — this locks the editor UX;
- * persistence (POST the JSON to a NestJS `blog` module) comes next.
+ * the storage format for BlogPost.content. Toolbar buttons call actual Plate
+ * transforms (editor.tf.*, toggleList, toggleCodeBlock, insertLink), not
+ * document.execCommand.
  *
- * Block elements are rendered by the small components below (Plate renders marks
- * with sensible default tags out of the box, but element plugins need a
- * component). Styling matches the mockup's `.gesa-doc` typography.
+ * Controlled by BlogPanel: pass `initialValue` (read once at mount — remount via
+ * a React `key` to load a different post) and `onChange` to receive the live
+ * Plate document to persist. Block elements are rendered by the small components
+ * below (Plate renders marks with default tags, but element plugins need one).
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -104,8 +104,12 @@ const LABEL_BY_TYPE: Record<string, string> = {
     [KEYS.codeLine]: 'Code block',
 };
 
-// Plate JSON — the mockup's seed bulletin as structured document nodes.
-const INITIAL_VALUE: Value = [
+// A blank document — the starting point for a new post.
+export const EMPTY_DOC: Value = [{ type: KEYS.p, children: [{ text: '' }] }];
+
+// Plate JSON — the mockup's seed bulletin, used as demo content when the
+// editor is rendered without an initialValue.
+const DEMO_VALUE: Value = [
     { type: KEYS.h1, children: [{ text: 'GESA UENR — Weekly Bulletin' }] },
     {
         type: KEYS.p,
@@ -163,7 +167,7 @@ const INITIAL_VALUE: Value = [
     },
 ];
 
-// Plain-text length of a Plate value, for seeding the status bar.
+// Plain-text of a Plate value, for seeding the status bar.
 function textOf(nodes: unknown[]): string {
     let out = '';
     for (const n of nodes) {
@@ -173,7 +177,6 @@ function textOf(nodes: unknown[]): string {
     }
     return out;
 }
-const SEED_TEXT = textOf(INITIAL_VALUE).trim();
 
 // ---- block element components (marks render with Plate defaults) ------------
 const H1El = (p: PlateElementProps) => <PlateElement {...p} as="h1" className="gesa-h1" />;
@@ -241,16 +244,29 @@ const ICONS = {
     more: <Ico><path d="M5 12h.01" /><path d="M12 12h.01" /><path d="M19 12h.01" /></Ico>,
 };
 
-export default function EditorPanel() {
+export interface GesaEditorProps {
+    /** Initial Plate document. Read once at mount — remount via `key` to swap. */
+    initialValue?: Value;
+    /** Called with the live Plate document on every change (for persistence). */
+    onChange?: (value: Value) => void;
+    /** Saved-state label shown in the window chrome (e.g. "Saved", "Saving…"). */
+    savedLabel?: string;
+}
+
+export default function EditorPanel({ initialValue, onChange: onDocChange, savedLabel }: GesaEditorProps) {
     const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const startValue = useMemo(() => initialValue ?? DEMO_VALUE, [initialValue]);
+    const seedText = useMemo(() => textOf(startValue).trim(), [startValue]);
 
     const [blockMenuOpen, setBlockMenuOpen] = useState(false);
     const [colorMenuOpen, setColorMenuOpen] = useState(false);
-    const [blockLabel, setBlockLabel] = useState('Heading 1');
+    const [blockLabel, setBlockLabel] = useState('Paragraph');
     const [fontSize, setFontSize] = useState(16);
-    const [wordCount, setWordCount] = useState(() => (SEED_TEXT ? SEED_TEXT.split(/\s+/).length : 0));
-    const [charCount, setCharCount] = useState(() => SEED_TEXT.length);
-    const [saveLabel, setSaveLabel] = useState('Saved');
+    const [wordCount, setWordCount] = useState(() => (seedText ? seedText.split(/\s+/).length : 0));
+    const [charCount, setCharCount] = useState(() => seedText.length);
+    // When the parent controls the saved label, defer to it; else self-manage.
+    const [localSave, setLocalSave] = useState('Saved');
+    const saveLabel = savedLabel ?? localSave;
 
     const editor = usePlateEditor({
         plugins: [
@@ -269,7 +285,7 @@ export default function EditorPanel() {
             // structure
             TextAlignPlugin, IndentPlugin, ListPlugin,
         ],
-        value: INITIAL_VALUE,
+        value: startValue,
         // Paragraph is the default element type — give it our styled component.
         components: { [KEYS.p]: ParagraphEl },
     });
@@ -286,12 +302,19 @@ export default function EditorPanel() {
         else if (type === KEYS.p) setBlockLabel('Paragraph');
     }, [editor]);
 
-    const onChange = useCallback(() => {
-        updateStatus();
-        setSaveLabel('Saving…');
-        if (saveTimer.current) clearTimeout(saveTimer.current);
-        saveTimer.current = setTimeout(() => setSaveLabel('Saved'), 700);
-    }, [updateStatus]);
+    const onChange = useCallback(
+        (opts: { value: Value }) => {
+            updateStatus();
+            onDocChange?.(opts.value);
+            // Only self-manage the saved label when the parent isn't driving it.
+            if (savedLabel === undefined) {
+                setLocalSave('Saving…');
+                if (saveTimer.current) clearTimeout(saveTimer.current);
+                saveTimer.current = setTimeout(() => setLocalSave('Saved'), 700);
+            }
+        },
+        [updateStatus, onDocChange, savedLabel],
+    );
 
     // clear the pending "Saved" debounce on unmount
     useEffect(() => () => { if (saveTimer.current) clearTimeout(saveTimer.current); }, []);

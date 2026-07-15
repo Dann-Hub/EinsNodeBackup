@@ -1,0 +1,442 @@
+'use client';
+
+/**
+ * BlogPanel — Site Content management for rich-text bulletins/blog posts.
+ *
+ * Mirrors the other Site Content panels (list + stats + publish/hide + delete),
+ * but the create/edit surface embeds the GESA Editor (Plate runtime) for the
+ * post body. Posts are stored via the NestJS `blog` module; `content` is the
+ * Plate document JSON. Visibility = the `published` flag (public /blog shows
+ * published posts only).
+ */
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import {
+    Plus, Pencil, Trash2, AlertCircle, Loader2, Eye, EyeOff,
+    Inbox, ArrowLeft, Save, Clock,
+} from 'lucide-react';
+import type { Value } from 'platejs';
+import GesaEditor, { EMPTY_DOC } from './EditorPanel';
+
+interface BlogPost {
+    id: string;
+    title: string;
+    slug: string;
+    excerpt: string | null;
+    content: Value;
+    coverImage: string | null;
+    published: boolean;
+    publishedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+const API_BASE = `${process.env.NEXT_PUBLIC_BACKEND_API_URL}/blog`;
+
+// Plain-text preview from a Plate document, for list cards without an excerpt.
+function previewText(nodes: unknown[]): string {
+    let out = '';
+    for (const n of nodes) {
+        if (out.length > 160) break;
+        const node = n as { text?: string; children?: unknown[] };
+        if (typeof node.text === 'string') out += node.text;
+        else if (Array.isArray(node.children)) out += previewText(node.children) + ' ';
+    }
+    return out.trim();
+}
+
+const fmtDate = (iso: string) =>
+    new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+export default function BlogPanel() {
+    const [posts, setPosts] = useState<BlogPost[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
+    const [view, setView] = useState<'list' | 'edit'>('list');
+    const [editing, setEditing] = useState<BlogPost | null>(null);
+    const [title, setTitle] = useState('');
+    const [excerpt, setExcerpt] = useState('');
+    const [published, setPublished] = useState(false);
+    const [docValue, setDocValue] = useState<Value>(EMPTY_DOC);
+    const [saveLabel, setSaveLabel] = useState('Draft');
+    const [saving, setSaving] = useState(false);
+
+    const [toDelete, setToDelete] = useState<BlogPost | null>(null);
+    const [deleteLoading, setDeleteLoading] = useState(false);
+    const [togglingId, setTogglingId] = useState<string | null>(null);
+
+    const fetchPosts = useCallback(async () => {
+        try {
+            const res = await fetch(API_BASE, { credentials: 'include' });
+            if (!res.ok) throw new Error(`Error ${res.status}: Failed to load posts`);
+            setPosts((await res.json()) as BlogPost[]);
+            setError(null);
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'Network error loading posts.');
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        const timer = setTimeout(() => void fetchPosts(), 0);
+        return () => clearTimeout(timer);
+    }, [fetchPosts]);
+
+    const openCreate = () => {
+        setEditing(null);
+        setTitle('');
+        setExcerpt('');
+        setPublished(false);
+        setDocValue(EMPTY_DOC);
+        setSaveLabel('Draft');
+        setView('edit');
+    };
+
+    const openEdit = (post: BlogPost) => {
+        setEditing(post);
+        setTitle(post.title);
+        setExcerpt(post.excerpt ?? '');
+        setPublished(post.published);
+        setDocValue(post.content);
+        setSaveLabel('Saved');
+        setView('edit');
+    };
+
+    const backToList = () => {
+        setView('list');
+        setEditing(null);
+    };
+
+    const handleDocChange = useCallback((value: Value) => {
+        setDocValue(value);
+        setSaveLabel('Unsaved');
+    }, []);
+
+    const handleSave = async (publishOverride?: boolean) => {
+        if (!title.trim()) {
+            toast.error('Give the post a title before saving.');
+            return;
+        }
+        setSaving(true);
+        const nextPublished = publishOverride ?? published;
+        const isEdit = Boolean(editing);
+        try {
+            const res = await fetch(isEdit ? `${API_BASE}/${editing!.id}` : API_BASE, {
+                method: isEdit ? 'PATCH' : 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({
+                    title: title.trim(),
+                    excerpt: excerpt.trim() || undefined,
+                    content: docValue,
+                    published: nextPublished,
+                }),
+            });
+            if (!res.ok) {
+                const body = await res.json().catch(() => null);
+                throw new Error(body?.message || `Error ${res.status}: Save failed`);
+            }
+            const saved = (await res.json()) as BlogPost;
+            // Keep editing the saved post so subsequent saves PATCH it.
+            setEditing(saved);
+            setPublished(saved.published);
+            setSaveLabel('Saved');
+            toast.success(
+                nextPublished
+                    ? isEdit ? 'Post updated and published' : 'Post published'
+                    : isEdit ? 'Draft saved' : 'Draft created',
+            );
+            void fetchPosts();
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : 'Something went wrong. Try again.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleTogglePublish = async (post: BlogPost) => {
+        setTogglingId(post.id);
+        try {
+            const res = await fetch(`${API_BASE}/${post.id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ published: !post.published }),
+            });
+            if (!res.ok) {
+                const body = await res.json().catch(() => null);
+                throw new Error(body?.message || `Error ${res.status}: Update failed`);
+            }
+            toast.success(post.published ? 'Hidden from the public site' : 'Post published');
+            void fetchPosts();
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : 'Failed to update status.');
+        } finally {
+            setTogglingId(null);
+        }
+    };
+
+    const handleDelete = async () => {
+        if (!toDelete) return;
+        setDeleteLoading(true);
+        try {
+            const res = await fetch(`${API_BASE}/${toDelete.id}`, {
+                method: 'DELETE',
+                credentials: 'include',
+            });
+            if (!res.ok) {
+                const body = await res.json().catch(() => null);
+                throw new Error(body?.message || `Error ${res.status}: Delete failed`);
+            }
+            toast.success('Post deleted');
+            setToDelete(null);
+            void fetchPosts();
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : 'Failed to delete post.');
+        } finally {
+            setDeleteLoading(false);
+        }
+    };
+
+    const publishedCount = posts.filter((p) => p.published).length;
+
+    // ---- EDIT / CREATE VIEW --------------------------------------------------
+    if (view === 'edit') {
+        return (
+            <div>
+                {/* action bar */}
+                <div className="flex flex-col md:flex-row md:items-center justify-between mb-5 gap-4">
+                    <button
+                        onClick={backToList}
+                        className="flex items-center gap-2 text-sm font-bold text-ink-muted hover:text-ink transition-colors w-fit"
+                    >
+                        <ArrowLeft className="h-4 w-4" /> Back to posts
+                    </button>
+                    <div className="flex items-center gap-3">
+                        <button
+                            onClick={() => setPublished((p) => !p)}
+                            className="flex items-center gap-3 px-4 py-2 bg-card border border-line rounded-md hover:border-navy-900/40 transition-colors"
+                        >
+                            <span className="text-xs font-bold text-ink">
+                                {published ? 'Published' : 'Draft'}
+                            </span>
+                            <span className={`relative h-5 w-9 rounded-full transition-colors ${published ? 'bg-success' : 'bg-line'}`}>
+                                <span className={`absolute top-0.5 h-4 w-4 bg-white rounded-full shadow transition-transform ${published ? 'translate-x-[18px]' : 'translate-x-0.5'}`} />
+                            </span>
+                        </button>
+                        <button
+                            onClick={() => void handleSave()}
+                            disabled={saving}
+                            className="bg-navy-950 text-ink-inverse px-6 py-2.5 rounded-md font-bold text-sm hover:bg-navy-900 transition-all flex items-center gap-2 disabled:opacity-50"
+                        >
+                            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                            Save
+                        </button>
+                    </div>
+                </div>
+
+                {/* title + excerpt */}
+                <div className="space-y-3 mb-4">
+                    <input
+                        autoFocus
+                        maxLength={200}
+                        className="w-full bg-transparent border-0 border-b border-line focus:border-navy-900 transition-colors outline-none font-display text-2xl font-bold text-ink placeholder:text-ink-faint/50 pb-2"
+                        placeholder="Post title"
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                    />
+                    <input
+                        maxLength={500}
+                        className="w-full bg-transparent border-0 outline-none text-sm text-ink-muted placeholder:text-ink-faint/50"
+                        placeholder="Optional summary shown on cards and search results…"
+                        value={excerpt}
+                        onChange={(e) => setExcerpt(e.target.value)}
+                    />
+                </div>
+
+                {/* the GESA editor — remounts per post so it loads that post's content */}
+                <GesaEditor
+                    key={editing?.id ?? 'new'}
+                    initialValue={docValue}
+                    onChange={handleDocChange}
+                    savedLabel={saveLabel}
+                />
+            </div>
+        );
+    }
+
+    // ---- LIST VIEW -----------------------------------------------------------
+    return (
+        <div>
+            <div className="flex flex-col md:flex-row md:items-center justify-between mb-5 gap-4">
+                <p className="text-ink-muted text-sm">
+                    Rich-text bulletins and posts for the public site, newest first. Drafts stay hidden
+                    until you publish them.
+                </p>
+                <button
+                    onClick={openCreate}
+                    className="bg-navy-950 text-ink-inverse px-6 py-2.5 rounded-md font-bold text-sm hover:bg-navy-900 transition-all flex items-center gap-2 w-fit shrink-0"
+                >
+                    <Plus className="h-4 w-4" /> New Post
+                </button>
+            </div>
+
+            {!loading && !error && posts.length > 0 && (
+                <div className="flex flex-wrap gap-3 mb-5">
+                    <div className="bg-card border border-line rounded-md px-4 py-2 text-xs font-semibold text-ink-muted">
+                        Total: <span className="text-ink">{posts.length}</span>
+                    </div>
+                    <div className="bg-badge-green-bg rounded-md px-4 py-2 text-xs font-bold text-badge-green-text">
+                        Published: {publishedCount}
+                    </div>
+                    <div className="bg-badge-amber-bg rounded-md px-4 py-2 text-xs font-bold text-badge-amber-text">
+                        Drafts: {posts.length - publishedCount}
+                    </div>
+                </div>
+            )}
+
+            {error && (
+                <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-md mb-5 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                        <AlertCircle className="h-5 w-5 shrink-0" />
+                        <span className="text-sm font-medium">{error}</span>
+                    </div>
+                    <button
+                        onClick={() => { setLoading(true); setError(null); void fetchPosts(); }}
+                        className="text-xs font-bold uppercase tracking-wider text-red-700 hover:text-red-900 transition-colors shrink-0"
+                    >
+                        Retry
+                    </button>
+                </div>
+            )}
+
+            {loading ? (
+                <div className="space-y-4">
+                    {[...Array(3)].map((_, i) => (
+                        <div key={i} className="bg-card rounded-md border border-line p-6 animate-pulse">
+                            <div className="h-4 bg-panel-alt rounded w-1/3 mb-3" />
+                            <div className="h-3 bg-panel-alt rounded w-full mb-2" />
+                            <div className="h-3 bg-panel-alt rounded w-2/3" />
+                        </div>
+                    ))}
+                </div>
+            ) : !error && posts.length === 0 ? (
+                <div className="py-20 text-center bg-card rounded-md border border-dashed border-line">
+                    <Inbox className="h-10 w-10 text-ink-faint/40 mx-auto mb-4" />
+                    <p className="text-ink-muted font-bold text-sm">No posts yet.</p>
+                    <p className="text-ink-faint text-xs mt-1">
+                        Click “New Post” to write your first bulletin in the GESA Editor.
+                    </p>
+                </div>
+            ) : (
+                <div className="space-y-4">
+                    {posts.map((post) => (
+                        <div
+                            key={post.id}
+                            className="bg-card rounded-md border border-line p-6 hover:border-navy-900/30 transition-colors"
+                        >
+                            <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                                <button onClick={() => openEdit(post)} className="min-w-0 flex-1 text-left">
+                                    <div className="flex items-center gap-3 flex-wrap mb-2">
+                                        <h2 className="text-[15px] font-bold text-ink truncate">{post.title}</h2>
+                                        {post.published ? (
+                                            <span className="px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-tight bg-badge-green-bg text-badge-green-text">
+                                                Published
+                                            </span>
+                                        ) : (
+                                            <span className="px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-tight bg-badge-amber-bg text-badge-amber-text">
+                                                Draft
+                                            </span>
+                                        )}
+                                    </div>
+                                    <p className="text-sm text-ink-muted leading-relaxed line-clamp-2">
+                                        {post.excerpt || previewText(post.content) || 'No content yet.'}
+                                    </p>
+                                    <div className="flex items-center gap-4 mt-3 text-[11px] text-ink-faint font-medium">
+                                        <span className="flex items-center gap-1.5">
+                                            <Clock className="h-3.5 w-3.5" />
+                                            {post.published && post.publishedAt
+                                                ? `Published ${fmtDate(post.publishedAt)}`
+                                                : `Updated ${fmtDate(post.updatedAt)}`}
+                                        </span>
+                                        <span className="text-ink-faint/70">/{post.slug}</span>
+                                    </div>
+                                </button>
+
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                        onClick={() => handleTogglePublish(post)}
+                                        disabled={togglingId !== null}
+                                        title={post.published ? 'Hide from the public site' : 'Publish now'}
+                                        className="p-2 border border-transparent hover:border-line rounded-md transition-all text-ink-faint hover:text-badge-green-text disabled:opacity-30 disabled:cursor-not-allowed"
+                                    >
+                                        {togglingId === post.id ? (
+                                            <Loader2 className="h-4 w-4 animate-spin" />
+                                        ) : post.published ? (
+                                            <EyeOff className="h-4 w-4" />
+                                        ) : (
+                                            <Eye className="h-4 w-4" />
+                                        )}
+                                    </button>
+                                    <button
+                                        onClick={() => openEdit(post)}
+                                        title="Edit"
+                                        className="p-2 border border-transparent hover:border-line rounded-md transition-all text-ink-faint hover:text-ink"
+                                    >
+                                        <Pencil className="h-4 w-4" />
+                                    </button>
+                                    <button
+                                        onClick={() => setToDelete(post)}
+                                        title="Delete"
+                                        className="p-2 border border-transparent hover:border-line rounded-md transition-all text-ink-faint hover:text-danger"
+                                    >
+                                        <Trash2 className="h-4 w-4" />
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
+
+            {/* DELETE CONFIRM MODAL */}
+            {toDelete && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+                    <div
+                        className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+                        onClick={() => !deleteLoading && setToDelete(null)}
+                    />
+                    <div className="relative w-full max-w-sm bg-card rounded-lg border border-line shadow-2xl p-8 text-center">
+                        <div className="h-12 w-12 bg-red-50 text-danger rounded-md flex items-center justify-center mx-auto mb-4">
+                            <Trash2 className="h-5 w-5" />
+                        </div>
+                        <h3 className="font-display text-lg font-bold text-ink mb-2">Delete Post?</h3>
+                        <p className="text-sm text-ink-muted mb-6">
+                            &ldquo;{toDelete.title}&rdquo; will be permanently removed. This cannot be undone.
+                        </p>
+                        <div className="flex gap-3">
+                            <button
+                                onClick={() => setToDelete(null)}
+                                disabled={deleteLoading}
+                                className="flex-1 py-3 border border-line text-ink-muted rounded-md font-semibold text-sm hover:bg-panel-alt transition-all disabled:opacity-40"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={handleDelete}
+                                disabled={deleteLoading}
+                                className="flex-1 py-3 bg-red-600 text-white rounded-md font-bold text-sm hover:bg-red-700 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                            >
+                                {deleteLoading && <Loader2 className="h-4 w-4 animate-spin" />}
+                                Delete
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

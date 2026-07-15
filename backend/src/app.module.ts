@@ -14,6 +14,7 @@ import { AuditLogsModule } from './audit-logs/audit-logs.module';
 import { AuthModule } from './auth/auth.module';
 import { AcademicYearsModule } from './academic-years/academic-years.module';
 import { AnnouncementsModule } from './announcements/announcements.module';
+import { BlogModule } from './blog/blog.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { DuesConfigModule } from './dues-config/dues-config.module';
 import { EventsModule } from './events/events.module';
@@ -52,6 +53,7 @@ import { ScheduleModule } from '@nestjs/schedule';
     // 3. Feature Modules (Alphabetical Order)
     AcademicYearsModule,
     AnnouncementsModule,
+    BlogModule,
     DashboardModule,
     DuesConfigModule,
     EventsModule,

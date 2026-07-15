@@ -15,6 +15,7 @@ export type Permission =
     | 'opportunities.manage'
     | 'gallery.manage'
     | 'spotlights.manage'
+    | 'blog.manage'
     | 'reports.view'
     | 'audit.view'
     | 'executives.appoint'

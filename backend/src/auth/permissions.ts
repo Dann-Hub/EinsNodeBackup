@@ -20,11 +20,13 @@ export const PERMISSIONS = [
   'announcements.create',
   'announcements.publish',
   'events.manage',
-  // Public-site content: opportunities board, photo gallery, and the
-  // patron/personality spotlight blocks on the homepage.
+  // Public-site content: opportunities board, photo gallery, the
+  // patron/personality spotlight blocks on the homepage, and rich-text
+  // bulletins/blog posts authored in the GESA Editor.
   'opportunities.manage',
   'gallery.manage',
   'spotlights.manage',
+  'blog.manage',
   'reports.view',
   'audit.view',
   // Appoint/remove executives — grantable to a position (e.g. the President).
