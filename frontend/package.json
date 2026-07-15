@@ -11,6 +11,7 @@
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.14",
     "@ai-sdk/google": "^4.0.14",
+    "@ai-sdk/google-vertex": "^5.0.18",
     "@ai-sdk/react": "^4.0.27",
     "@ariakit/react": "^0.4.32",
     "@emoji-mart/data": "1.2.1",

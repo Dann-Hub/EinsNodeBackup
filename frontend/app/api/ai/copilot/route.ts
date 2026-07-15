@@ -31,10 +31,17 @@ export async function POST(req: NextRequest) {
       maxOutputTokens: 50,
       model: aiModel(model, key),
       prompt,
+      // Gemini 2.5 models think by default and would burn the whole 50-token
+      // budget on reasoning; ghost-text completions don't need it. Ignored by
+      // non-Google providers.
+      providerOptions: { google: { thinkingConfig: { thinkingBudget: 0 } } },
       temperature: 0.7,
     });
 
-    return NextResponse.json(result);
+    // CopilotPlugin destructures `{ text }` from the response JSON; the
+    // generateText result object doesn't survive serialization (text is a
+    // getter in AI SDK v7), so return the field explicitly.
+    return NextResponse.json({ text: result.text });
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
       return NextResponse.json(null, { status: 408 });
