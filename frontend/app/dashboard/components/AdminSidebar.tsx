@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
     Award, ChevronDown, ChevronRight, CreditCard, Globe, History,
-    Menu, SettingsIcon, User as UserIcon, UsersIcon, X
+    Menu, Newspaper, SettingsIcon, User as UserIcon, UsersIcon, X
 } from 'lucide-react';
 import {
     AnnouncementIcon, AuditIcon,
@@ -70,6 +70,11 @@ const menuItems: MenuItem[] = [
     {
         id: 'Site Content', label: 'Site Content', icon: <Globe size={18} />, href: '/dashboard/content',
         visible: (u) => hasPermission(u, 'opportunities.manage', 'gallery.manage', 'spotlights.manage'),
+    },
+    {
+        // Rich-text bulletins/blog posts authored in the GESA Editor
+        id: 'Blog', label: 'Blog', icon: <Newspaper size={18} />, href: '/dashboard/blog',
+        visible: (u) => hasPermission(u, 'blog.manage'),
     },
     {
         id: 'Report', label: 'Report', icon: <ReportIcon />, href: '/dashboard/report',

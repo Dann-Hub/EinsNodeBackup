@@ -83,6 +83,8 @@ const ROUTE_RULES: RouteRule[] = [
     // Public-site content (opportunities/spotlights/gallery; the hero-images
     // panel inside is additionally admin-only, enforced by the backend)
     { prefix: '/dashboard/content', allowed: (u) => hasPermission(u, 'opportunities.manage', 'gallery.manage', 'spotlights.manage') },
+    // Rich-text bulletins/blog posts (GESA Editor)
+    { prefix: '/dashboard/blog', allowed: (u) => hasPermission(u, 'blog.manage') },
     { prefix: '/dashboard/report', allowed: (u) => hasPermission(u, 'reports.view') },
     { prefix: '/dashboard/audit', allowed: (u) => hasPermission(u, 'audit.view') },
     // Staff (patron/admin) plus positions granted executives.appoint (e.g. President)
