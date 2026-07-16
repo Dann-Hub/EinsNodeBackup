@@ -61,7 +61,7 @@ and existing photos were backfilled with
 `backend/scripts/backfill-gallery-thumbnails.mjs`.
 
 Remaining:
-- [ ] Before this merges to **main**: run `prisma migrate deploy` against the prod DB
+- [x] Before this merges to **main**: run `prisma migrate deploy` against the prod DB
       (five gallery migrations: collections/source rework/import-only/drive-live-readonly/
       item-thumbnail), then run the backfill script against prod
       (`DATABASE_URL=<prod> node backend/scripts/backfill-gallery-thumbnails.mjs`)
@@ -69,6 +69,9 @@ Remaining:
       `backend/scripts/backfill-optimized-images.mjs` to convert prod's spotlight
       portraits + hero images to AVIF renditions (both already run against local
       and o3-preview).
+      *Done 2026-07-16*: superseded by the wholesale o3-preview → prod DB copy
+      (prod data was test data); prod now carries every migration and the
+      already-backfilled thumbnail/AVIF URLs, which live in the shared gesa-bucket.
 
 ## Editor AI agent harness (smarter than plain generation)
 
@@ -97,9 +100,10 @@ instead of the backend. Each item closes one gap; the final item swaps the pages
 back onto the real API.
 
 **2026-07-16**: the local DB (schema + data, incl. all nine new migrations below and
-the mock backfills) was copied wholesale onto the o3-preview Neon DB
-(`pg_dump --clean` → restore, re-run after the newsletter/patron-message/featured
-work). The "deploy out-of-band" reminders below now apply to **prod only**.
+the mock backfills) was copied wholesale onto the o3-preview Neon DB, and later the
+same day the preview DB was copied onto the **prod** Neon DB (test data, user-approved)
+before o3 merged to main. All environments now carry all migrations — the per-item
+"deploy out-of-band" reminders below are fully satisfied.
 
 Missing endpoints / modules:
 - [x] **Newsletter subscribe** — new module: `@Public() POST /newsletter/subscribe`,
