@@ -1,14 +1,12 @@
 'use client';
 
 import { useState } from 'react';
+import { T } from '@/lib/public-theme';
+import type { Announcement } from '@/lib/mock-content';
 
-const maroon = 'oklch(32% 0.13 20)';
+export type { Announcement };
+
 const PAGE_SIZE = 3;
-
-export interface Announcement {
-  date: string;
-  text: string;
-}
 
 export default function AnnouncementsGrid({ items }: { items: Announcement[] }) {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -21,12 +19,18 @@ export default function AnnouncementsGrid({ items }: { items: Announcement[] }) 
         {visible.map((item) => (
           <div
             key={item.text}
-            className="rounded-[12px] border border-[oklch(90%_0.01_80)] bg-white p-[26px] transition-shadow hover:shadow-[0_14px_30px_-22px_rgba(40,20,10,0.4)]"
+            className="rounded-[12px] border bg-white p-[26px] transition-shadow hover:shadow-[0_14px_30px_-22px_rgba(40,20,10,0.4)]"
+            style={{ borderColor: T.line }}
           >
-            <div className="mb-[14px] text-[11.5px] font-bold uppercase tracking-[0.08em] text-[oklch(46%_0.01_80)]">
+            <div
+              className="mb-[14px] text-[11.5px] font-bold tracking-[0.08em]"
+              style={{ color: T.fainter }}
+            >
               {item.date}
             </div>
-            <div className="text-[17px] font-semibold leading-[1.35] text-[oklch(22%_0.01_80)]">{item.text}</div>
+            <div className="text-[17px] font-semibold leading-[1.35]" style={{ color: T.inkCard }}>
+              {item.text}
+            </div>
           </div>
         ))}
       </div>
@@ -35,7 +39,7 @@ export default function AnnouncementsGrid({ items }: { items: Announcement[] }) 
           type="button"
           onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
           className="mt-8 text-[13.5px] font-semibold"
-          style={{ color: maroon }}
+          style={{ color: T.maroon }}
         >
           More announcements →
         </button>

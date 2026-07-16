@@ -1,8 +1,8 @@
 import PublicShell from '@/components/PublicShell';
-import PageHeader from '@/components/PageHeader';
-import EventsGrid from '@/components/EventsGrid';
-import { recentEvents as dummyRecentEvents } from '@/lib/public-content';
-import { getEvents, getPastEvents } from '@/lib/public-api';
+import EventsExplorer from '@/components/EventsExplorer';
+import { allEvents as mockEvents, eventStats as mockStats } from '@/lib/mock-content';
+import { getAllEvents, getPublicEventStats } from '@/lib/public-api';
+import { T } from '@/lib/public-theme';
 
 export const metadata = {
   title: 'Events',
@@ -10,32 +10,69 @@ export const metadata = {
   alternates: { canonical: '/events' },
 };
 
+const heroImage =
+  'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?q=80&w=2200&auto=format&fit=crop';
+
 export default async function EventsPage() {
-  const [upcoming, past] = await Promise.all([getEvents(), getPastEvents()]);
-  const recentEvents = past.length > 0 ? past : dummyRecentEvents;
+  // Live events + hero counts when the backend has them, mock fallback otherwise.
+  const [apiEvents, apiStats] = await Promise.all([getAllEvents(), getPublicEventStats()]);
+  const allEvents = apiEvents.length > 0 ? apiEvents : mockEvents;
+  const eventStats = apiStats ?? mockStats;
 
   return (
     <PublicShell>
-      <PageHeader
-        title="Events"
-        subtitle="Talks, outreach, competitions, and socials from the heart of UENR's engineering community."
-      />
-      <div className="g-pad px-16 py-12">
-        <h2 className="mb-[30px] font-[family-name:var(--font-newsreader)] text-[24px] font-medium text-[oklch(18%_0.01_80)]">
-          Upcoming
-        </h2>
-        {upcoming.length > 0 ? (
-          <EventsGrid items={upcoming} />
-        ) : (
-          <p className="text-[14.5px] text-[oklch(48%_0.01_80)]">No upcoming events scheduled — check back soon.</p>
-        )}
-      </div>
-      <div className="g-pad border-t border-[oklch(92%_0.01_80)] bg-[oklch(98%_0.005_80)] px-16 py-12 pb-20">
-        <h2 className="mb-[30px] font-[family-name:var(--font-newsreader)] text-[24px] font-medium text-[oklch(18%_0.01_80)]">
-          Recent
-        </h2>
-        <EventsGrid items={recentEvents} />
-      </div>
+      {/* HERO */}
+      <section className="relative overflow-hidden border-b" style={{ borderColor: T.line }}>
+        <div className="absolute inset-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={heroImage} alt="" className="h-full w-full object-cover" />
+        </div>
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{ background: 'linear-gradient(120deg,rgba(30,14,16,0.86),rgba(30,14,16,0.55))' }}
+        />
+        <div className="g-pad g-section relative mx-auto max-w-[1180px] px-10 py-[110px]">
+          <div className="max-w-[30em]">
+            <div
+              className="mb-5 text-[12.5px] font-bold uppercase tracking-[0.16em]"
+              style={{ color: T.goldLight }}
+            >
+              GESA Events
+            </div>
+            <h1 className="f-serif m-0 mb-[18px] text-[58px] font-semibold leading-[1.05] tracking-[-0.015em] text-white max-[860px]:text-[38px]">
+              Talks, outreach, competitions &amp; socials
+            </h1>
+            <p
+              className="m-0 mb-8 text-lg leading-[1.6]"
+              style={{ color: 'rgba(255,255,255,0.86)' }}
+            >
+              Everything happening across UENR&#39;s engineering community — past, present, and
+              upcoming.
+            </p>
+            <div className="flex gap-7">
+              <div>
+                <div className="f-serif text-[34px] font-semibold leading-none text-white">
+                  {eventStats.thisYear}
+                </div>
+                <div className="mt-[6px] text-[13px]" style={{ color: 'rgba(255,255,255,0.7)' }}>
+                  This year
+                </div>
+              </div>
+              <div className="w-px" style={{ background: 'rgba(255,255,255,0.2)' }} />
+              <div>
+                <div className="f-serif text-[34px] font-semibold leading-none text-white">
+                  {eventStats.upcoming}
+                </div>
+                <div className="mt-[6px] text-[13px]" style={{ color: 'rgba(255,255,255,0.7)' }}>
+                  Upcoming
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <EventsExplorer events={allEvents} />
     </PublicShell>
   );
 }

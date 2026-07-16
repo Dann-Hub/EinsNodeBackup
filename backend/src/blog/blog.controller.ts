@@ -53,6 +53,22 @@ export class BlogController {
     return this.blogService.uploadMedia(file);
   }
 
+  // Uploads a cover photo: original to GCS plus a 640px AVIF thumbnail for
+  // listing cards. Returns { url, thumbnailUrl }.
+  @Post('cover')
+  @Can('blog.manage')
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(FileInterceptor('file', mediaUploadOptions))
+  async uploadCover(@UploadedFile() file: Express.Multer.File) {
+    if (!file) {
+      throw new BadRequestException('No file uploaded');
+    }
+    if (!file.mimetype.startsWith('image/')) {
+      throw new BadRequestException('The cover must be an image');
+    }
+    return this.blogService.uploadCover(file);
+  }
+
   // Includes drafts — admin/management surface
   @Get()
   @Can('blog.manage')

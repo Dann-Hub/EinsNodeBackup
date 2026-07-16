@@ -14,6 +14,12 @@ export class UpsertSpotlightDto {
   @IsNotEmpty()
   body: string;
 
+  // Full-length message (drives the public patron's-message page);
+  // paragraphs separated by blank lines. Null clears it.
+  @IsOptional()
+  @IsString()
+  message?: string | null;
+
   @IsOptional()
   @IsBoolean()
   published?: boolean;

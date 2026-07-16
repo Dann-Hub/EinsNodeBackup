@@ -149,7 +149,7 @@ export class GalleryController {
     res.clearCookie(STATE_COOKIE, { path: STATE_COOKIE_PATH });
 
     // Land the admin back on the gallery panel they started from.
-    const returnTo = `${this.frontendUrl()}/dashboard/content?panel=gallery`;
+    const returnTo = `${this.frontendUrl()}/dashboard/content/gallery`;
     const fail = (reason: string) => {
       this.logger.warn(`Gallery source callback rejected: ${reason}`);
       res.redirect(

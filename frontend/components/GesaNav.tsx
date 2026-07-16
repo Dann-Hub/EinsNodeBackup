@@ -5,13 +5,12 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
-
-const maroon = 'oklch(32% 0.13 20)';
+import { T } from '@/lib/public-theme';
 
 const navLinks = [
-  { href: '/#about', label: 'About' },
+  { href: '/', label: 'Home' },
   { href: '/events', label: 'Events' },
-  { href: '/announcements', label: 'Announcements' },
+  { href: '/blog', label: 'Blog' },
   { href: '/opportunities', label: 'Opportunities' },
   { href: '/gallery', label: 'Gallery' },
   { href: '/executives', label: 'Executives' },
@@ -21,32 +20,53 @@ export default function GesaNav() {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
 
-  const isActive = (href: string) => !href.includes('#') && pathname?.startsWith(href);
+  const isActive = (href: string) =>
+    href === '/' ? pathname === '/' : !href.includes('#') && pathname?.startsWith(href);
 
   return (
-    <div className="sticky top-0 z-10 border-b border-[oklch(90%_0.01_80)] bg-white">
-      <div className="g-pad flex items-center justify-between gap-4 px-16 py-[22px]">
-        <Link href="/" className="flex items-center gap-3">
-          <Image src="/logo.png" alt="GESA logo" width={36} height={36} className="flex-shrink-0 rounded-[7px] object-cover" />
-          <span className="font-[family-name:var(--font-newsreader)] text-lg font-semibold text-[oklch(18%_0.01_80)]">GESA</span>
+    <header
+      className="sticky top-0 z-50 border-b"
+      style={{
+        borderColor: T.line,
+        background: 'rgba(254,253,251,0.9)',
+        backdropFilter: 'saturate(1.4) blur(10px)',
+      }}
+    >
+      <div className="g-pad mx-auto flex max-w-[1180px] items-center justify-between gap-6 px-10 py-4">
+        <Link href="/" className="flex items-center gap-[11px]">
+          <span
+            className="h-10 w-10 flex-none overflow-hidden rounded-full border"
+            style={{ borderColor: T.line }}
+          >
+            <Image
+              src="/logo.png"
+              alt="GESA crest"
+              width={40}
+              height={40}
+              className="h-full w-full object-cover"
+            />
+          </span>
+          <span className="text-[21px] font-extrabold tracking-[0.01em]" style={{ color: T.inkStrong }}>
+            GESA
+          </span>
         </Link>
-        <div className="g-nav-links flex gap-[26px] text-sm text-[oklch(40%_0.01_80)]">
+        <nav className="g-nav-links flex items-center gap-[26px] text-[15px] font-medium">
           {navLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
               className={isActive(link.href) ? 'font-semibold' : undefined}
-              style={isActive(link.href) ? { color: maroon } : undefined}
+              style={{ color: isActive(link.href) ? T.maroon : '#4A433B' }}
             >
               {link.label}
             </Link>
           ))}
-        </div>
+        </nav>
         <div className="flex items-center gap-3">
           <Link
             href="/login"
-            className="flex-shrink-0 whitespace-nowrap rounded-[7px] px-[18px] py-[11px] text-[13px] font-semibold text-white"
-            style={{ background: maroon }}
+            className="g-nav-portal flex-none whitespace-nowrap rounded-[8px] px-5 py-[11px] text-[14.5px] font-semibold text-white"
+            style={{ background: T.maroon }}
           >
             Members Portal
           </Link>
@@ -55,27 +75,39 @@ export default function GesaNav() {
             aria-label={open ? 'Close menu' : 'Open menu'}
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
-            className="g-nav-toggle hidden flex-shrink-0 items-center justify-center rounded-[7px] border border-[oklch(85%_0.01_80)] p-2 text-[oklch(20%_0.01_80)]"
+            className="g-nav-toggle hidden flex-none items-center justify-center rounded-[8px] border p-2"
+            style={{ borderColor: T.lineStrong, color: T.ink }}
           >
             {open ? <X size={20} /> : <Menu size={20} />}
           </button>
         </div>
       </div>
       {open && (
-        <div className="g-nav-mobile g-pad flex flex-col border-t border-[oklch(92%_0.01_80)] px-16 py-2 text-sm text-[oklch(30%_0.01_80)]">
+        <div
+          className="g-pad flex flex-col border-t px-10 py-2 text-[15px]"
+          style={{ borderColor: T.line, color: '#4A433B' }}
+        >
           {navLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
               onClick={() => setOpen(false)}
               className="-mx-2 rounded-[6px] px-2 py-3"
-              style={isActive(link.href) ? { color: maroon, fontWeight: 600 } : undefined}
+              style={isActive(link.href) ? { color: T.maroon, fontWeight: 600 } : undefined}
             >
               {link.label}
             </Link>
           ))}
+          <Link
+            href="/login"
+            onClick={() => setOpen(false)}
+            className="mb-3 mt-1 rounded-[8px] px-4 py-3 text-center font-semibold text-white"
+            style={{ background: T.maroon }}
+          >
+            Members Portal
+          </Link>
         </div>
       )}
-    </div>
+    </header>
   );
 }

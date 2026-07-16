@@ -1,10 +1,10 @@
 import Link from 'next/link';
-
-const gold = 'oklch(72% 0.13 85)';
+import { T } from '@/lib/public-theme';
 
 const exploreLinks = [
   { href: '/events', label: 'Events' },
   { href: '/announcements', label: 'Announcements' },
+  { href: '/blog', label: 'Blog' },
   { href: '/opportunities', label: 'Opportunities' },
   { href: '/gallery', label: 'Gallery' },
   { href: '/executives', label: 'Executives' },
@@ -26,62 +26,79 @@ const socials = [
 
 export default function SiteFooter() {
   return (
-    <footer style={{ background: 'oklch(32% 0.13 20)' }}>
-      <div className="g-pad g-footer-grid grid grid-cols-[2fr_1fr_1fr] gap-12 px-16 py-16">
+    <footer style={{ background: T.maroonDeep, color: T.onMaroon }}>
+      <div className="g-pad g-footer-grid mx-auto grid max-w-[1180px] grid-cols-[1.4fr_1fr_1fr] gap-12 px-10 pb-10 pt-16">
         <div>
-          <div className="mb-3 font-[family-name:var(--font-newsreader)] text-xl font-semibold text-white">
-            GESA-UENR
-          </div>
-          <p className="mb-6 max-w-[360px] text-[13.5px] leading-[1.7] text-[oklch(85%_0.03_20)]">
-            Ghana Engineering Students&#39; Association, University of Energy and Natural Resources — Sunyani.
+          <div className="mb-4 text-[22px] font-extrabold text-white">GESA-UENR</div>
+          <p className="m-0 mb-5 max-w-[26em] text-[15px] leading-[1.6]">
+            Ghana Engineering Students&#39; Association, University of Energy and Natural Resources
+            — Sunyani.
           </p>
-          <div className="space-y-[6px] text-[13.5px] text-[oklch(85%_0.03_20)]">
-            <div>
-              <a href="mailto:info@gesauenr.com" className="hover:text-white">info@gesauenr.com</a>
-            </div>
-            <div>
-              <a href="tel:+233200000000" className="hover:text-white">+233 20 000 0000</a>
-            </div>
+          <div className="text-[15px] leading-[1.7]">
+            <a href="mailto:info@gesauenr.com" className="hover:text-white" style={{ color: 'inherit' }}>
+              info@gesauenr.com
+            </a>
+            <br />
+            <a href="tel:+233200000000" className="hover:text-white" style={{ color: 'inherit' }}>
+              +233 20 000 0000
+            </a>
           </div>
-          <div className="mt-6 flex gap-[18px] text-[13px] font-semibold text-[oklch(78%_0.05_20)]">
+          <div className="mt-5 flex gap-5 text-sm font-semibold">
             {socials.map(({ href, label }) => (
-              <a key={label} href={href} className="hover:text-white">
+              <a key={label} href={href} className="text-white hover:text-white/80">
                 {label}
               </a>
             ))}
           </div>
         </div>
         <div>
-          <div className="mb-4 text-[12.5px] font-semibold uppercase tracking-[0.14em]" style={{ color: gold }}>
+          <div
+            className="mb-[18px] text-xs font-bold uppercase tracking-[0.12em]"
+            style={{ color: T.gold }}
+          >
             Explore
           </div>
-          <div className="flex flex-col gap-[10px] text-[13.5px] text-[oklch(85%_0.03_20)]">
+          <div className="flex flex-col gap-3 text-[15px]">
             {exploreLinks.map((link) => (
-              <Link key={link.href} href={link.href} className="hover:text-white">
+              <Link key={link.href} href={link.href} className="hover:text-white" style={{ color: 'inherit' }}>
                 {link.label}
               </Link>
             ))}
           </div>
         </div>
         <div>
-          <div className="mb-4 text-[12.5px] font-semibold uppercase tracking-[0.14em]" style={{ color: gold }}>
+          <div
+            className="mb-[18px] text-xs font-bold uppercase tracking-[0.12em]"
+            style={{ color: T.gold }}
+          >
             Members
           </div>
-          <div className="flex flex-col gap-[10px] text-[13.5px] text-[oklch(85%_0.03_20)]">
+          <div className="flex flex-col gap-3 text-[15px]">
             {portalLinks.map((link) => (
-              <Link key={link.href} href={link.href} className="hover:text-white">
+              <Link key={link.href} href={link.href} className="hover:text-white" style={{ color: 'inherit' }}>
                 {link.label}
               </Link>
             ))}
           </div>
         </div>
       </div>
-      <div className="g-pad g-footer flex flex-wrap items-center justify-between gap-4 border-t border-[oklch(42%_0.1_20)] px-16 py-7">
-        <span className="text-[13px] text-[oklch(78%_0.05_20)]">© 2026 Ghana Engineering Students&#39; Association</span>
-        <div className="flex gap-[22px] text-[13px] text-[oklch(78%_0.05_20)]">
-          <Link href="#" className="hover:text-white">Contact</Link>
-          <Link href="#" className="hover:text-white">Privacy</Link>
-          <Link href="#" className="hover:text-white">Constitution</Link>
+      <div style={{ borderTop: '1px solid rgba(255,255,255,0.14)' }}>
+        <div
+          className="g-pad g-footer mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-5 px-10 py-[22px] text-[13.5px]"
+          style={{ color: T.onMaroonFaint }}
+        >
+          <span>© 2026 Ghana Engineering Students&#39; Association</span>
+          <div className="flex gap-[26px]">
+            <Link href="#" className="hover:text-white" style={{ color: 'rgba(255,255,255,0.72)' }}>
+              Contact
+            </Link>
+            <Link href="#" className="hover:text-white" style={{ color: 'rgba(255,255,255,0.72)' }}>
+              Privacy
+            </Link>
+            <Link href="#" className="hover:text-white" style={{ color: 'rgba(255,255,255,0.72)' }}>
+              Constitution
+            </Link>
+          </div>
         </div>
       </div>
     </footer>

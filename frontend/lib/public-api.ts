@@ -1,13 +1,14 @@
 import type { Announcement } from '@/components/AnnouncementsGrid';
 import type { EventItem } from '@/components/EventsGrid';
+import type { GalleryItem } from '@/lib/public-content';
 import type {
   ArchivedExecutive,
-  GalleryCollection,
-  GalleryCollectionSummary,
-  GalleryItem,
+  EventDetail,
+  GalleryCollection as PublicGalleryCollection,
   Opportunity,
+  PublicBlogPost,
   Spotlight,
-} from '@/lib/public-content';
+} from '@/lib/mock-content';
 import { getMemberPhotoUrl } from '@/utils/memberPhoto';
 
 // These helpers fetch on the server, where a relative /api base (used by the
@@ -33,6 +34,9 @@ interface AnnouncementDto {
 
 interface EventDto {
   title: string;
+  description: string | null;
+  category: string | null;
+  excerpt: string | null;
   venue: string | null;
   thumbnailUrl: string | null;
   startDate: string;
@@ -40,11 +44,14 @@ interface EventDto {
 
 interface ExecutiveDto {
   id: string;
+  linkedinUrl: string | null;
+  xUrl: string | null;
   member: {
     firstName: string;
     lastName: string;
     photoUrl: string | null;
     referenceNumber: string | null;
+    programme: string | null;
   };
   position: {
     title: string;
@@ -62,6 +69,9 @@ export interface Leader {
   name: string;
   role: string;
   photoUrl: string | null;
+  program?: string;
+  linkedinUrl?: string;
+  xUrl?: string;
 }
 
 // Fixed to UTC so the rendered date doesn't shift with the server's local
@@ -122,6 +132,9 @@ export async function getLeadership(): Promise<Leader[]> {
       name: `${e.member.firstName} ${e.member.lastName}`.trim(),
       role: e.position.title,
       photoUrl: getMemberPhotoUrl(e.member),
+      program: e.member.programme ?? undefined,
+      linkedinUrl: e.linkedinUrl ?? undefined,
+      xUrl: e.xUrl ?? undefined,
     }));
   } catch {
     return [];
@@ -185,9 +198,132 @@ export async function getPastEvents(): Promise<EventItem[]> {
   }
 }
 
+export interface PublicEventStats {
+  thisYear: number;
+  upcoming: number;
+}
+
+export async function getPublicEventStats(): Promise<PublicEventStats | null> {
+  try {
+    const res = await fetch(`${API_URL}/events/stats/public`, {
+      next: { revalidate: REVALIDATE_SECONDS },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as PublicEventStats;
+  } catch {
+    return null;
+  }
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function toEventDetail(dto: EventDto, completed: boolean): EventDetail {
+  const start = new Date(dto.startDate);
+  return {
+    category: dto.category ?? 'Event',
+    completed,
+    title: dto.title,
+    day: String(start.getUTCDate()).padStart(2, '0'),
+    mon: MONTHS[start.getUTCMonth()],
+    date: start.toLocaleDateString('en-US', {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }),
+    excerpt: dto.excerpt ?? dto.description ?? '',
+    imageUrl: dto.thumbnailUrl,
+    location: dto.venue || 'Location TBA',
+  };
+}
+
+// Full listing for the /events explorer: upcoming (soonest first), then past
+// (most recent first) — matching the page's default "All events" ordering.
+export async function getAllEvents(): Promise<EventDetail[]> {
+  try {
+    const [upcomingRes, pastRes] = await Promise.all([
+      fetch(`${API_URL}/events/upcoming`, { next: { revalidate: REVALIDATE_SECONDS } }),
+      fetch(`${API_URL}/events/past`, { next: { revalidate: REVALIDATE_SECONDS } }),
+    ]);
+    if (!upcomingRes.ok || !pastRes.ok) return [];
+    const upcoming: EventDto[] = await upcomingRes.json();
+    const past: EventDto[] = await pastRes.json();
+    return [
+      ...upcoming.map((e) => toEventDetail(e, false)),
+      ...past.map((e) => toEventDetail(e, true)),
+    ];
+  } catch {
+    return [];
+  }
+}
+
+interface BlogPostDto {
+  slug: string;
+  title: string;
+  excerpt: string | null;
+  content: unknown[];
+  coverImage: string | null;
+  coverThumb: string | null;
+  tag: string | null;
+  author: string | null;
+  readMins: number | null;
+  featured: boolean;
+  publishedAt: string | null;
+}
+
+function toPublicBlogPost(dto: BlogPostDto): PublicBlogPost {
+  return {
+    slug: dto.slug,
+    title: dto.title,
+    excerpt: dto.excerpt ?? '',
+    content: dto.content,
+    coverUrl: dto.coverImage,
+    coverThumbUrl: dto.coverThumb ?? dto.coverImage,
+    tag: dto.tag ?? 'Blog',
+    author: dto.author ?? 'GESA Editorial',
+    readMins: dto.readMins ?? 1,
+    featured: dto.featured,
+    date: dto.publishedAt
+      ? new Date(dto.publishedAt).toLocaleDateString('en-US', {
+          month: 'long',
+          day: 'numeric',
+          year: 'numeric',
+          timeZone: 'UTC',
+        })
+      : '',
+  };
+}
+
+export async function getBlogPosts(): Promise<PublicBlogPost[]> {
+  try {
+    const res = await fetch(`${API_URL}/blog/published`, {
+      next: { revalidate: REVALIDATE_SECONDS },
+    });
+    if (!res.ok) return [];
+    const data: BlogPostDto[] = await res.json();
+    return data.map(toPublicBlogPost);
+  } catch {
+    return [];
+  }
+}
+
+export async function getBlogPost(slug: string): Promise<PublicBlogPost | null> {
+  try {
+    const res = await fetch(
+      `${API_URL}/blog/published/${encodeURIComponent(slug)}`,
+      { next: { revalidate: REVALIDATE_SECONDS } },
+    );
+    if (!res.ok) return null;
+    return toPublicBlogPost((await res.json()) as BlogPostDto);
+  } catch {
+    return null;
+  }
+}
+
 interface OpportunityDto {
   title: string;
-  category: 'SCHOLARSHIP' | 'INTERNSHIP' | 'GRADUATE';
+  category: 'SCHOLARSHIP' | 'INTERNSHIP' | 'GRADUATE' | 'GRANT';
+  org: string | null;
   description: string;
   deadline: string | null;
   link: string | null;
@@ -200,6 +336,7 @@ const OPPORTUNITY_CATEGORY_LABELS: Record<
   SCHOLARSHIP: 'Scholarship',
   INTERNSHIP: 'Internship',
   GRADUATE: 'Graduate',
+  GRANT: 'Grant',
 };
 
 export async function getOpportunities(): Promise<Opportunity[]> {
@@ -212,6 +349,7 @@ export async function getOpportunities(): Promise<Opportunity[]> {
     return data.map((o) => ({
       category: OPPORTUNITY_CATEGORY_LABELS[o.category],
       title: o.title,
+      org: o.org ?? undefined,
       blurb: o.description,
       deadline: o.deadline
         ? new Date(o.deadline).toLocaleDateString('en-US', {
@@ -233,6 +371,7 @@ interface SpotlightDto {
   name: string;
   title: string;
   body: string;
+  message: string | null;
   photoUrl: string | null;
 }
 
@@ -251,14 +390,17 @@ export async function getSpotlights(): Promise<{
     });
     if (!res.ok) return { patron: null, personality: null };
     const data: SpotlightDto[] = await res.json();
+    const toParagraphs = (text: string): string[] =>
+      text
+        .split(/\n\s*\n/)
+        .map((p) => p.trim())
+        .filter(Boolean);
     const toSpotlight = (dto: SpotlightDto): Spotlight => ({
       badge: SPOTLIGHT_BADGES[dto.type],
       name: dto.name,
       title: dto.title,
-      paragraphs: dto.body
-        .split(/\n\s*\n/)
-        .map((p) => p.trim())
-        .filter(Boolean),
+      paragraphs: toParagraphs(dto.body),
+      messageParagraphs: dto.message ? toParagraphs(dto.message) : undefined,
       photoUrl: dto.photoUrl,
     });
     return {
@@ -311,6 +453,7 @@ export async function getGalleryItems(): Promise<GalleryItem[]> {
 interface GalleryCollectionSummaryDto {
   title: string;
   slug: string;
+  category: string | null;
   eventDate: string | null;
   coverImageUrl: string | null;
   photoCount: number;
@@ -320,22 +463,37 @@ interface GalleryCollectionDetailDto extends GalleryCollectionSummaryDto {
   items: GalleryItemDto[];
 }
 
-export async function getGalleryCollections(): Promise<
-  GalleryCollectionSummary[]
-> {
+function toAlbum(dto: GalleryCollectionSummaryDto): PublicGalleryCollection {
+  const date = dto.eventDate ? new Date(dto.eventDate) : null;
+  return {
+    title: dto.title,
+    slug: dto.slug,
+    category: (dto.category as PublicGalleryCollection['category']) ?? 'Events',
+    eventDate: date
+      ? date.toLocaleDateString('en-US', {
+          month: 'long',
+          day: 'numeric',
+          year: 'numeric',
+          timeZone: 'UTC',
+        })
+      : null,
+    shortDate: date
+      ? date.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+      : '',
+    coverImageUrl: resolvePhotoUrl(dto.coverImageUrl, 1200) ?? '',
+    photoCount: dto.photoCount,
+    photos: [],
+  };
+}
+
+export async function getGalleryCollections(): Promise<PublicGalleryCollection[]> {
   try {
     const res = await fetch(`${API_URL}/gallery/collections`, {
       next: { revalidate: REVALIDATE_SECONDS },
     });
     if (!res.ok) return [];
     const data: GalleryCollectionSummaryDto[] = await res.json();
-    return data.map((c) => ({
-      title: c.title,
-      slug: c.slug,
-      eventDate: c.eventDate,
-      coverImageUrl: resolvePhotoUrl(c.coverImageUrl, 1200),
-      photoCount: c.photoCount,
-    }));
+    return data.map(toAlbum);
   } catch {
     return [];
   }
@@ -343,7 +501,7 @@ export async function getGalleryCollections(): Promise<
 
 export async function getGalleryCollection(
   slug: string,
-): Promise<GalleryCollection | null> {
+): Promise<PublicGalleryCollection | null> {
   try {
     const res = await fetch(
       `${API_URL}/gallery/collections/${encodeURIComponent(slug)}`,
@@ -352,10 +510,8 @@ export async function getGalleryCollection(
     if (!res.ok) return null;
     const data: GalleryCollectionDetailDto = await res.json();
     return {
-      title: data.title,
-      slug: data.slug,
-      eventDate: data.eventDate,
-      coverImageUrl: resolvePhotoUrl(data.coverImageUrl, 2000),
+      ...toAlbum(data),
+      coverImageUrl: resolvePhotoUrl(data.coverImageUrl, 2000) ?? '',
       photoCount: data.items.length,
       photos: data.items.map((i) => ({
         caption: i.caption,
@@ -399,6 +555,9 @@ export async function getExecutivesByYear(
       name: `${e.member.firstName} ${e.member.lastName}`.trim(),
       role: e.position.title,
       photoUrl: getMemberPhotoUrl(e.member),
+      program: e.member.programme ?? undefined,
+      linkedinUrl: e.linkedinUrl ?? undefined,
+      xUrl: e.xUrl ?? undefined,
     }));
   } catch {
     return [];

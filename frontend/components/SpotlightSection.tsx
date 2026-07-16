@@ -1,23 +1,29 @@
+import Link from 'next/link';
 import LeaderPhoto from '@/components/LeaderPhoto';
-import type { Spotlight } from '@/lib/public-content';
+import { T } from '@/lib/public-theme';
+import type { Spotlight } from '@/lib/mock-content';
 
-// Two-column feature block used for the patron and personality-of-the-week
-// sections: portrait on one side, badge + name + bio on the other.
+// Photo + prose spotlight (personality of the week, patron). `tinted` adds the
+// warm section background; `reverse` puts the photo on the right.
 export default function SpotlightSection({
   spotlight,
   reverse = false,
   tinted = false,
+  id,
 }: {
   spotlight: Spotlight;
   reverse?: boolean;
   tinted?: boolean;
+  id?: string;
 }) {
   return (
-    <div
-      className={`g-pad border-t border-[oklch(92%_0.01_80)] px-16 py-20 ${tinted ? 'bg-[oklch(98%_0.005_80)]' : ''}`}
+    <section
+      id={id}
+      className="border-b"
+      style={{ borderColor: T.line, background: tinted ? T.tint : undefined }}
     >
       <div
-        className={`g-split grid ${
+        className={`g-pad g-section g-split mx-auto grid max-w-[1180px] px-10 py-[84px] ${
           reverse
             ? 'grid-cols-[1fr_320px] items-center gap-16'
             : 'grid-cols-[300px_1fr] items-start gap-14'
@@ -28,33 +34,40 @@ export default function SpotlightSection({
             photoUrl={spotlight.photoUrl}
             name={spotlight.name}
             frameClass="aspect-[15/19] rounded-[14px] shadow-[0_20px_40px_-24px_rgba(40,20,10,0.35)]"
-            // Stacked mobile layout renders the photo at viewport minus the
-            // section's 64px side paddings — "80vw" overshot it and pulled a
-            // full-size step larger variant than needed (PSI: 27 KiB waste).
-            sizes="(max-width: 860px) calc(100vw - 128px), 320px"
+            sizes="(max-width: 860px) calc(100vw - 44px), 320px"
             quality={65}
           />
         </div>
         <div>
           <span
             className="mb-[22px] inline-block rounded-full px-[13px] py-[6px] text-[11.5px] font-bold uppercase tracking-[0.12em]"
-            style={{ background: 'oklch(95% 0.04 85)', color: 'oklch(45% 0.09 85)' }}
+            style={{ background: T.goldBadgeBg, color: T.goldText }}
           >
             {spotlight.badge}
           </span>
-          <h2 className="mb-2 font-[family-name:var(--font-newsreader)] text-[36px] font-medium leading-[1.12] text-[oklch(18%_0.01_80)]">
+          <h2 className="f-serif mb-2 text-[38px] font-semibold leading-[1.1]" style={{ color: T.ink }}>
             {spotlight.name}
+            {spotlight.nameSuffix && <span style={{ color: T.goldText }}> {spotlight.nameSuffix}</span>}
           </h2>
-          <div className="mb-[22px] text-[15.5px] font-bold" style={{ color: 'oklch(32% 0.13 20)' }}>
+          <div className="mb-[22px] text-[15.5px] font-bold" style={{ color: T.maroon }}>
             {spotlight.title}
           </div>
           {spotlight.paragraphs.map((p) => (
-            <p key={p} className="mb-4 max-w-[44em] text-[16.5px] leading-[1.7] text-[oklch(38%_0.01_80)]">
+            <p key={p} className="mb-4 max-w-[44em] text-[16.5px] leading-[1.7]" style={{ color: T.body }}>
               {p}
             </p>
           ))}
+          {(spotlight.messageParagraphs?.length ?? 0) > 0 && (
+            <Link
+              href="/patrons-message"
+              className="mt-2 inline-block text-[15px] font-bold"
+              style={{ color: T.maroon }}
+            >
+              Read the patron&#39;s message →
+            </Link>
+          )}
         </div>
       </div>
-    </div>
+    </section>
   );
 }

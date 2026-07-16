@@ -17,6 +17,7 @@ interface GalleryCollection {
     id: string;
     title: string;
     slug: string;
+    category: string | null;
     eventDate: string | null;
     coverImageUrl: string | null;
     published: boolean;
@@ -26,10 +27,14 @@ interface GalleryCollection {
 
 type SourceKind = 'drive' | 'photos';
 
+// Predefined categories — the public gallery's filter tabs.
+const GALLERY_CATEGORIES = ['Events', 'Outreach', 'Socials', 'Ceremonies'];
+
 // What the admin was creating/editing when they left for Google's consent
 // screen — survives the full-page OAuth redirect.
 interface SourceDraft {
     title: string;
+    category?: string;
     eventDate?: string;
     /** Set when re-linking an existing collection instead of creating one. */
     collectionId?: string;
@@ -235,9 +240,11 @@ export default function GalleryPanel() {
 
     // Collection create / edit / delete state
     const [newTitle, setNewTitle] = useState('');
+    const [newCategory, setNewCategory] = useState('');
     const [newDate, setNewDate] = useState('');
     const [editingCollection, setEditingCollection] = useState<GalleryCollection | null>(null);
     const [editColTitle, setEditColTitle] = useState('');
+    const [editColCategory, setEditColCategory] = useState('');
     const [editColDate, setEditColDate] = useState('');
     const [editColSortOrder, setEditColSortOrder] = useState('0');
     const [editColLoading, setEditColLoading] = useState(false);
@@ -340,6 +347,7 @@ export default function GalleryPanel() {
                 ? pick
                 : {
                       title: flow.draft.title,
+                      ...(flow.draft.category && { category: flow.draft.category }),
                       ...(flow.draft.eventDate && { eventDate: flow.draft.eventDate }),
                       ...pick,
                   };
@@ -559,6 +567,7 @@ export default function GalleryPanel() {
                 credentials: 'include',
                 body: JSON.stringify({
                     title: sourceFlow.draft.title,
+                    ...(sourceFlow.draft.category && { category: sourceFlow.draft.category }),
                     ...(sourceFlow.draft.eventDate && { eventDate: sourceFlow.draft.eventDate }),
                     pendingId: sourceFlow.pendingId,
                 }),
@@ -664,6 +673,7 @@ export default function GalleryPanel() {
                 credentials: 'include',
                 body: JSON.stringify({
                     title: newTitle.trim(),
+                    ...(newCategory && { category: newCategory }),
                     ...(newDate && { eventDate: newDate }),
                 }),
             });
@@ -771,6 +781,7 @@ export default function GalleryPanel() {
                 editingCollection.id,
                 {
                     title: editColTitle.trim(),
+                    category: editColCategory || null,
                     eventDate: editColDate || null,
                     sortOrder: Number(editColSortOrder) || 0,
                 },
@@ -849,6 +860,19 @@ export default function GalleryPanel() {
                                 value={newTitle}
                                 onChange={(e) => setNewTitle(e.target.value)}
                             />
+                        </div>
+                        <div className="space-y-1.5">
+                            <label className={labelClass}>Category</label>
+                            <select
+                                className={inputClass}
+                                value={newCategory}
+                                onChange={(e) => setNewCategory(e.target.value)}
+                            >
+                                <option value="">No category</option>
+                                {GALLERY_CATEGORIES.map((c) => (
+                                    <option key={c} value={c}>{c}</option>
+                                ))}
+                            </select>
                         </div>
                         <div className="space-y-1.5">
                             <label className={labelClass}>Event date</label>
@@ -976,6 +1000,7 @@ export default function GalleryPanel() {
                             onClick={() =>
                                 startSourceFlow('drive', {
                                     title: newTitle,
+                                    ...(newCategory && { category: newCategory }),
                                     ...(newDate && { eventDate: newDate }),
                                 })
                             }
@@ -990,6 +1015,7 @@ export default function GalleryPanel() {
                             onClick={() =>
                                 startSourceFlow('photos', {
                                     title: newTitle,
+                                    ...(newCategory && { category: newCategory }),
                                     ...(newDate && { eventDate: newDate }),
                                 })
                             }
@@ -1029,6 +1055,7 @@ export default function GalleryPanel() {
                                     <p className="text-sm font-bold text-ink truncate">{c.title}</p>
                                     <p className="text-[11px] text-ink-faint truncate">
                                         /gallery/{c.slug} · {c.photoCount} photo{c.photoCount === 1 ? '' : 's'}
+                                        {c.category ? ` · ${c.category}` : ''}
                                         {c.eventDate ? ` · ${toDateInput(c.eventDate)}` : ''}
                                         {!c.published && ' · hidden'}
                                     </p>
@@ -1045,6 +1072,7 @@ export default function GalleryPanel() {
                                         onClick={() => {
                                             setEditingCollection(c);
                                             setEditColTitle(c.title);
+                                            setEditColCategory(c.category ?? '');
                                             setEditColDate(toDateInput(c.eventDate));
                                             setEditColSortOrder(String(c.sortOrder));
                                         }}
@@ -1249,6 +1277,22 @@ export default function GalleryPanel() {
                                     value={editColTitle}
                                     onChange={(e) => setEditColTitle(e.target.value)}
                                 />
+                            </div>
+                            <div className="space-y-1.5">
+                                <label className={labelClass}>Category</label>
+                                <select
+                                    className={inputClass}
+                                    value={editColCategory}
+                                    onChange={(e) => setEditColCategory(e.target.value)}
+                                >
+                                    <option value="">No category</option>
+                                    {editColCategory && !GALLERY_CATEGORIES.includes(editColCategory) && (
+                                        <option value={editColCategory}>{editColCategory}</option>
+                                    )}
+                                    {GALLERY_CATEGORIES.map((c) => (
+                                        <option key={c} value={c}>{c}</option>
+                                    ))}
+                                </select>
                             </div>
                             <div className="space-y-1.5">
                                 <label className={labelClass}>Event date</label>

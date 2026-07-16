@@ -18,6 +18,13 @@ export class CreateGalleryCollectionDto {
   @IsNotEmpty()
   title: string;
 
+  // Public filter tab ("Events", "Outreach", "Socials", "Ceremonies") — the
+  // admin UI offers a predefined list, but the API accepts any short label.
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  category?: string;
+
   @IsOptional()
   @IsDateString()
   eventDate?: string;

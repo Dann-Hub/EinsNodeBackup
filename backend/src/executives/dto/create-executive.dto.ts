@@ -4,6 +4,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUrl,
   IsUUID,
 } from 'class-validator';
 
@@ -27,4 +28,13 @@ export class CreateExecutiveDto {
   @IsOptional()
   @IsBoolean()
   isCurrent?: boolean;
+
+  // Public executive-card social links.
+  @IsOptional()
+  @IsUrl()
+  linkedinUrl?: string;
+
+  @IsOptional()
+  @IsUrl()
+  xUrl?: string;
 }

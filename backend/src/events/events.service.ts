@@ -26,6 +26,8 @@ export class EventsService {
       data: {
         title: dto.title,
         description: dto.description,
+        category: dto.category || null,
+        excerpt: dto.excerpt || null,
         venue: dto.venue,
         startDate: new Date(dto.startDate),
         endDate: dto.endDate ? new Date(dto.endDate) : null,
@@ -182,6 +184,17 @@ export class EventsService {
       where: { startDate: { lt: new Date() } },
       orderBy: { startDate: 'desc' },
     });
+  }
+
+  // Public hero counts: events in the current calendar year + upcoming.
+  async getPublicStats(): Promise<{ thisYear: number; upcoming: number }> {
+    const now = new Date();
+    const startOfYear = new Date(now.getFullYear(), 0, 1);
+    const [thisYear, upcoming] = await Promise.all([
+      this.prisma.event.count({ where: { startDate: { gte: startOfYear } } }),
+      this.prisma.event.count({ where: { startDate: { gte: now } } }),
+    ]);
+    return { thisYear, upcoming };
   }
 
   async getStats(): Promise<{

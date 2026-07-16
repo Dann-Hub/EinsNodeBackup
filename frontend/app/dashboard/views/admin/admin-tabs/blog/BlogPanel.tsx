@@ -14,7 +14,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
     Plus, Pencil, Trash2, AlertCircle, Loader2, Eye, EyeOff,
-    Inbox, ArrowLeft, Save, Clock, Sparkles,
+    Inbox, ArrowLeft, Save, Clock, Sparkles, ImagePlus, X,
+    Settings2, Tag as TagIcon, User, BookOpen,
 } from 'lucide-react';
 import type { Value } from 'platejs';
 import GesaEditor, { EMPTY_DOC } from './EditorPanel';
@@ -26,6 +27,11 @@ interface BlogPost {
     excerpt: string | null;
     content: Value;
     coverImage: string | null;
+    coverThumb: string | null;
+    tag: string | null;
+    author: string | null;
+    readMins: number | null;
+    featured: boolean;
     published: boolean;
     publishedAt: string | null;
     createdAt: string;
@@ -60,6 +66,242 @@ function fullText(nodes: unknown[]): string {
 const fmtDate = (iso: string) =>
     new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
+// The blog's tag vocabulary — mirrors the categories used on the public site.
+const BLOG_TAGS = [
+    'Study Skills',
+    'Productivity',
+    'About GESA',
+    'Student Story',
+    'Campus Life',
+    'Opportunities',
+    'Events',
+    'Reflection',
+];
+
+// Modal for a post's metadata: cover photo, tag, author byline. Kept out of
+// the editor so the writing surface stays clean.
+function PostSettingsModal({
+    post,
+    onClose,
+    onSaved,
+}: {
+    post: BlogPost;
+    onClose: () => void;
+    onSaved: () => void;
+}) {
+    const [tag, setTag] = useState(post.tag ?? '');
+    const [author, setAuthor] = useState(post.author ?? '');
+    const [featured, setFeatured] = useState(post.featured);
+    const [coverImage, setCoverImage] = useState(post.coverImage);
+    const [coverThumb, setCoverThumb] = useState(post.coverThumb);
+    const [uploading, setUploading] = useState(false);
+    const [saving, setSaving] = useState(false);
+
+    const uploadCover = async (file: File) => {
+        if (!file.type.startsWith('image/')) {
+            toast.error('The cover must be an image.');
+            return;
+        }
+        setUploading(true);
+        try {
+            const form = new FormData();
+            form.append('file', file);
+            const res = await fetch(`${API_BASE}/cover`, {
+                method: 'POST',
+                credentials: 'include',
+                body: form,
+            });
+            if (!res.ok) {
+                const body = await res.json().catch(() => null);
+                throw new Error(body?.message || `Error ${res.status}: Upload failed`);
+            }
+            const media = (await res.json()) as { url: string; thumbnailUrl: string | null };
+            setCoverImage(media.url);
+            setCoverThumb(media.thumbnailUrl);
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : 'Cover upload failed.');
+        } finally {
+            setUploading(false);
+        }
+    };
+
+    const save = async () => {
+        setSaving(true);
+        try {
+            const res = await fetch(`${API_BASE}/${post.id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({
+                    // nulls (not undefined) so cleared fields clear server-side
+                    tag: tag.trim() || null,
+                    author: author.trim() || null,
+                    featured,
+                    coverImage,
+                    coverThumb,
+                }),
+            });
+            if (!res.ok) {
+                const body = await res.json().catch(() => null);
+                throw new Error(body?.message || `Error ${res.status}: Save failed`);
+            }
+            toast.success('Post settings saved');
+            onSaved();
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : 'Failed to save settings.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const busy = uploading || saving;
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+                className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+                onClick={() => !busy && onClose()}
+            />
+            <div className="relative w-full max-w-md bg-card rounded-lg border border-line shadow-2xl p-6">
+                <div className="flex items-start justify-between gap-4 mb-5">
+                    <div className="min-w-0">
+                        <h3 className="font-display text-lg font-bold text-ink">Post settings</h3>
+                        <p className="text-xs text-ink-faint truncate">{post.title}</p>
+                    </div>
+                    <button
+                        onClick={() => !busy && onClose()}
+                        className="p-1.5 rounded-md text-ink-faint hover:text-ink hover:bg-panel-alt transition-colors shrink-0"
+                    >
+                        <X className="h-4 w-4" />
+                    </button>
+                </div>
+
+                {/* Cover photo */}
+                <div className="mb-5">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-ink-faint mb-2">
+                        Cover photo
+                    </div>
+                    {coverImage ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                            src={coverThumb ?? coverImage}
+                            alt="Cover"
+                            className="h-36 w-full rounded-md border border-line object-cover mb-2"
+                        />
+                    ) : (
+                        <div className="h-36 w-full rounded-md border border-dashed border-line bg-panel-alt/40 flex flex-col items-center justify-center gap-2 text-ink-faint mb-2">
+                            <ImagePlus className="h-6 w-6" />
+                            <span className="text-xs font-semibold">No cover yet</span>
+                        </div>
+                    )}
+                    <div className="flex gap-2">
+                        <label className="flex cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-2 text-xs font-bold text-ink-muted transition-colors hover:border-navy-900/40 hover:text-ink">
+                            {uploading
+                                ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                : <ImagePlus className="h-3.5 w-3.5" />}
+                            {coverImage ? 'Replace' : 'Upload cover'}
+                            <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                disabled={busy}
+                                onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    e.target.value = '';
+                                    if (file) void uploadCover(file);
+                                }}
+                            />
+                        </label>
+                        {coverImage && (
+                            <button
+                                onClick={() => { setCoverImage(null); setCoverThumb(null); }}
+                                disabled={busy}
+                                className="rounded-md border border-line px-3 py-2 text-xs font-bold text-ink-muted transition-colors hover:border-red-300 hover:text-danger disabled:opacity-40"
+                            >
+                                Remove
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                {/* Tag + author */}
+                <div className="space-y-4 mb-6">
+                    <div>
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-ink-faint mb-1.5">
+                            Tag
+                        </div>
+                        <select
+                            className="w-full rounded-md border border-line bg-card px-3 py-2 text-sm font-medium text-ink outline-none focus:border-navy-900/40"
+                            value={tag}
+                            onChange={(e) => setTag(e.target.value)}
+                        >
+                            <option value="">No tag</option>
+                            {/* keep a legacy/custom value selectable rather than silently dropping it */}
+                            {tag && !BLOG_TAGS.includes(tag) && <option value={tag}>{tag}</option>}
+                            {BLOG_TAGS.map((t) => (
+                                <option key={t} value={t}>{t}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <div>
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-ink-faint mb-1.5">
+                            Author byline
+                        </div>
+                        <input
+                            maxLength={100}
+                            className="w-full rounded-md border border-line bg-transparent px-3 py-2 text-sm font-medium text-ink outline-none placeholder:text-ink-faint/50 focus:border-navy-900/40"
+                            placeholder="e.g. Christabel Ayiku"
+                            value={author}
+                            onChange={(e) => setAuthor(e.target.value)}
+                        />
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setFeatured((f) => !f)}
+                        className="w-full flex items-center justify-between rounded-md border border-line bg-panel px-3 py-2.5 transition-colors hover:border-navy-900/40"
+                    >
+                        <span className="text-left">
+                            <span className="block text-sm font-bold text-ink">Featured post</span>
+                            <span className="block text-[11px] text-ink-faint">
+                                Leads the public blog page; latest post leads when none is featured.
+                            </span>
+                        </span>
+                        <span
+                            className={`relative h-6 w-11 rounded-full transition-colors shrink-0 ${
+                                featured ? 'bg-success' : 'bg-line'
+                            }`}
+                        >
+                            <span
+                                className={`absolute top-0.5 h-5 w-5 bg-white rounded-full shadow transition-transform ${
+                                    featured ? 'translate-x-[22px]' : 'translate-x-0.5'
+                                }`}
+                            />
+                        </span>
+                    </button>
+                </div>
+
+                <div className="flex gap-3">
+                    <button
+                        onClick={onClose}
+                        disabled={busy}
+                        className="flex-1 py-2.5 border border-line text-ink-muted rounded-md font-semibold text-sm hover:bg-panel-alt transition-all disabled:opacity-40"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        onClick={() => void save()}
+                        disabled={busy}
+                        className="flex-1 py-2.5 bg-navy-950 text-ink-inverse rounded-md font-bold text-sm hover:bg-navy-900 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                    >
+                        {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                        Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 // Unsaved work survives a page refresh: while editing, the draft is mirrored
 // to localStorage (cleared on save / back-to-list) and restored on mount.
 const DRAFT_KEY = 'gesa-blog-draft';
@@ -83,6 +325,8 @@ export default function BlogPanel() {
     const [title, setTitle] = useState('');
     const [excerpt, setExcerpt] = useState('');
     const [published, setPublished] = useState(false);
+    // Post whose metadata (cover/tag/author) is being edited in the settings modal.
+    const [settingsPost, setSettingsPost] = useState<BlogPost | null>(null);
     const [docValue, setDocValue] = useState<Value>(EMPTY_DOC);
     const [saveLabel, setSaveLabel] = useState('Draft');
     const [saving, setSaving] = useState(false);
@@ -305,6 +549,8 @@ export default function BlogPanel() {
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
                 body: JSON.stringify({
+                    // Metadata (cover/tag/author) is managed from the list
+                    // view's Post settings modal, not the editor.
                     title: title.trim(),
                     excerpt: excerpt.trim() || undefined,
                     content: docValue,
@@ -533,6 +779,26 @@ export default function BlogPanel() {
                             className="bg-card rounded-md border border-line p-6 hover:border-navy-900/30 transition-colors"
                         >
                             <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                                {/* cover thumbnail */}
+                                <button
+                                    onClick={() => setSettingsPost(post)}
+                                    title="Post settings — cover, tag, author"
+                                    className="hidden md:block h-24 w-36 shrink-0 overflow-hidden rounded-md border border-line bg-panel-alt/40"
+                                >
+                                    {(post.coverThumb ?? post.coverImage) ? (
+                                        // eslint-disable-next-line @next/next/no-img-element
+                                        <img
+                                            src={post.coverThumb ?? post.coverImage!}
+                                            alt=""
+                                            className="h-full w-full object-cover"
+                                        />
+                                    ) : (
+                                        <span className="flex h-full w-full items-center justify-center text-ink-faint/50">
+                                            <ImagePlus className="h-5 w-5" />
+                                        </span>
+                                    )}
+                                </button>
+
                                 <button onClick={() => openEdit(post)} className="min-w-0 flex-1 text-left">
                                     <div className="flex items-center gap-3 flex-wrap mb-2">
                                         <h2 className="text-[15px] font-bold text-ink truncate">{post.title}</h2>
@@ -545,11 +811,31 @@ export default function BlogPanel() {
                                                 Draft
                                             </span>
                                         )}
+                                        {post.tag && (
+                                            <span className="flex items-center gap-1 px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-tight bg-badge-blue-bg text-badge-blue-text">
+                                                <TagIcon className="h-3 w-3" /> {post.tag}
+                                            </span>
+                                        )}
+                                        {post.featured && (
+                                            <span className="px-2.5 py-1 rounded text-[10px] font-bold uppercase tracking-tight bg-badge-amber-bg text-badge-amber-text">
+                                                ★ Featured
+                                            </span>
+                                        )}
                                     </div>
                                     <p className="text-sm text-ink-muted leading-relaxed line-clamp-2">
                                         {post.excerpt || previewText(post.content) || 'No content yet.'}
                                     </p>
-                                    <div className="flex items-center gap-4 mt-3 text-[11px] text-ink-faint font-medium">
+                                    <div className="flex items-center gap-4 mt-3 text-[11px] text-ink-faint font-medium flex-wrap">
+                                        {post.author && (
+                                            <span className="flex items-center gap-1.5">
+                                                <User className="h-3.5 w-3.5" /> {post.author}
+                                            </span>
+                                        )}
+                                        {post.readMins != null && (
+                                            <span className="flex items-center gap-1.5">
+                                                <BookOpen className="h-3.5 w-3.5" /> {post.readMins} min read
+                                            </span>
+                                        )}
                                         <span className="flex items-center gap-1.5">
                                             <Clock className="h-3.5 w-3.5" />
                                             {post.published && post.publishedAt
@@ -561,6 +847,13 @@ export default function BlogPanel() {
                                 </button>
 
                                 <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                        onClick={() => setSettingsPost(post)}
+                                        title="Post settings — cover, tag, author"
+                                        className="p-2 border border-transparent hover:border-line rounded-md transition-all text-ink-faint hover:text-ink"
+                                    >
+                                        <Settings2 className="h-4 w-4" />
+                                    </button>
                                     <button
                                         onClick={() => handleTogglePublish(post)}
                                         disabled={togglingId !== null}
@@ -594,6 +887,18 @@ export default function BlogPanel() {
                         </div>
                     ))}
                 </div>
+            )}
+
+            {/* POST SETTINGS MODAL */}
+            {settingsPost && (
+                <PostSettingsModal
+                    post={settingsPost}
+                    onClose={() => setSettingsPost(null)}
+                    onSaved={() => {
+                        setSettingsPost(null);
+                        void fetchPosts();
+                    }}
+                />
             )}
 
             {/* DELETE CONFIRM MODAL */}

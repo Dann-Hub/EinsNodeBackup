@@ -7,6 +7,7 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  MaxLength,
 } from 'class-validator';
 
 export class CreateOpportunityDto {
@@ -16,6 +17,12 @@ export class CreateOpportunityDto {
 
   @IsEnum(OpportunityCategory)
   category: OpportunityCategory;
+
+  // Offering organization ("GNPC Foundation") — shown under the card title.
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  org?: string;
 
   @IsString()
   @IsNotEmpty()

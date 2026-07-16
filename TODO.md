@@ -89,3 +89,92 @@ Ordered by value-for-effort:
       consistent").
 - [ ] Skip Vertex Agent Engine / ADK / Claude Agent SDK for now — overkill for an
       in-editor assistant; revisit only for long-running multi-session agents.
+
+## Backend gaps behind the public-site redesign (2026-07-16)
+
+The redesigned public pages (o3 branch) render from `frontend/lib/mock-content.ts`
+instead of the backend. Each item closes one gap; the final item swaps the pages
+back onto the real API.
+
+**2026-07-16**: the local DB (schema + data, incl. all nine new migrations below and
+the mock backfills) was copied wholesale onto the o3-preview Neon DB
+(`pg_dump --clean` → restore, re-run after the newsletter/patron-message/featured
+work). The "deploy out-of-band" reminders below now apply to **prod only**.
+
+Missing endpoints / modules:
+- [x] **Newsletter subscribe** — new module: `@Public() POST /newsletter/subscribe`,
+      a subscriber table, optionally push to a Brevo list via the mail module. Wire
+      `NewsletterForm` (homepage + blog) to it.
+      *Done 2026-07-16*: `newsletter` module — `NewsletterSubscriber` table (migration
+      `20260716190000_newsletter_subscriber`, local DB only), `@Public()` +
+      rate-limited `POST /newsletter/subscribe` (idempotent upsert), admin
+      `GET /newsletter/subscribers`; `NewsletterForm` posts live with
+      sending/subscribed/error states. Brevo list push not done (still optional).
+- [x] **Public events stats** — `/events` hero shows "this year" / "upcoming" counts.
+      *Done 2026-07-16*: `@Public() GET /events/stats/public` returns
+      `{ thisYear, upcoming }`; the public `/events` page + homepage event strips
+      are now live-wired (mock fallback kept), joining the blog section.
+- [x] **Patron's message** — the spotlight's "Read the patron's message →" link has
+      nothing behind it. Add a message field (Spotlight or SystemSetting) plus a
+      public page/section.
+      *Done 2026-07-16*: `Spotlight.message` (migration `20260716200000_spotlight_message`,
+      local DB only); patron textarea in SpotlightsPanel (empty hides the link);
+      public `/patrons-message` page (sitemap + canonical); the homepage patron
+      spotlight links to it whenever a message exists; dev patron message backfilled.
+
+Missing model fields:
+- [x] **BlogPost**: `tag`/category, `author`, read-time (field or computed). Public
+      blog pages also need a renderer for the Plate editor JSON in `content`.
+      *Done 2026-07-16*: migration `20260716120000_blog_post_meta` (applied to the
+      local DB only — run `prisma migrate deploy` on o3-preview/prod before those
+      deploys); `readMins` is recomputed server-side whenever content changes;
+      BlogPanel has tag/author inputs + cover-photo upload (via `POST /blog/media`);
+      `components/BlogContent.tsx` renders Plate JSON via PlateStatic and the
+      public `/blog/[slug]` page already uses it.
+- [x] **BlogPost**: `featured` flag (admin toggle in dashboard BlogPanel); `/blog`
+      hero uses it, falling back to the latest published post.
+      *Done 2026-07-16*: migration `20260716210000_blog_post_featured` (local DB only);
+      toggle in the BlogPanel settings modal + "★ Featured" chip on list cards;
+      `/blog` hero picks the flagged post, latest otherwise; one dev post flagged.
+- [x] **Event**: `category` (Symposium/Workshop/Social/…) and an excerpt (field or
+      truncated `description`). "Completed" stays derivable from dates.
+      *Done 2026-07-16*: migration `20260716140000_event_category_excerpt` (local
+      DB only — deploy to o3-preview/prod out-of-band); EventsTab has a predefined
+      category select + card-excerpt input, list rows show a category chip; the 4
+      existing dev events were backfilled. Public /events stays on mock until #18.
+- [x] **GalleryCollection**: `category` (Events/Outreach/Socials/Ceremonies) for the
+      filter tabs; return `photoCount` for Drive-sourced collections too.
+      *Done 2026-07-16*: photoCount for Drive collections already worked (live
+      folder listing in collectionSummary). Added `category` — migration
+      `20260716160000_gallery_collection_category` (local DB only); admin panel has
+      category selects (create + edit); public /gallery, /gallery/[slug], and the
+      homepage strip are live-wired with mock fallback; dev collections backfilled.
+- [x] **Opportunity**: `org` field; extend `OpportunityCategory` enum with `GRANT`.
+      *Done 2026-07-16*: migration `20260716150000_opportunity_org_grant` (local DB
+      only — deploy to o3-preview/prod out-of-band; note: enum ADD VALUE); admin
+      panel has an org input + Grant option; the 6 mock opportunities were seeded
+      into the dev DB; public /opportunities + homepage section are live-wired.
+- [x] **Executive**: optional LinkedIn/X URL fields (program already derivable from
+      `Member.programme`).
+      *Done 2026-07-16*: migration `20260716170000_executive_social_links` (local DB
+      only — deploy to o3-preview/prod out-of-band); `linkedinUrl`/`xUrl` in the
+      create/update DTO + service; admin appoint form has the two optional URL
+      inputs; public executives cards show the social pips only when URLs exist.
+
+Data / wiring:
+- [x] **Past executive rosters** — `GET /executives?year=` works, but past years only
+      render when `Executive.academicYearId` is populated. Backfill year links and
+      enter the 2024/25 and 2023/24 rosters.
+      *Done 2026-07-16*: seeded AcademicYear 2024/2025 + 2023/2024 with 12 alumni
+      members (MOCK-EX-…) as archived Executive rows in the dev DB; linked the stray
+      null-year exec to the active year; /executives and the homepage leadership
+      section are live-wired with mock fallback.
+- [x] **Reconnect public pages** (last, per section as gaps close) — swap imports from
+      `lib/mock-content` back to `lib/public-api`, restore the sitemap's live gallery
+      listing, and delete the corresponding mock blocks.
+      *Done 2026-07-16*: every public page/section is now live-wired — homepage
+      (hero carousel, both spotlights, announcements, events, blog, opportunities,
+      leadership, gallery), /announcements, /events, /blog(+slug), /opportunities,
+      /gallery(+slug), /executives, /patrons-message — and the sitemap lists live
+      blog + gallery slugs. Mock content was intentionally KEPT as the fallback
+      when the backend is unreachable or a table is empty (rather than deleted).

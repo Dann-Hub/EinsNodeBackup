@@ -68,8 +68,17 @@ const menuItems: MenuItem[] = [
         visible: (u) => hasPermission(u, 'events.manage'),
     },
     {
-        id: 'Site Content', label: 'Site Content', icon: <Globe size={18} />, href: '/dashboard/content',
-        visible: (u) => hasPermission(u, 'opportunities.manage', 'gallery.manage', 'spotlights.manage'),
+        id: 'Site Content',
+        label: 'Site Content',
+        icon: <Globe size={18} />,
+        subItems: [
+            { id: 'Opportunities', label: 'Opportunities', href: '/dashboard/content/opportunities', visible: (u) => hasPermission(u, 'opportunities.manage') },
+            { id: 'Spotlights', label: 'Spotlights', href: '/dashboard/content/spotlights', visible: (u) => hasPermission(u, 'spotlights.manage') },
+            { id: 'Gallery', label: 'Gallery', href: '/dashboard/content/gallery', visible: (u) => hasPermission(u, 'gallery.manage') },
+            // Hero uploads are admin-only on the backend (@Roles(ADMIN))
+            { id: 'Hero Carousel', label: 'Hero Carousel', href: '/dashboard/content/hero', visible: isAdmin },
+        ],
+        visible: (u) => hasPermission(u, 'opportunities.manage', 'gallery.manage', 'spotlights.manage') || isAdmin(u),
     },
     {
         // Rich-text bulletins/blog posts authored in the GESA Editor

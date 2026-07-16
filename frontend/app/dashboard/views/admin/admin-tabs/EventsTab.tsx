@@ -13,6 +13,8 @@ interface EventItem {
     id: string;
     title: string;
     description: string | null;
+    category: string | null;
+    excerpt: string | null;
     venue: string | null;
     thumbnailUrl: string | null;
     startDate: string;
@@ -28,9 +30,23 @@ interface EventStats {
     thisMonthEvents: number;
 }
 
+// Predefined event categories — the card eyebrow on the public site.
+const EVENT_CATEGORIES = [
+    'Symposium',
+    'Conference',
+    'Workshop',
+    'Competition',
+    'Outreach',
+    'Social',
+    'Ceremony',
+    'Summit',
+];
+
 interface EventFormValues {
     title: string;
     description: string;
+    category: string;
+    excerpt: string;
     venue: string;
     startDate: string; // datetime-local value
     endDate: string;   // datetime-local value
@@ -38,7 +54,7 @@ interface EventFormValues {
 
 type EventFilter = 'ALL' | 'UPCOMING' | 'PAST';
 
-const EMPTY_FORM: EventFormValues = { title: '', description: '', venue: '', startDate: '', endDate: '' };
+const EMPTY_FORM: EventFormValues = { title: '', description: '', category: '', excerpt: '', venue: '', startDate: '', endDate: '' };
 
 // Mirrors the backend's imageUploadOptions (JPEG/PNG/GIF/WEBP, 5MB max).
 const ALLOWED_THUMBNAIL_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
@@ -153,6 +169,8 @@ export default function EventsTab() {
         setFormValues({
             title: ev.title,
             description: ev.description ?? '',
+            category: ev.category ?? '',
+            excerpt: ev.excerpt ?? '',
             venue: ev.venue ?? '',
             startDate: toLocalInputValue(ev.startDate),
             endDate: toLocalInputValue(ev.endDate),
@@ -198,6 +216,10 @@ export default function EventsTab() {
             errors.description = 'Description must not exceed 500 characters.';
         }
 
+        if (formValues.excerpt.trim().length > 200) {
+            errors.excerpt = 'Excerpt must not exceed 200 characters.';
+        }
+
         if (!formValues.startDate) {
             errors.startDate = 'Start date & time is required.';
         }
@@ -220,9 +242,12 @@ export default function EventsTab() {
 
         setFormLoading(true);
         try {
-            const payload: Record<string, string | undefined> = {
+            const payload: Record<string, string | null | undefined> = {
                 title: formValues.title.trim(),
                 description: formValues.description.trim() || undefined,
+                // null (not undefined) so clearing these on edit clears them server-side
+                category: formValues.category || null,
+                excerpt: formValues.excerpt.trim() || null,
                 venue: formValues.venue.trim() || undefined,
                 startDate: new Date(formValues.startDate).toISOString(),
                 endDate: formValues.endDate ? new Date(formValues.endDate).toISOString() : undefined,
@@ -355,111 +380,105 @@ export default function EventsTab() {
                 ))}
             </div>
 
-            {/* Events List */}
-            <div className="overflow-hidden rounded-md bg-card border border-line animate-in fade-in duration-500" style={{ animationDelay: '200ms' }}>
-                {filteredEvents.length > 0 ? (
-                    <div className="overflow-x-auto">
-                        <table className="min-w-full">
-                            <thead>
-                            <tr className="bg-panel-alt">
-                                <th scope="col" className="px-6 py-3.5 text-left text-[11px] font-bold text-ink-faint uppercase tracking-wider">Event</th>
-                                <th scope="col" className="px-6 py-3.5 text-left text-[11px] font-bold text-ink-faint uppercase tracking-wider">Venue</th>
-                                <th scope="col" className="px-6 py-3.5 text-left text-[11px] font-bold text-ink-faint uppercase tracking-wider">Date & Time</th>
-                                <th scope="col" className="px-6 py-3.5 text-left text-[11px] font-bold text-ink-faint uppercase tracking-wider">Status</th>
-                                <th scope="col" className="px-6 py-3.5 text-right text-[11px] font-bold text-ink-faint uppercase tracking-wider">Actions</th>
-                            </tr>
-                            </thead>
-                            <tbody>
-                            {filteredEvents.map((ev) => {
-                                const isUpcoming = new Date(ev.startDate).getTime() >= now;
-                                return (
-                                    <tr key={ev.id} className="border-t border-line-soft hover:bg-panel-alt/60 transition-colors">
-                                        <td className="px-6 py-4">
-                                            <div className="flex items-center gap-3">
-                                                {ev.thumbnailUrl ? (
-                                                    /* eslint-disable-next-line @next/next/no-img-element */
-                                                    <img
-                                                        src={ev.thumbnailUrl}
-                                                        alt=""
-                                                        className="h-10 w-14 rounded-md object-cover border border-line flex-shrink-0"
-                                                    />
-                                                ) : (
-                                                    <div className="h-10 w-14 rounded-md bg-panel-alt border border-line flex items-center justify-center flex-shrink-0">
-                                                        <FontAwesomeIcon icon={faImage} className="text-ink-faint/50 text-xs" />
-                                                    </div>
-                                                )}
-                                                <div className="min-w-0">
-                                                    <div className="text-sm font-semibold text-ink">{ev.title}</div>
-                                                    {ev.description && (
-                                                        <div className="text-xs text-ink-faint mt-0.5 max-w-xs truncate">{ev.description}</div>
-                                                    )}
+            {/* Events Grid */}
+            {filteredEvents.length > 0 ? (
+                <div
+                    className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 animate-in fade-in duration-500"
+                    style={{ animationDelay: '200ms' }}
+                >
+                    {filteredEvents.map((ev) => {
+                        const isUpcoming = new Date(ev.startDate).getTime() >= now;
+                        return (
+                            <div
+                                key={ev.id}
+                                className="group bg-card border border-line rounded-md overflow-hidden hover:border-navy-900/30 transition-colors flex flex-col"
+                            >
+                                {/* banner */}
+                                <button
+                                    onClick={() => openEditModal(ev)}
+                                    className="relative block h-28 w-full overflow-hidden bg-panel-alt text-left"
+                                >
+                                    {ev.thumbnailUrl ? (
+                                        /* eslint-disable-next-line @next/next/no-img-element */
+                                        <img src={ev.thumbnailUrl} alt="" className="h-full w-full object-cover" />
+                                    ) : (
+                                        <span className="flex h-full w-full items-center justify-center">
+                                            <FontAwesomeIcon icon={faImage} className="text-ink-faint/40 text-lg" />
+                                        </span>
+                                    )}
+                                    <span
+                                        className={`absolute top-2.5 left-2.5 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-tight ${
+                                            isUpcoming
+                                                ? 'bg-badge-green-bg text-badge-green-text'
+                                                : 'bg-card/90 text-ink-muted border border-line'
+                                        }`}
+                                    >
+                                        {isUpcoming ? 'Upcoming' : 'Past'}
+                                    </span>
+                                    {ev.category && (
+                                        <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-tight bg-badge-blue-bg text-badge-blue-text">
+                                            {ev.category}
+                                        </span>
+                                    )}
+                                </button>
+
+                                {/* body */}
+                                <div className="flex flex-1 flex-col p-4">
+                                    <button onClick={() => openEditModal(ev)} className="min-w-0 text-left">
+                                        <div className="text-sm font-bold text-ink leading-snug line-clamp-1">{ev.title}</div>
+                                        {(ev.excerpt || ev.description) && (
+                                            <p className="text-xs text-ink-faint mt-1 leading-relaxed line-clamp-2">
+                                                {ev.excerpt || ev.description}
+                                            </p>
+                                        )}
+                                    </button>
+                                    <div className="mt-3 pt-3 border-t border-line-soft flex items-end justify-between gap-3">
+                                        <div className="min-w-0 space-y-1 text-[11px] font-medium text-ink-muted">
+                                            <div className="flex items-center gap-1.5 truncate">
+                                                <FontAwesomeIcon icon={faClock} className="text-ink-faint/60 w-3 h-3 flex-shrink-0" />
+                                                <span className="truncate">{formatDateRange(ev.startDate, ev.endDate)}</span>
+                                            </div>
+                                            {ev.venue && (
+                                                <div className="flex items-center gap-1.5 truncate">
+                                                    <FontAwesomeIcon icon={faMapMarkerAlt} className="text-ink-faint/60 w-3 h-3 flex-shrink-0" />
+                                                    <span className="truncate">{ev.venue}</span>
                                                 </div>
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-ink-muted">
-                                            {ev.venue ? (
-                                                <span className="inline-flex items-center gap-1.5">
-                                                    <FontAwesomeIcon icon={faMapMarkerAlt} className="text-ink-faint/60 w-3 h-3" />
-                                                    {ev.venue}
-                                                </span>
-                                            ) : (
-                                                <span className="text-ink-faint/60">—</span>
                                             )}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-ink-muted">
-                                            <span className="inline-flex items-center gap-1.5">
-                                                <FontAwesomeIcon icon={faClock} className="text-ink-faint/60 w-3 h-3" />
-                                                {formatDateRange(ev.startDate, ev.endDate)}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            {isUpcoming ? (
-                                                <span className="inline-flex items-center px-2.5 py-1 rounded text-[11px] font-bold uppercase bg-badge-green-bg text-badge-green-text">
-                                                    Upcoming
-                                                </span>
-                                            ) : (
-                                                <span className="inline-flex items-center px-2.5 py-1 rounded text-[11px] font-bold uppercase bg-panel-alt text-ink-muted border border-line">
-                                                    Past
-                                                </span>
-                                            )}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-right">
-                                            <div className="flex justify-end gap-1.5">
-                                                <button
-                                                    onClick={() => openEditModal(ev)}
-                                                    className="h-8 w-8 rounded-md flex items-center justify-center text-xs text-ink-faint border border-transparent hover:border-line hover:text-ink transition-all"
-                                                    title="Edit Event"
-                                                >
-                                                    <FontAwesomeIcon icon={faEdit} />
-                                                </button>
-                                                <button
-                                                    onClick={() => setEventToDelete(ev)}
-                                                    className="h-8 w-8 rounded-md flex items-center justify-center text-xs text-ink-faint border border-transparent hover:border-line hover:text-danger transition-all"
-                                                    title="Delete Event"
-                                                >
-                                                    <FontAwesomeIcon icon={faTrash} />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                            </tbody>
-                        </table>
-                    </div>
-                ) : (
-                    <div className="py-20 text-center">
-                        <FontAwesomeIcon icon={faCalendarAlt} className="text-ink-faint/30 text-4xl mb-4" />
-                        <p className="text-ink-muted font-bold text-sm">
-                            {filter === 'ALL'
-                                ? 'No events created yet. Click "Create Event" to schedule one.'
-                                : filter === 'UPCOMING'
-                                    ? 'No upcoming events scheduled.'
-                                    : 'No past events on record.'}
-                        </p>
-                    </div>
-                )}
-            </div>
+                                        </div>
+                                        <div className="flex gap-1 flex-shrink-0">
+                                            <button
+                                                onClick={() => openEditModal(ev)}
+                                                className="h-7 w-7 rounded-md flex items-center justify-center text-xs text-ink-faint border border-transparent hover:border-line hover:text-ink transition-all"
+                                                title="Edit Event"
+                                            >
+                                                <FontAwesomeIcon icon={faEdit} />
+                                            </button>
+                                            <button
+                                                onClick={() => setEventToDelete(ev)}
+                                                className="h-7 w-7 rounded-md flex items-center justify-center text-xs text-ink-faint border border-transparent hover:border-line hover:text-danger transition-all"
+                                                title="Delete Event"
+                                            >
+                                                <FontAwesomeIcon icon={faTrash} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            ) : (
+                <div className="py-20 text-center rounded-md bg-card border border-dashed border-line animate-in fade-in duration-500">
+                    <FontAwesomeIcon icon={faCalendarAlt} className="text-ink-faint/30 text-4xl mb-4" />
+                    <p className="text-ink-muted font-bold text-sm">
+                        {filter === 'ALL'
+                            ? 'No events created yet. Click "Create Event" to schedule one.'
+                            : filter === 'UPCOMING'
+                                ? 'No upcoming events scheduled.'
+                                : 'No past events on record.'}
+                    </p>
+                </div>
+            )}
 
             {/* Create / Edit Modal */}
             {isFormOpen && (
@@ -519,6 +538,36 @@ export default function EventsTab() {
                                         ? <p className="text-xs text-red-500">{formErrors.description}</p>
                                         : <span />}
                                     <p className="text-[10px] text-ink-faint font-semibold">{formValues.description.length}/500</p>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div className="space-y-1.5">
+                                    <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Category</label>
+                                    <select
+                                        className="w-full bg-panel border border-line rounded-md px-4 py-3 focus:border-navy-900 transition-all outline-none text-sm"
+                                        value={formValues.category}
+                                        onChange={(e) => setFormValues({ ...formValues, category: e.target.value })}
+                                    >
+                                        <option value="">No category</option>
+                                        {formValues.category && !EVENT_CATEGORIES.includes(formValues.category) && (
+                                            <option value={formValues.category}>{formValues.category}</option>
+                                        )}
+                                        {EVENT_CATEGORIES.map((c) => (
+                                            <option key={c} value={c}>{c}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Card excerpt</label>
+                                    <input
+                                        maxLength={200}
+                                        className={`w-full bg-panel border rounded-md px-4 py-3 focus:border-navy-900 transition-all outline-none text-sm ${formErrors.excerpt ? 'border-red-300' : 'border-line'}`}
+                                        placeholder="One-line blurb for the public card (optional)"
+                                        value={formValues.excerpt}
+                                        onChange={(e) => setFormValues({ ...formValues, excerpt: e.target.value })}
+                                    />
+                                    {formErrors.excerpt && <p className="text-xs text-red-500 ml-1">{formErrors.excerpt}</p>}
                                 </div>
                             </div>
 

@@ -132,6 +132,8 @@ model Executive {
   member         Member        @relation(fields: [memberId], references: [id], onDelete: Cascade)
   positionId     String
   position       Position      @relation(fields: [positionId], references: [id])
+  linkedinUrl    String? // public executive-card social links
+  xUrl           String?
   startDate      DateTime
   endDate        DateTime?
   isCurrent      Boolean       @default(true)
@@ -238,6 +240,8 @@ model Event {
   id           String    @id @default(uuid())
   title        String
   description  String?   @db.Text
+  category     String? // card eyebrow label ("Symposium", "Workshop", …)
+  excerpt      String? // short card blurb; public cards fall back to description
   venue        String?
   thumbnailUrl String?
   startDate    DateTime
@@ -284,12 +288,14 @@ enum OpportunityCategory {
   SCHOLARSHIP
   INTERNSHIP
   GRADUATE
+  GRANT
 }
 
 model Opportunity {
   id          String              @id @default(uuid())
   title       String
   category    OpportunityCategory
+  org         String? // offering organization ("GNPC Foundation")
   description String
   deadline    DateTime?
   link        String? // external application/details URL
@@ -308,12 +314,25 @@ model BlogPost {
   excerpt     String? // short summary for cards / meta description
   content     Json // Plate document (array of nodes)
   coverImage  String? // optional GCS cover image URL
+  coverThumb  String? // 640px AVIF rendition of the cover, for listing cards
+  tag         String? // category label shown on public cards ("Study Skills")
+  author      String? // display byline; free text, not a User relation
+  readMins    Int? // estimated read time, recomputed whenever content changes
+  featured    Boolean   @default(false) // hand-picked /blog hero; page falls back to the latest post
   published   Boolean   @default(false)
   publishedAt DateTime? // set the first time it is published; drives public ordering
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
   @@index([published, publishedAt])
+}
+
+// Public newsletter signups (homepage + blog forms). Email is unique so
+// repeat submissions are idempotent upserts.
+model NewsletterSubscriber {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
 }
 
 enum SpotlightType {
@@ -329,6 +348,7 @@ model Spotlight {
   name      String
   title     String
   body      String // paragraphs separated by blank lines
+  message   String?       @db.Text // full-length message (patron's message page); paragraphs separated by blank lines
   photoUrl  String?
   published Boolean       @default(true)
   createdAt DateTime      @default(now())
@@ -341,6 +361,7 @@ model GalleryCollection {
   id            String        @id @default(uuid())
   title         String
   slug          String        @unique
+  category      String? // public filter tab ("Events", "Outreach", "Socials", "Ceremonies")
   eventDate     DateTime?
   coverImageUrl String? // falls back to the collection's first photo
   published     Boolean       @default(true)

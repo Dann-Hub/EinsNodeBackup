@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
-import type { HeroSlide } from '@/lib/public-content';
+import type { HeroSlide } from '@/lib/mock-content';
 
 const ADVANCE_MS = 6000;
 
@@ -36,7 +36,7 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
 
   return (
     <div
-      className="g-hero-img relative min-h-[540px] overflow-hidden"
+      className="g-hero-img relative h-full min-h-[540px] overflow-hidden"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
@@ -49,7 +49,7 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
             opacity: i === index ? 1 : 0,
             background: slide.url
               ? undefined
-              : 'repeating-linear-gradient(135deg,oklch(90% 0.02 85),oklch(90% 0.02 85) 14px,oklch(94% 0.02 85) 14px,oklch(94% 0.02 85) 28px)',
+              : 'repeating-linear-gradient(135deg,#EADDDC,#EADDDC 14px,#F3EAE9 14px,#F3EAE9 28px)',
           }}
         >
           {slide.url ? (
@@ -64,7 +64,7 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
               fetchPriority={i === 0 ? 'high' : undefined}
             />
           ) : (
-            <span className="font-mono text-[13px] tracking-[0.05em] text-[oklch(45%_0.02_85)]">{slide.caption}</span>
+            <span className="font-mono text-[13px] tracking-[0.05em] text-[#8a8074]">{slide.caption}</span>
           )}
         </div>
       ))}

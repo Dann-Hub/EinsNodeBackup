@@ -23,6 +23,7 @@ import { ExecutivesModule } from './executives/executives.module';
 import { GalleryModule } from './gallery/gallery.module';
 import { GoogleOauthModule } from './google-oauth/google-oauth.module';
 import { HomeModule } from './home/home.module';
+import { NewsletterModule } from './newsletter/newsletter.module';
 import { OpportunitiesModule } from './opportunities/opportunities.module';
 import { SpotlightsModule } from './spotlights/spotlights.module';
 import { MembersModule } from './members/members.module';
@@ -63,6 +64,7 @@ import { ScheduleModule } from '@nestjs/schedule';
     GalleryModule,
     GoogleOauthModule,
     HomeModule,
+    NewsletterModule,
     OpportunitiesModule,
     SpotlightsModule,
     MembersModule,

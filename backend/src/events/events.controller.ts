@@ -68,6 +68,14 @@ export class EventsController {
     return this.eventsService.getStats();
   }
 
+  // PUBLIC: slim counts for the /events page hero ("N this year / M upcoming").
+  @Public()
+  @Get('stats/public')
+  @HttpCode(HttpStatus.OK)
+  getPublicStats() {
+    return this.eventsService.getPublicStats();
+  }
+
   @Public()
   @Get(':id')
   @HttpCode(HttpStatus.OK)

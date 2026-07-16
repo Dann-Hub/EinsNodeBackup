@@ -7,12 +7,13 @@ import {
     Loader2, Eye, EyeOff, CalendarClock, Inbox, Link2,
 } from 'lucide-react';
 
-type Category = 'SCHOLARSHIP' | 'INTERNSHIP' | 'GRADUATE';
+type Category = 'SCHOLARSHIP' | 'INTERNSHIP' | 'GRADUATE' | 'GRANT';
 
 interface Opportunity {
     id: string;
     title: string;
     category: Category;
+    org: string | null;
     description: string;
     deadline: string | null;
     link: string | null;
@@ -23,6 +24,7 @@ interface Opportunity {
 interface FormValues {
     title: string;
     category: Category;
+    org: string;
     description: string;
     deadline: string; // yyyy-mm-dd or ''
     link: string;
@@ -30,7 +32,7 @@ interface FormValues {
 }
 
 const EMPTY_FORM: FormValues = {
-    title: '', category: 'SCHOLARSHIP', description: '', deadline: '', link: '', published: true,
+    title: '', category: 'SCHOLARSHIP', org: '', description: '', deadline: '', link: '', published: true,
 };
 
 const API_BASE = `${process.env.NEXT_PUBLIC_BACKEND_API_URL}/opportunities`;
@@ -39,12 +41,14 @@ const CATEGORY_LABELS: Record<Category, string> = {
     SCHOLARSHIP: 'Scholarship',
     INTERNSHIP: 'Internship',
     GRADUATE: 'Graduate',
+    GRANT: 'Grant',
 };
 
 const CATEGORY_BADGES: Record<Category, string> = {
     SCHOLARSHIP: 'bg-badge-amber-bg text-badge-amber-text',
     INTERNSHIP: 'bg-badge-green-bg text-badge-green-text',
     GRADUATE: 'bg-panel-alt text-ink-muted',
+    GRANT: 'bg-badge-blue-bg text-badge-blue-text',
 };
 
 export default function OpportunitiesPanel() {
@@ -90,6 +94,7 @@ export default function OpportunitiesPanel() {
         setFormValues({
             title: item.title,
             category: item.category,
+            org: item.org ?? '',
             description: item.description,
             deadline: item.deadline ? item.deadline.slice(0, 10) : '',
             link: item.link ?? '',
@@ -111,6 +116,7 @@ export default function OpportunitiesPanel() {
                 body: JSON.stringify({
                     title: formValues.title.trim(),
                     category: formValues.category,
+                    org: formValues.org.trim() || null,
                     description: formValues.description.trim(),
                     deadline: formValues.deadline ? new Date(formValues.deadline).toISOString() : null,
                     link: formValues.link.trim() || undefined,
@@ -263,6 +269,9 @@ export default function OpportunitiesPanel() {
                                             </span>
                                         )}
                                     </div>
+                                    {item.org && (
+                                        <div className="text-xs font-semibold text-ink-muted mb-1">{item.org}</div>
+                                    )}
                                     <p className="text-sm text-ink-muted leading-relaxed">{item.description}</p>
                                     <div className="flex items-center gap-4 mt-3 text-[11px] text-ink-faint font-medium">
                                         <span className="flex items-center gap-1.5">
@@ -379,6 +388,7 @@ export default function OpportunitiesPanel() {
                                         <option value="SCHOLARSHIP">Scholarship</option>
                                         <option value="INTERNSHIP">Internship</option>
                                         <option value="GRADUATE">Graduate</option>
+                                        <option value="GRANT">Grant</option>
                                     </select>
                                 </div>
                                 <div className="space-y-1.5">
@@ -392,6 +402,19 @@ export default function OpportunitiesPanel() {
                                         onChange={(e) => setFormValues({ ...formValues, deadline: e.target.value })}
                                     />
                                 </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-[11px] font-bold text-ink-faint uppercase tracking-wider block">
+                                    Organization <span className="normal-case font-medium">(optional)</span>
+                                </label>
+                                <input
+                                    maxLength={100}
+                                    className="w-full bg-panel border border-line rounded-md px-4 py-3 focus:border-navy-900 transition-all outline-none text-sm font-medium"
+                                    placeholder="e.g. GNPC Foundation"
+                                    value={formValues.org}
+                                    onChange={(e) => setFormValues({ ...formValues, org: e.target.value })}
+                                />
                             </div>
 
                             <div className="space-y-1.5">

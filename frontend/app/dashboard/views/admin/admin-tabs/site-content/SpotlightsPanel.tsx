@@ -11,6 +11,7 @@ interface Spotlight {
     name: string;
     title: string;
     body: string;
+    message: string | null;
     photoUrl: string | null;
     published: boolean;
     updatedAt: string;
@@ -20,10 +21,11 @@ interface FormValues {
     name: string;
     title: string;
     body: string;
+    message: string;
     published: boolean;
 }
 
-const EMPTY_FORM: FormValues = { name: '', title: '', body: '', published: true };
+const EMPTY_FORM: FormValues = { name: '', title: '', body: '', message: '', published: true };
 
 const API_BASE = `${process.env.NEXT_PUBLIC_BACKEND_API_URL}/spotlights`;
 
@@ -57,6 +59,7 @@ function SpotlightCard({
                   name: spotlight.name,
                   title: spotlight.title,
                   body: spotlight.body,
+                  message: spotlight.message ?? '',
                   published: spotlight.published,
               }
             : EMPTY_FORM,
@@ -77,6 +80,8 @@ function SpotlightCard({
                     name: form.name.trim(),
                     title: form.title.trim(),
                     body: form.body.trim(),
+                    // null (not undefined) so clearing the textarea clears the column
+                    message: form.message.trim() || null,
                     published: form.published,
                 }),
             });
@@ -212,6 +217,20 @@ function SpotlightCard({
                         onChange={(e) => setForm({ ...form, body: e.target.value })}
                     />
                 </div>
+                {type === 'PATRON' && (
+                    <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-ink-faint uppercase tracking-wider block">
+                            Patron&#39;s message (optional)
+                        </label>
+                        <textarea
+                            rows={8}
+                            className="w-full bg-panel border border-line rounded-md px-4 py-3 focus:border-navy-900 transition-all outline-none text-sm font-medium resize-y"
+                            placeholder="Full-length message shown on the public patron's-message page. Separate paragraphs with a blank line. Leave empty to hide the page link."
+                            value={form.message}
+                            onChange={(e) => setForm({ ...form, message: e.target.value })}
+                        />
+                    </div>
+                )}
 
                 <button
                     type="button"

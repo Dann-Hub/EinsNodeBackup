@@ -37,6 +37,13 @@ const nextConfig: NextConfig = {
                 pathname: '/**',
             },
             {
+                // Mock/demo content (hero slides, portraits, gallery covers)
+                // while the corresponding backend endpoints are still gaps.
+                protocol: 'https',
+                hostname: 'images.unsplash.com',
+                pathname: '/**',
+            },
+            {
                 // Default member portraits come from the university SIS,
                 // addressed by reference number (see utils/memberPhoto.ts).
                 protocol: 'https',

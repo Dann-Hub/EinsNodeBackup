@@ -50,6 +50,7 @@ const collectionSelect = {
   id: true,
   title: true,
   slug: true,
+  category: true,
   eventDate: true,
   coverImageUrl: true,
   published: true,
@@ -592,6 +593,7 @@ export class GalleryService {
       data: {
         title: dto.title,
         slug: await this.uniqueSlug(dto.title),
+        category: dto.category ?? null,
         eventDate: dto.eventDate ? new Date(dto.eventDate) : null,
         sortOrder: dto.sortOrder ?? 0,
         driveFolderId: folder.id,
@@ -707,6 +709,7 @@ export class GalleryService {
       data: {
         title: dto.title,
         slug: await this.uniqueSlug(dto.title),
+        category: dto.category ?? null,
         eventDate: dto.eventDate ? new Date(dto.eventDate) : null,
         sortOrder: dto.sortOrder ?? 0,
       },
@@ -801,6 +804,7 @@ export class GalleryService {
       data: {
         title: dto.title,
         slug: await this.uniqueSlug(dto.title),
+        category: dto.category ?? null,
         eventDate: dto.eventDate ? new Date(dto.eventDate) : null,
         sortOrder: dto.sortOrder ?? 0,
       },

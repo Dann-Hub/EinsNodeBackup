@@ -12,7 +12,7 @@ import 'lightgallery/css/lg-autoplay.css';
 import 'lightgallery/css/lg-share.css';
 import './collection-lightbox.css';
 
-import type { GalleryPhoto } from '@/lib/public-content';
+import type { GalleryPhoto } from '@/lib/mock-content';
 
 // Browser-facing API base: the same-origin /api rewrite in dev, the real
 // backend URL in production builds

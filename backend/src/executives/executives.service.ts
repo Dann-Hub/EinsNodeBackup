@@ -129,6 +129,8 @@ export class ExecutivesService {
         startDate: new Date(dto.startDate),
         endDate: dto.endDate ? new Date(dto.endDate) : undefined,
         isCurrent: dto.isCurrent,
+        linkedinUrl: dto.linkedinUrl ?? null,
+        xUrl: dto.xUrl ?? null,
         memberId: member.id,
         academicYearId: activeYear?.id,
       },
@@ -215,12 +217,16 @@ export class ExecutivesService {
       startDate?: Date;
       endDate?: Date;
       isCurrent?: boolean;
+      linkedinUrl?: string | null;
+      xUrl?: string | null;
     } = {
       positionId: dto.positionId,
       isCurrent: dto.isCurrent,
     };
     if (dto.startDate) updateData.startDate = new Date(dto.startDate);
     if (dto.endDate) updateData.endDate = new Date(dto.endDate);
+    if (dto.linkedinUrl !== undefined) updateData.linkedinUrl = dto.linkedinUrl || null;
+    if (dto.xUrl !== undefined) updateData.xUrl = dto.xUrl || null;
 
     // 3. Update using the secure UUID
     const updated = await this.prisma.executive.update({

@@ -25,6 +25,27 @@ export class CreateEventDto {
   @Length(0, 500)
   description?: string;
 
+  // Card eyebrow label ("Symposium", "Workshop", …) — the admin UI offers a
+  // predefined list, but the API accepts any short label.
+  @IsOptional()
+  @Transform(
+    ({ value }) =>
+      (typeof value === 'string' ? value.trim() : value) as string | undefined,
+  )
+  @IsString()
+  @Length(0, 40)
+  category?: string;
+
+  // Short blurb for public cards; falls back to description when absent.
+  @IsOptional()
+  @Transform(
+    ({ value }) =>
+      (typeof value === 'string' ? value.trim() : value) as string | undefined,
+  )
+  @IsString()
+  @Length(0, 200)
+  excerpt?: string;
+
   @IsOptional()
   @Transform(
     ({ value }) =>

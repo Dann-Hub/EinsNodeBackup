@@ -1,19 +1,21 @@
 import type { MetadataRoute } from 'next';
-import { getGalleryCollections } from '@/lib/public-api';
+import {
+  blogPosts as mockBlogPosts,
+  galleryCollections as mockGalleryCollections,
+} from '@/lib/mock-content';
+import { getBlogPosts, getGalleryCollections } from '@/lib/public-api';
 import { SITE_URL } from '@/lib/site';
-
-// Regenerate at most hourly so new gallery collections show up without a
-// backend fetch on every crawler hit.
-export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticPages: MetadataRoute.Sitemap = ([
     { path: '', changeFrequency: 'weekly', priority: 1 },
     { path: '/announcements', changeFrequency: 'weekly', priority: 0.8 },
+    { path: '/blog', changeFrequency: 'weekly', priority: 0.8 },
     { path: '/events', changeFrequency: 'weekly', priority: 0.8 },
     { path: '/executives', changeFrequency: 'monthly', priority: 0.7 },
     { path: '/gallery', changeFrequency: 'weekly', priority: 0.7 },
     { path: '/opportunities', changeFrequency: 'weekly', priority: 0.8 },
+    { path: '/patrons-message', changeFrequency: 'yearly', priority: 0.5 },
     { path: '/pay', changeFrequency: 'yearly', priority: 0.6 },
     { path: '/payment/dues', changeFrequency: 'yearly', priority: 0.5 },
     { path: '/payment/donations', changeFrequency: 'yearly', priority: 0.5 },
@@ -24,16 +26,26 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...rest,
   }));
 
-  // Only real (admin-published) collections are listed — the demo fallback
-  // collections shown while the table is empty are placeholders, not content
-  // worth indexing. getGalleryCollections() returns [] on backend errors.
-  const collections = await getGalleryCollections();
-  const galleryPages: MetadataRoute.Sitemap = collections.map((c) => ({
-    url: `${SITE_URL}/gallery/${c.slug}`,
-    lastModified: c.eventDate ? new Date(c.eventDate) : undefined,
+  // Live slugs, falling back to the mock listings while the backend is
+  // unreachable or the tables are still empty (same rule as the pages).
+  const [apiPosts, apiCollections] = await Promise.all([
+    getBlogPosts(),
+    getGalleryCollections(),
+  ]);
+  const posts = apiPosts.length > 0 ? apiPosts : mockBlogPosts;
+  const collections = apiCollections.length > 0 ? apiCollections : mockGalleryCollections;
+
+  const blogPages: MetadataRoute.Sitemap = posts.map((p) => ({
+    url: `${SITE_URL}/blog/${p.slug}`,
     changeFrequency: 'monthly',
     priority: 0.6,
   }));
 
-  return [...staticPages, ...galleryPages];
+  const galleryPages: MetadataRoute.Sitemap = collections.map((c) => ({
+    url: `${SITE_URL}/gallery/${c.slug}`,
+    changeFrequency: 'monthly',
+    priority: 0.6,
+  }));
+
+  return [...staticPages, ...blogPages, ...galleryPages];
 }

@@ -76,6 +76,8 @@ describe('EventsService', () => {
         data: {
           title: dto.title,
           description: dto.description,
+          category: null,
+          excerpt: null,
           venue: dto.venue,
           startDate: new Date('2026-08-01T10:00:00.000Z'),
           endDate: new Date('2026-08-01T12:00:00.000Z'),

@@ -66,6 +66,8 @@ export default function ExecutivesPage() {
     const [identifier, setIdentifier] = useState('');
     const [positionId, setPositionId] = useState('');
     const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+    const [linkedinUrl, setLinkedinUrl] = useState('');
+    const [xUrl, setXUrl] = useState('');
     const [appointing, setAppointing] = useState(false);
 
     // Per-row end-term + global handover confirm state
@@ -111,6 +113,8 @@ export default function ExecutivesPage() {
                     positionId,
                     startDate: new Date(startDate).toISOString(),
                     isCurrent: true,
+                    ...(linkedinUrl.trim() && { linkedinUrl: linkedinUrl.trim() }),
+                    ...(xUrl.trim() && { xUrl: xUrl.trim() }),
                 }),
             });
             if (!res.ok) {
@@ -120,6 +124,8 @@ export default function ExecutivesPage() {
             toast.success('Executive appointed');
             setIdentifier('');
             setPositionId('');
+            setLinkedinUrl('');
+            setXUrl('');
             await fetchAll();
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Appointment failed');
@@ -246,6 +252,29 @@ export default function ExecutivesPage() {
                         {appointing ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
                         Appoint
                     </button>
+                </div>
+                {/* Public-card social links (optional) */}
+                <div className="grid gap-4 md:grid-cols-2 mt-4">
+                    <label className="block">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">LinkedIn URL (optional)</span>
+                        <input
+                            type="url"
+                            value={linkedinUrl}
+                            onChange={(e) => setLinkedinUrl(e.target.value)}
+                            placeholder="https://www.linkedin.com/in/…"
+                            className="mt-1.5 w-full bg-card border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all"
+                        />
+                    </label>
+                    <label className="block">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">X (Twitter) URL (optional)</span>
+                        <input
+                            type="url"
+                            value={xUrl}
+                            onChange={(e) => setXUrl(e.target.value)}
+                            placeholder="https://x.com/…"
+                            className="mt-1.5 w-full bg-card border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all"
+                        />
+                    </label>
                 </div>
                 {positionId && (
                     <p className="mt-3 text-xs text-ink-muted">
