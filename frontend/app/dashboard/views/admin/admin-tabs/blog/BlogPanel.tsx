@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * BlogPanel — Site Content management for rich-text bulletins/blog posts.
+ * BlogPanel — management for rich-text bulletins/blog posts (/dashboard/blog).
  *
- * Mirrors the other Site Content panels (list + stats + publish/hide + delete),
+ * Mirrors the Site Content panels (list + stats + publish/hide + delete),
  * but the create/edit surface embeds the GESA Editor (Plate runtime) for the
  * post body. Posts are stored via the NestJS `blog` module; `content` is the
  * Plate document JSON. Visibility = the `published` flag (public /blog shows
@@ -117,7 +117,7 @@ export default function BlogPanel() {
     }, [fetchPosts]);
 
     // ---- URL-driven editor -------------------------------------------------
-    // The editor lives at /dashboard/content?panel=blog&post=<id|new>, so a
+    // The editor lives at /dashboard/blog?post=<id|new>, so a
     // refresh (or back/forward, or a shared link) lands back in the editor.
     // localStorage only protects the unsaved *content* of that session.
 
@@ -158,7 +158,7 @@ export default function BlogPanel() {
     };
 
     const postUrl = (post: string | null) =>
-        post ? `/dashboard/content?panel=blog&post=${post}` : '/dashboard/content?panel=blog';
+        post ? `/dashboard/blog?post=${post}` : '/dashboard/blog';
 
     // Derive the view from the current URL (on mount and on back/forward).
     const syncFromLocation = useCallback(() => {
