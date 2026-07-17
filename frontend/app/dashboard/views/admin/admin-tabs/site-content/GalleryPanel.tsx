@@ -11,6 +11,8 @@ import {
     EyeOff,
     ExternalLink,
     Upload,
+    Images,
+    ImageIcon,
 } from 'lucide-react';
 
 interface GalleryCollection {
@@ -230,9 +232,18 @@ const GooglePhotosIcon = ({ className }: { className?: string }) => (
 
 const toDateInput = (iso: string | null) => (iso ? iso.slice(0, 10) : '');
 
+const formatEventDate = (iso: string | null) =>
+    iso
+        ? new Date(iso).toLocaleDateString('en-GB', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+          })
+        : null;
+
 // Drive-proxied covers come back as paths relative to the API base
 const coverSrc = (url: string) =>
-    url.startsWith('/') ? `${API_ROOT}${url}?sz=w160` : url;
+    url.startsWith('/') ? `${API_ROOT}${url}?sz=w480` : url;
 
 export default function GalleryPanel() {
     const [collections, setCollections] = useState<GalleryCollection[]>([]);
@@ -1028,66 +1039,112 @@ export default function GalleryPanel() {
                 </div>
 
                 {loading ? (
-                    <div className="space-y-2">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {[...Array(3)].map((_, i) => (
-                            <div key={i} className="h-16 bg-panel-alt rounded-md animate-pulse" />
+                            <div key={i} className="rounded-md border border-line overflow-hidden">
+                                <div className="aspect-video bg-panel-alt animate-pulse" />
+                                <div className="p-3.5 space-y-2">
+                                    <div className="h-4 w-2/3 bg-panel-alt rounded animate-pulse" />
+                                    <div className="h-3 w-1/2 bg-panel-alt rounded animate-pulse" />
+                                </div>
+                            </div>
                         ))}
                     </div>
                 ) : collections.length === 0 ? (
-                    <p className="text-xs text-ink-faint">
-                        No collections yet — the public gallery shows a stock demo collection until the first one is
-                        created.
-                    </p>
+                    <div className="py-14 text-center bg-panel rounded-md border border-dashed border-line">
+                        <Images className="h-10 w-10 text-ink-faint/40 mx-auto mb-4" />
+                        <p className="text-ink-muted font-bold text-sm">No collections yet.</p>
+                        <p className="text-ink-faint text-xs mt-1">
+                            The public gallery shows a stock demo collection until the first one is created.
+                        </p>
+                    </div>
                 ) : (
-                    <div className="space-y-2">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {collections.map((c) => (
                             <div
                                 key={c.id}
-                                className="flex items-center gap-3 border border-line rounded-md px-3 py-2.5 bg-panel"
+                                className="bg-card rounded-md border border-line overflow-hidden flex flex-col"
                             >
-                                <div className="h-10 w-10 rounded overflow-hidden bg-panel-alt shrink-0">
-                                    {c.coverImageUrl && (
+                                <div className="relative aspect-video bg-panel-alt">
+                                    {c.coverImageUrl ? (
                                         // eslint-disable-next-line @next/next/no-img-element
-                                        <img src={coverSrc(c.coverImageUrl)} alt={c.title} className="h-full w-full object-cover" />
+                                        <img
+                                            src={coverSrc(c.coverImageUrl)}
+                                            alt={c.title}
+                                            loading="lazy"
+                                            className={`absolute inset-0 h-full w-full object-cover ${
+                                                c.published ? '' : 'opacity-50 grayscale'
+                                            }`}
+                                        />
+                                    ) : (
+                                        <div className="absolute inset-0 flex items-center justify-center">
+                                            <ImageIcon className="h-8 w-8 text-ink-faint/40" />
+                                        </div>
                                     )}
+                                    {c.category && (
+                                        <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-slate-900/70 text-white text-[10px] font-bold">
+                                            {c.category}
+                                        </span>
+                                    )}
+                                    {!c.published && (
+                                        <span className="absolute top-2 right-2 px-2 py-0.5 rounded bg-amber-400/90 text-amber-950 text-[10px] font-bold flex items-center gap-1">
+                                            <EyeOff className="h-3 w-3" />
+                                            Hidden
+                                        </span>
+                                    )}
+                                    <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-slate-900/70 text-white text-[10px] font-bold flex items-center gap-1">
+                                        <Images className="h-3 w-3" />
+                                        {c.photoCount} photo{c.photoCount === 1 ? '' : 's'}
+                                    </span>
                                 </div>
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-sm font-bold text-ink truncate">{c.title}</p>
-                                    <p className="text-[11px] text-ink-faint truncate">
-                                        /gallery/{c.slug} · {c.photoCount} photo{c.photoCount === 1 ? '' : 's'}
-                                        {c.category ? ` · ${c.category}` : ''}
-                                        {c.eventDate ? ` · ${toDateInput(c.eventDate)}` : ''}
-                                        {!c.published && ' · hidden'}
+                                <div className="p-3.5 flex flex-col flex-1">
+                                    <p className="text-sm font-bold text-ink truncate" title={c.title}>
+                                        {c.title}
                                     </p>
-                                </div>
-                                <div className="flex items-center gap-1 shrink-0">
-                                    <button
-                                        onClick={() => void handleTogglePublished(c)}
-                                        title={c.published ? 'Hide from public gallery' : 'Publish'}
-                                        className="p-1.5 rounded-md text-ink-faint hover:text-ink hover:bg-panel-alt transition-all"
-                                    >
-                                        {c.published ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-                                    </button>
-                                    <button
-                                        onClick={() => {
-                                            setEditingCollection(c);
-                                            setEditColTitle(c.title);
-                                            setEditColCategory(c.category ?? '');
-                                            setEditColDate(toDateInput(c.eventDate));
-                                            setEditColSortOrder(String(c.sortOrder));
-                                        }}
-                                        title="Edit collection"
-                                        className="p-1.5 rounded-md text-ink-faint hover:text-ink hover:bg-panel-alt transition-all"
-                                    >
-                                        <Pencil className="h-3.5 w-3.5" />
-                                    </button>
-                                    <button
-                                        onClick={() => setCollectionToDelete(c)}
-                                        title="Remove collection"
-                                        className="p-1.5 rounded-md text-ink-faint hover:text-danger hover:bg-panel-alt transition-all"
-                                    >
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                    </button>
+                                    <p className="text-[11px] text-ink-faint truncate mt-0.5">
+                                        {formatEventDate(c.eventDate) ?? 'No event date'}
+                                    </p>
+                                    <div className="mt-3 pt-3 border-t border-line flex items-center justify-between gap-2">
+                                        <a
+                                            href={`/gallery/${c.slug}`}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            title="Open the public page"
+                                            className="min-w-0 flex items-center gap-1 text-[11px] font-semibold text-ink-faint hover:text-ink transition-all"
+                                        >
+                                            <span className="truncate">/gallery/{c.slug}</span>
+                                            <ExternalLink className="h-3 w-3 shrink-0" />
+                                        </a>
+                                        <div className="flex items-center gap-1 shrink-0">
+                                            <button
+                                                onClick={() => void handleTogglePublished(c)}
+                                                title={c.published ? 'Hide from public gallery' : 'Publish'}
+                                                className="p-1.5 rounded-md text-ink-faint hover:text-ink hover:bg-panel-alt transition-all"
+                                            >
+                                                {c.published ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                                            </button>
+                                            <button
+                                                onClick={() => {
+                                                    setEditingCollection(c);
+                                                    setEditColTitle(c.title);
+                                                    setEditColCategory(c.category ?? '');
+                                                    setEditColDate(toDateInput(c.eventDate));
+                                                    setEditColSortOrder(String(c.sortOrder));
+                                                }}
+                                                title="Edit collection"
+                                                className="p-1.5 rounded-md text-ink-faint hover:text-ink hover:bg-panel-alt transition-all"
+                                            >
+                                                <Pencil className="h-3.5 w-3.5" />
+                                            </button>
+                                            <button
+                                                onClick={() => setCollectionToDelete(c)}
+                                                title="Remove collection"
+                                                className="p-1.5 rounded-md text-ink-faint hover:text-danger hover:bg-panel-alt transition-all"
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5" />
+                                            </button>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         ))}
