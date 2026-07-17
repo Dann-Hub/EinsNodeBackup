@@ -629,20 +629,20 @@ export const currentExecutiveYear = '2025/2026';
 export const executivesByYear: Record<string, ArchivedExecutive[]> = {
   [currentExecutiveYear]: leadership,
   '2024/2025': [
-    { name: 'Kwabena Osei', role: 'President', program: 'Mechanical Eng.', photoUrl: null },
-    { name: 'Efua Mansa', role: 'Vice President', program: 'Chemical Eng.', photoUrl: null },
-    { name: 'Yaw Darko', role: 'General Secretary', program: 'Civil Eng.', photoUrl: null },
-    { name: 'Akosua Nyame', role: 'Financial Secretary', program: 'Electrical Eng.', photoUrl: null },
-    { name: 'Kofi Adjei', role: 'Organizing Secretary', program: 'Computer Eng.', photoUrl: null },
-    { name: 'Adwoa Baah', role: "Women's Commissioner", program: 'Environmental Eng.', photoUrl: null },
+    { name: 'Kwabena Osei', role: 'President', program: 'Mechanical Eng.', photoUrl: unsplash('1463453091185-61582044d556', 800) },
+    { name: 'Efua Mansa', role: 'Vice President', program: 'Chemical Eng.', photoUrl: unsplash('1573497019940-1c28c88b4f3e', 800) },
+    { name: 'Yaw Darko', role: 'General Secretary', program: 'Civil Eng.', photoUrl: unsplash('1519244703995-f4e0f30006d5', 800) },
+    { name: 'Akosua Nyame', role: 'Financial Secretary', program: 'Electrical Eng.', photoUrl: unsplash('1573496359142-b8d87734a5a2', 800) },
+    { name: 'Kofi Adjei', role: 'Organizing Secretary', program: 'Computer Eng.', photoUrl: unsplash('1506277886164-e25aa3f4ef7f', 800) },
+    { name: 'Adwoa Baah', role: "Women's Commissioner", program: 'Environmental Eng.', photoUrl: unsplash('1494790108377-be9c29b29330', 800) },
   ],
   '2023/2024': [
-    { name: 'Nana Yaw Antwi', role: 'President', program: 'Civil Eng.', photoUrl: null },
-    { name: 'Ama Konadu', role: 'Vice President', program: 'Renewable Energy Eng.', photoUrl: null },
-    { name: 'Kwame Boadu', role: 'General Secretary', program: 'Mechanical Eng.', photoUrl: null },
-    { name: 'Esi Dadzie', role: 'Financial Secretary', program: 'Chemical Eng.', photoUrl: null },
-    { name: 'Kojo Frimpong', role: 'Organizing Secretary', program: 'Electrical Eng.', photoUrl: null },
-    { name: 'Abenaa Pokuaa', role: "Women's Commissioner", program: 'Materials Eng.', photoUrl: null },
+    { name: 'Nana Yaw Antwi', role: 'President', program: 'Civil Eng.', photoUrl: unsplash('1521119989659-a83eee488004', 800) },
+    { name: 'Ama Konadu', role: 'Vice President', program: 'Renewable Energy Eng.', photoUrl: unsplash('1580489944761-15a19d654956', 800) },
+    { name: 'Kwame Boadu', role: 'General Secretary', program: 'Mechanical Eng.', photoUrl: unsplash('1590086782957-93c06ef21604', 800) },
+    { name: 'Esi Dadzie', role: 'Financial Secretary', program: 'Chemical Eng.', photoUrl: unsplash('1517841905240-472988babdf9', 800) },
+    { name: 'Kojo Frimpong', role: 'Organizing Secretary', program: 'Electrical Eng.', photoUrl: unsplash('1507591064344-4c6ce005b128', 800) },
+    { name: 'Abenaa Pokuaa', role: "Women's Commissioner", program: 'Materials Eng.', photoUrl: unsplash('1508214751196-bcfd4ca60f91', 800) },
   ],
 };
 
