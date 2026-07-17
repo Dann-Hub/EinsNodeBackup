@@ -26,13 +26,20 @@ export class ExecutivesService {
 
   // --- SMART HELPER: Resolves an executive via their student ID ---
   // Members now keep a full term history, so prefer the current term and
-  // fall back to the most recent one.
+  // fall back to the most recent one. Also accepts the term row's own id,
+  // which is the only way to address one specific PAST term of a member
+  // who has held several.
   private async getExecutiveByIdentifier(identifier: string) {
     const executive = await this.prisma.executive.findFirst({
       where: {
-        member: {
-          OR: [{ indexNumber: identifier }, { referenceNumber: identifier }],
-        },
+        OR: [
+          { id: identifier },
+          {
+            member: {
+              OR: [{ indexNumber: identifier }, { referenceNumber: identifier }],
+            },
+          },
+        ],
       },
       orderBy: [{ isCurrent: 'desc' }, { startDate: 'desc' }],
       include: {

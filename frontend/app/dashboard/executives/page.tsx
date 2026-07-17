@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import {
-    Award, Loader2, Plus, UserMinus, AlertTriangle, Inbox, History,
+    Award, Loader2, Plus, UserMinus, AlertTriangle, Inbox, History, Trash2,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { isAdmin, isPatron } from '@/utils/permissions';
@@ -74,6 +74,10 @@ export default function ExecutivesPage() {
     const [endingId, setEndingId] = useState<string | null>(null);
     const [confirmHandover, setConfirmHandover] = useState(false);
     const [handoverLoading, setHandoverLoading] = useState(false);
+
+    // Past-term deletion: two-step inline confirm, then in-flight id
+    const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
 
     const fetchAll = useCallback(async () => {
         try {
@@ -154,6 +158,30 @@ export default function ExecutivesPage() {
             toast.error(err instanceof Error ? err.message : 'Failed to end term');
         } finally {
             setEndingId(null);
+        }
+    };
+
+    // Delete ONE past term permanently (removes it from the public archive
+    // too). Addressed by the term's own id — a member identifier would
+    // resolve to their latest term, not this one.
+    const deleteTerm = async (term: ExecutiveTerm) => {
+        setDeletingId(term.id);
+        try {
+            const res = await fetch(`${API}/executives/${term.id}`, {
+                method: 'DELETE',
+                credentials: 'include',
+            });
+            if (!res.ok) {
+                const data = await res.json().catch(() => null) as { message?: string } | null;
+                throw new Error(data?.message || `Error ${res.status}`);
+            }
+            toast.success(`Deleted past ${term.position.title} term of ${memberName(term)}`);
+            await fetchAll();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to delete term');
+        } finally {
+            setDeletingId(null);
+            setConfirmDeleteId(null);
         }
     };
 
@@ -409,6 +437,40 @@ export default function ExecutivesPage() {
                                         <td className="px-6 py-3">{memberName(t)}</td>
                                         <td className="px-6 py-3">{t.position.title}</td>
                                         <td className="px-6 py-3">{fmtDate(t.startDate)} – {fmtDate(t.endDate)}</td>
+                                        <td className="px-6 py-3 text-right whitespace-nowrap">
+                                            {confirmDeleteId === t.id ? (
+                                                <span className="inline-flex items-center gap-2">
+                                                    <span className="text-xs font-semibold text-ink">Delete permanently?</span>
+                                                    <button
+                                                        onClick={() => void deleteTerm(t)}
+                                                        disabled={deletingId === t.id}
+                                                        className="rounded-md bg-danger px-3 py-1.5 text-xs font-bold text-white hover:opacity-90 transition-all disabled:opacity-50"
+                                                    >
+                                                        {deletingId === t.id
+                                                            ? <Loader2 size={12} className="animate-spin inline" />
+                                                            : 'Yes, delete'}
+                                                    </button>
+                                                    <button
+                                                        onClick={() => setConfirmDeleteId(null)}
+                                                        disabled={deletingId === t.id}
+                                                        className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink-muted hover:text-ink transition-all"
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                </span>
+                                            ) : (
+                                                <button
+                                                    onClick={() => setConfirmDeleteId(t.id)}
+                                                    disabled={!isStaff && isAppointerPosition(t.position)}
+                                                    title={!isStaff && isAppointerPosition(t.position)
+                                                        ? 'Only an admin or patron can delete this term — the position carries appointment power.'
+                                                        : 'Delete this past term permanently (removes it from the public archive)'}
+                                                    className="inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink-muted hover:border-danger hover:text-danger transition-all disabled:opacity-50"
+                                                >
+                                                    <Trash2 size={12} /> Delete
+                                                </button>
+                                            )}
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
