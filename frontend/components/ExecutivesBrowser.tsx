@@ -116,7 +116,7 @@ export default function ExecutivesBrowser({
           <div className="g-grid3 grid grid-cols-3 gap-7">
             {executives.map((executive) => (
               <div
-                key={`${activeYear}-${executive.name}`}
+                key={`${activeYear}-${executive.role}-${executive.name}`}
                 className="overflow-hidden rounded-[16px] border bg-white transition-[box-shadow,transform] duration-200 hover:-translate-y-1 hover:shadow-[0_24px_48px_-28px_rgba(40,20,10,0.45)]"
                 style={{ borderColor: T.line }}
               >
