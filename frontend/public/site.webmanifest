@@ -1,11 +1,17 @@
 {
+  "id": "/",
   "name": "GESA-UENR",
   "short_name": "GESA",
-  "icons": [
-    { "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png" }
-  ],
+  "description": "Ghana Engineering Students Association, University of Energy and Natural Resources — membership, dues, events, and payments.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
   "theme_color": "#0e1729",
   "background_color": "#ffffff",
-  "display": "standalone"
+  "icons": [
+    { "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/maskable-icon-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/maskable-icon-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
 }

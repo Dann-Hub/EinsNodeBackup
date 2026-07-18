@@ -1,8 +1,9 @@
 import './globals.css';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter, Space_Grotesk } from 'next/font/google';
 import {AuthProvider} from "@/context/AuthContext";
 import { Toaster } from 'sonner';
+import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
 import { config } from '@fortawesome/fontawesome-svg-core';
 import '@fortawesome/fontawesome-svg-core/styles.css';
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/lib/site';
@@ -10,6 +11,10 @@ const inter = Inter({ subsets: ['latin'] });
 const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], variable: '--font-space-grotesk' });
 
 config.autoAddCss = false;
+
+export const viewport: Viewport = {
+    themeColor: '#0e1729',
+};
 
 export const metadata: Metadata = {
     metadataBase: new URL(SITE_URL),
@@ -63,6 +68,11 @@ export const metadata: Metadata = {
         apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
     },
     manifest: '/site.webmanifest',
+    appleWebApp: {
+        capable: true,
+        title: 'GESA',
+        statusBarStyle: 'default',
+    },
     other: {
         'msapplication-TileImage': '/mstile-150x150.png',
         'msapplication-TileColor': '#0e1729',
@@ -95,6 +105,7 @@ export default function RootLayout({
         </main>
         </AuthProvider>
         <Toaster richColors position="top-right" />
+        <ServiceWorkerRegister />
         </body>
         </html>
     );
