@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { isAdmin } from '@/utils/permissions';
 import { User, Settings, LogOut, ChevronDown } from 'lucide-react';
 
 export default function AdminTopbar() {
@@ -12,6 +13,18 @@ export default function AdminTopbar() {
 
     const name = user?.name || user?.email || 'User';
     const email = user?.email;
+
+    // Where "Settings" actually lives per role: /dashboard/settings (exact)
+    // is the member's user-settings page and bounces staff, while the admin
+    // pages sit below /dashboard/settings/. Patrons can reach neither, so
+    // they get no Settings item. Profile is member-record-backed, so it's
+    // MEMBER-role only too (executives keep it; staff have no member row).
+    const isMemberRole = user?.role?.toUpperCase() === 'MEMBER';
+    const settingsPath = isAdmin(user)
+        ? '/dashboard/settings/association-info'
+        : isMemberRole
+            ? '/dashboard/settings'
+            : null;
 
     const handleLogout = () => {
         setIsDropdownOpen(false);
@@ -60,15 +73,28 @@ export default function AdminTopbar() {
                             )}
                         </div>
 
-                        <div className="p-2 space-y-1">
-                            <button
-                                onClick={() => handleNavigation('/settings')}
-                                className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-ink-muted hover:text-ink hover:bg-panel-alt rounded-lg transition-colors"
-                            >
-                                <Settings size={16} className="text-ink-faint" />
-                                Settings
-                            </button>
-                        </div>
+                        {(isMemberRole || settingsPath) && (
+                            <div className="p-2 space-y-1">
+                                {isMemberRole && (
+                                    <button
+                                        onClick={() => handleNavigation('/dashboard/profile')}
+                                        className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-ink-muted hover:text-ink hover:bg-panel-alt rounded-lg transition-colors"
+                                    >
+                                        <User size={16} className="text-ink-faint" />
+                                        My Profile
+                                    </button>
+                                )}
+                                {settingsPath && (
+                                    <button
+                                        onClick={() => handleNavigation(settingsPath)}
+                                        className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-ink-muted hover:text-ink hover:bg-panel-alt rounded-lg transition-colors"
+                                    >
+                                        <Settings size={16} className="text-ink-faint" />
+                                        Settings
+                                    </button>
+                                )}
+                            </div>
+                        )}
 
                         <div className="p-2 border-t border-line-soft">
                             <button
