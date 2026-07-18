@@ -552,8 +552,21 @@ const DuesConfigDashboard = () => {
                                     })}
                                 </div>
                                 {formData.feeBearer === 'MEMBER' && parseFloat(formData.amount) > 0 && (() => {
-                                    const commissionRate = (accounts.find(a => a.id === formData.paymentAccountId)?.percentageCharge ?? 0) / 100;
-                                    const split = calculateMemberFeeSplit(parseFloat(formData.amount), commissionRate);
+                                    // The commission rate lives on the collection account
+                                    // (percentageCharge). Without one selected, a preview
+                                    // would show a network-fee-only total that changes as
+                                    // soon as an account is picked — misleading, so ask
+                                    // for the account first.
+                                    const account = accounts.find(a => a.id === formData.paymentAccountId);
+                                    if (!account) {
+                                        return (
+                                            <p className="mt-1 p-3.5 bg-panel border border-dashed border-line rounded-md text-[11px] text-ink-muted">
+                                                Select a collection account above to preview the student&apos;s
+                                                final price — the commission rate comes from the account.
+                                            </p>
+                                        );
+                                    }
+                                    const split = calculateMemberFeeSplit(parseFloat(formData.amount), (account.percentageCharge ?? 0) / 100);
                                     return (
                                         <div className="mt-1 p-3.5 bg-panel border border-line rounded-md text-[11px] space-y-1">
                                             <div className="flex justify-between font-bold text-ink">
