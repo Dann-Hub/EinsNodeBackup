@@ -12,6 +12,8 @@ import { UpdateDuesConfigDto } from './dto/update-dues-config.dto';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AcademicYearsService } from '../academic-years/academic-years.service';
 import { ActiveUserPayload } from '../common/types/active-user.type';
+import { grossUpForMemberFees } from '../common/fees';
+import { FeeBearer, Prisma } from '@prisma/client';
 
 interface QueryWhere {
   itemName?: { contains: string; mode: 'insensitive' | 'default' };
@@ -22,9 +24,40 @@ interface QueryWhere {
 // Shape returned alongside each bill so the UI can label the collection
 // account. Deliberately excludes accountNumber/subaccountCode: GET
 // /dues-config is public (the anonymous /pay page reads it).
+// percentageCharge is included to compute payableAmount (and lets the admin
+// UI preview the fee breakdown) — it's a rate, not an account identifier.
 const PAYMENT_ACCOUNT_SUMMARY = {
-  select: { id: true, businessName: true, bankName: true },
+  select: {
+    id: true,
+    businessName: true,
+    bankName: true,
+    percentageCharge: true,
+  },
 } as const;
+
+// Bill row as stored, plus the payer-facing price: equal to `amount` when the
+// association bears fees, grossed up (commission + network fee) when the
+// member does. Every read/write path returns bills through withPayable so
+// the /pay page and member portal can charge the right total.
+type BillWithAccount = {
+  amount: Prisma.Decimal | null;
+  feeBearer: FeeBearer;
+  paymentAccount: { percentageCharge: number } | null;
+};
+
+function withPayable<T extends BillWithAccount>(
+  config: T,
+): T & { payableAmount: number | null } {
+  const amount = config.amount == null ? null : Number(config.amount);
+  const payableAmount =
+    amount !== null && config.feeBearer === FeeBearer.MEMBER
+      ? grossUpForMemberFees(
+          amount,
+          (config.paymentAccount?.percentageCharge ?? 0) / 100,
+        )
+      : amount;
+  return { ...config, payableAmount };
+}
 
 @Injectable()
 export class DuesConfigService {
@@ -116,7 +149,7 @@ export class DuesConfigService {
         `Config "${cleanName}" for year ${cleanYear} not found.`,
       );
     }
-    return config;
+    return withPayable(config);
   }
 
   async create(dto: CreateDuesConfigDto, activeUser: ActiveUserPayload) {
@@ -169,7 +202,7 @@ export class DuesConfigService {
       `Dues configuration created: ${config.itemName} for ${yearLabel}`,
     );
 
-    return config;
+    return withPayable(config);
   }
 
   async update(
@@ -193,6 +226,7 @@ export class DuesConfigService {
         amount: dto.amount,
         itemName: dto.itemName?.trim(),
         levels: dto.levels,
+        feeBearer: dto.feeBearer,
         // Bills always keep a collection account: omitted/null leaves the
         // existing one unchanged (PartialType lets null through validation).
         paymentAccountId: dto.paymentAccountId ?? undefined,
@@ -219,7 +253,7 @@ export class DuesConfigService {
       `Dues configuration updated: ${updatedConfig.itemName} for ${updatedConfig.year}`,
     );
 
-    return updatedConfig;
+    return withPayable(updatedConfig);
   }
 
   async remove(year: string, itemName: string, activeUser: ActiveUserPayload) {
@@ -265,7 +299,7 @@ export class DuesConfigService {
       );
     }
 
-    return configs;
+    return configs.map(withPayable);
   }
 
   async findById(id: string) {
@@ -280,7 +314,7 @@ export class DuesConfigService {
       );
     }
 
-    return config;
+    return withPayable(config);
   }
 
   async findAll(filters: {
@@ -310,11 +344,12 @@ export class DuesConfigService {
       where.isActive = isActive;
     }
 
-    return this.prisma.billConfiguration.findMany({
+    const configs = await this.prisma.billConfiguration.findMany({
       where,
       orderBy: { year: 'desc' },
       include: { paymentAccount: PAYMENT_ACCOUNT_SUMMARY },
     });
+    return configs.map(withPayable);
   }
 
   async getActive() {
@@ -329,6 +364,6 @@ export class DuesConfigService {
       );
     }
 
-    return activeConfig;
+    return withPayable(activeConfig);
   }
 }

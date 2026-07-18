@@ -75,6 +75,9 @@ export class PaymentAccountsService {
         businessName: true,
         bankName: true,
         accountNumber: true,
+        // Lets the bill form preview the payer's grossed-up total when the
+        // member bears the fees.
+        percentageCharge: true,
       },
       orderBy: { businessName: 'asc' },
     });

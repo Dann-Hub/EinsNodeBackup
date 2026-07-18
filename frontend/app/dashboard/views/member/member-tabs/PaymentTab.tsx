@@ -6,6 +6,7 @@ import {
     CheckCircle2, Smartphone,
     Loader2, Download, X, ChevronRight, AlertOctagon
 } from 'lucide-react';
+import { billPayable } from '@/types';
 import type { Member, DuesConfig, Payment } from '@/types';
 import { logger } from '@/utils/logger';
 
@@ -105,7 +106,9 @@ const Payments = () => {
                 )
                 .reduce((sum, p) => sum + Number(p.amount), 0);
 
-            const balance = Number(bill.amount) - paidAmount;
+            // Balance against the payer-facing price (grossed up when the
+            // bill's fees are borne by the member).
+            const balance = billPayable(bill) - paidAmount;
 
             let isVisible = true;
             const isDefaulter = false;
@@ -302,8 +305,14 @@ const Payments = () => {
                                 <div className="space-y-1.5 mb-3">
                                     <div className="flex justify-between text-xs font-bold text-red-800/70 uppercase tracking-wide">
                                         <span>Total Bill:</span>
-                                        <span>GHS {Number(bill.amount).toFixed(2)}</span>
+                                        <span>GHS {billPayable(bill).toFixed(2)}</span>
                                     </div>
+                                    {bill.feeBearer === 'MEMBER' && billPayable(bill) !== Number(bill.amount) && (
+                                        <div className="flex justify-between text-[10px] font-semibold text-red-800/50 uppercase tracking-wide">
+                                            <span>Incl. processing fees</span>
+                                            <span>GHS {Number(bill.amount).toFixed(2)} + fees</span>
+                                        </div>
+                                    )}
                                     {bill.paidAmount > 0 && (
                                         <div className="flex justify-between text-xs font-bold text-badge-green-text uppercase tracking-wide">
                                             <span>Already Paid:</span>

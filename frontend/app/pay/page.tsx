@@ -7,6 +7,7 @@ import {
     Wallet, ShieldCheck, CheckCircle2, Landmark,
     Smartphone, Loader2, X, ChevronRight, UserPlus, Fingerprint
 } from 'lucide-react';
+import { billPayable } from '@/types';
 import type { Member, DuesConfig, Payment } from '@/types';
 import { logger } from '@/utils/logger';
 
@@ -110,7 +111,9 @@ const PublicPayments = () => {
                 // 401 (treated as no history) and the full amount — the
                 // backend clamps the charge to the true outstanding balance.
                 const historyRes = await fetch(`${API_BASE}/payments/history/${identifierInput}`, { credentials: 'include' });
-                let balance = Number(selectedBill.amount);
+                // The payer-facing price: grossed up when the bill's fees are
+                // borne by the member.
+                let balance = billPayable(selectedBill);
 
                 if (historyRes.ok) {
                     const historyData = await historyRes.json() as { payments: Payment[] };
@@ -171,8 +174,8 @@ const PublicPayments = () => {
 
             const newMember = await res.json() as Member;
             setVerifiedMember(newMember);
-            setCalculatedBalance(Number(selectedBill.amount));
-            setPayAmount(String(selectedBill.amount));
+            setCalculatedBalance(billPayable(selectedBill));
+            setPayAmount(String(billPayable(selectedBill)));
             setModalStep('CONFIRM_AMOUNT');
 
         } catch (error) {
@@ -330,8 +333,13 @@ const PublicPayments = () => {
                                     </h3>
                                     <div className="flex items-baseline gap-1 mt-4">
                                         <span className="text-xs font-bold text-slate-500 uppercase tracking-widest">FEE: GHS</span>
-                                        <span className="text-4xl font-black text-slate-900">{Number(bill.amount).toFixed(2)}</span>
+                                        <span className="text-4xl font-black text-slate-900">{billPayable(bill).toFixed(2)}</span>
                                     </div>
+                                    {bill.feeBearer === 'MEMBER' && billPayable(bill) !== Number(bill.amount) && (
+                                        <p className="text-[11px] font-semibold text-slate-400 mt-1">
+                                            GHS {Number(bill.amount).toFixed(2)} + processing fees
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div className="mt-6 pt-6 border-t border-slate-100 relative z-10">

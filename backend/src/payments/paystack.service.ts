@@ -22,7 +22,7 @@ export class PaystackService {
     email: string,
     amount: number,
     metadata: Record<string, unknown>,
-    options?: { subaccount?: string },
+    options?: { subaccount?: string; transactionChargePesewas?: number },
   ) {
     const response = await fetch(
       'https://api.paystack.co/transaction/initialize',
@@ -34,11 +34,18 @@ export class PaystackService {
         },
         body: JSON.stringify({
           email,
-          amount: amount * 100,
+          amount: Math.round(amount * 100),
           metadata,
           // Split settlement into the bill's collection subaccount; the
           // split ratio is the subaccount's own percentage_charge.
           ...(options?.subaccount ? { subaccount: options.subaccount } : {}),
+          // Member-bears-fees bills override the percentage split with a
+          // flat integration share (the fee gross-up), so the subaccount
+          // receives exactly the bill's principal. Paystack's network fee
+          // stays on the integration's side (default bearer: account).
+          ...(options?.transactionChargePesewas
+            ? { transaction_charge: options.transactionChargePesewas }
+            : {}),
         }),
       },
     );

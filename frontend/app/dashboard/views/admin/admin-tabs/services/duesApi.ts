@@ -20,6 +20,9 @@ export interface BillPayload {
     amount: number;
     levels?: string[];               // empty = applies to all levels
     paymentAccountId: string; // required — every bill settles into a payment account
+    // Who covers online-payment charges: ASSOCIATION (fees come out of the
+    // amount) or MEMBER (payer's total is grossed up above the amount).
+    feeBearer?: 'ASSOCIATION' | 'MEMBER';
 }
 
 export const duesApi = {

@@ -12,6 +12,7 @@ import {
     faLayerGroup, faUniversity
 } from '@fortawesome/free-solid-svg-icons';
 import {duesApi} from './services/duesApi';
+import {calculateMemberFeeSplit, NETWORK_RATE} from '@/utils/fees';
 import {IconProp, IconLookup} from '@fortawesome/fontawesome-svg-core';
 import {ReactNode} from 'react';
 
@@ -40,7 +41,10 @@ export interface PaymentAccountOption {
     businessName: string;
     bankName: string;
     accountNumber?: string;
+    percentageCharge?: number; // platform commission %, drives the fee preview
 }
+
+export type FeeBearer = 'ASSOCIATION' | 'MEMBER';
 
 export interface DuesConfig {
     id: string;
@@ -52,6 +56,10 @@ export interface DuesConfig {
     levels: string[]; // empty = applies to every level
     paymentAccountId: string | null;
     paymentAccount?: PaymentAccountOption | null;
+    feeBearer: FeeBearer;
+    // Backend-computed payer-facing price: equals amount, or the grossed-up
+    // total when the member bears the fees.
+    payableAmount?: number | null;
 }
 
 export type GroupedConfigs = Record<string, DuesConfig[]>;
@@ -77,6 +85,7 @@ const DuesConfigDashboard = () => {
         amount: '',
         paymentAccountId: '',
         levels: [] as string[],
+        feeBearer: 'ASSOCIATION' as FeeBearer,
     });
 
     // Collection-account choices for the form select
@@ -128,7 +137,7 @@ const DuesConfigDashboard = () => {
             return;
         }
         setIsEditMode(false);
-        setFormData({itemName: '', amount: '', paymentAccountId: '', levels: []});
+        setFormData({itemName: '', amount: '', paymentAccountId: '', levels: [], feeBearer: 'ASSOCIATION'});
         setIsFormOpen(true);
     };
 
@@ -141,6 +150,7 @@ const DuesConfigDashboard = () => {
             amount: config.amount.toString(),
             paymentAccountId: config.paymentAccountId || '',
             levels: config.levels || [],
+            feeBearer: config.feeBearer || 'ASSOCIATION',
         });
         setSelectedConfig(config);
         setIsFormOpen(true);
@@ -180,6 +190,7 @@ const DuesConfigDashboard = () => {
             amount: parseFloat(formData.amount),
             levels: formData.levels,
             paymentAccountId: formData.paymentAccountId,
+            feeBearer: formData.feeBearer,
         };
 
         const request = isEditMode && selectedConfig
@@ -363,6 +374,14 @@ const DuesConfigDashboard = () => {
                                                                 maximumFractionDigits: 2
                                                             }).format(item.amount)}
                                                         </span>
+                                                        {item.feeBearer === 'MEMBER' && item.payableAmount != null && item.payableAmount !== item.amount && (
+                                                            <div className="text-[10px] font-bold text-amber-700 mt-0.5">
+                                                                Student pays {new Intl.NumberFormat('en-GH', {
+                                                                    minimumFractionDigits: 2,
+                                                                    maximumFractionDigits: 2
+                                                                }).format(item.payableAmount)} (fees added)
+                                                            </div>
+                                                        )}
                                                     </td>
                                                 <td className="px-6 py-4">
                                                     <div className="flex justify-end gap-1.5">
@@ -503,6 +522,58 @@ const DuesConfigDashboard = () => {
                             </div>
 
                             <div className="space-y-1.5">
+                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Transaction
+                                    Fees Borne By</label>
+                                <div className="grid grid-cols-2 gap-2">
+                                    {([
+                                        {value: 'ASSOCIATION', label: 'Association', hint: 'Fees deducted from amount'},
+                                        {value: 'MEMBER', label: 'Student', hint: 'Fees added on top'},
+                                    ] as const).map(opt => {
+                                        const selected = formData.feeBearer === opt.value;
+                                        return (
+                                            <button
+                                                key={opt.value}
+                                                type="button"
+                                                onClick={() => setFormData({...formData, feeBearer: opt.value})}
+                                                className={`px-4 py-3 rounded-md border text-left transition-all ${
+                                                    selected
+                                                        ? 'bg-navy-950 border-navy-950'
+                                                        : 'bg-panel border-line hover:border-navy-900'
+                                                }`}
+                                            >
+                                                <span className={`block text-xs font-bold ${selected ? 'text-ink-inverse' : 'text-ink'}`}>
+                                                    {opt.label}
+                                                </span>
+                                                <span className={`block text-[10px] mt-0.5 ${selected ? 'text-ink-inverse-muted' : 'text-ink-faint'}`}>
+                                                    {opt.hint}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                {formData.feeBearer === 'MEMBER' && parseFloat(formData.amount) > 0 && (() => {
+                                    const commissionRate = (accounts.find(a => a.id === formData.paymentAccountId)?.percentageCharge ?? 0) / 100;
+                                    const split = calculateMemberFeeSplit(parseFloat(formData.amount), commissionRate);
+                                    return (
+                                        <div className="mt-1 p-3.5 bg-panel border border-line rounded-md text-[11px] space-y-1">
+                                            <div className="flex justify-between font-bold text-ink">
+                                                <span>Student pays</span>
+                                                <span className="font-mono">GH¢ {split.buyerTotal.toFixed(2)}</span>
+                                            </div>
+                                            <div className="flex justify-between text-ink-muted">
+                                                <span>Association receives</span>
+                                                <span className="font-mono">GH¢ {split.sellerGets.toFixed(2)}</span>
+                                            </div>
+                                            <div className="flex justify-between text-ink-faint">
+                                                <span>Network fee ({(NETWORK_RATE * 100).toFixed(2)}%) + commission</span>
+                                                <span className="font-mono">GH¢ {(split.networkFee + split.commission).toFixed(2)}</span>
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
+                            </div>
+
+                            <div className="space-y-1.5">
                                 <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Applies
                                     to Levels</label>
                                 <div className="flex flex-wrap gap-2">
@@ -558,6 +629,10 @@ const DuesConfigDashboard = () => {
                             <DetailItem icon={faTag} label="Description" value={selectedConfig.itemName}/>
                             <DetailItem icon={faCoins} label="Current Valuation"
                                         value={`GHS ${selectedConfig.amount.toFixed(2)}`}/>
+                            <DetailItem icon={faCoins} label="Transaction Fees"
+                                        value={selectedConfig.feeBearer === 'MEMBER'
+                                            ? `Borne by student — pays GHS ${(selectedConfig.payableAmount ?? selectedConfig.amount).toFixed(2)}`
+                                            : 'Borne by association'}/>
                             <DetailItem icon={faCalendarAlt} label="Assigned Session" value={selectedConfig.year}/>
                             <DetailItem icon={faLayerGroup} label="Applies to Levels"
                                         value={selectedConfig.levels?.length ? `Level ${selectedConfig.levels.join(', ')}` : 'All levels'}/>

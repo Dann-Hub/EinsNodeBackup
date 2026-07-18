@@ -37,6 +37,15 @@ enum PaymentStatus {
   PENDING
 }
 
+// Who covers the online-payment charges (platform commission + Paystack's
+// network fee) for a bill. ASSOCIATION = current behavior, fees come out of
+// the configured amount; MEMBER = the payer's total is grossed up so the
+// association still nets the configured amount.
+enum FeeBearer {
+  ASSOCIATION
+  MEMBER
+}
+
 // Models
 model User {
   id               String     @id @default(uuid())
@@ -407,6 +416,10 @@ model BillConfiguration {
   // tshirtFee            Decimal? @db.Decimal(10, 2)
   isActive  Boolean  @default(false)
   levels    String[] @default([]) // academic levels ("100".."500") the bill applies to; empty = every level
+
+  // Who bears the online-payment charges. MEMBER grosses the payer's total
+  // up (see common/fees.ts) so the association nets the configured amount.
+  feeBearer FeeBearer @default(ASSOCIATION)
 
   // Where online payments for this bill settle. Optional: bills without an
   // account fall through to the main Paystack integration balance.

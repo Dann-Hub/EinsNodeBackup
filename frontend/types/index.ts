@@ -28,7 +28,17 @@ export interface DuesConfig {
     amount: number;
     isActive?: boolean;
     createdAt?: string;
+    // Who covers online-payment charges for this bill.
+    feeBearer?: 'ASSOCIATION' | 'MEMBER';
+    // Backend-computed payer-facing price: equals amount, or the grossed-up
+    // total (amount + commission + network fee) when the member bears fees.
+    payableAmount?: number | null;
 }
+
+// The price a payer is actually charged for a bill. Falls back to the bare
+// amount for responses that predate payableAmount.
+export const billPayable = (bill: Pick<DuesConfig, 'amount' | 'payableAmount'>) =>
+    Number(bill.payableAmount ?? bill.amount);
 
 export type PaymentStatus = 'FULL' | 'PARTIAL' | 'PENDING';
 

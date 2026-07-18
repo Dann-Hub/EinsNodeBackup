@@ -6,7 +6,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentFilterDto } from './dto/payment-filter.dto';
-import { Prisma, PaymentStatus, UserRole } from '@prisma/client';
+import { FeeBearer, Prisma, PaymentStatus, UserRole } from '@prisma/client';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { PermissionsService } from '../auth/permissions.service';
@@ -30,6 +30,10 @@ import { PaystackService } from './paystack.service';
 //******* END OF PAYSTACK **********//
 
 import { ActiveUserPayload } from '../common/types/active-user.type';
+import {
+  grossUpForMemberFees,
+  splitMemberFeeCharge,
+} from '../common/fees';
 import {
   ExcelPaymentRow,
   ExcelReportRow,
@@ -149,17 +153,33 @@ export class PaymentsService {
     itemName: string,
     academicYear: string,
     tx: Prisma.TransactionClient,
+    options?: { online?: boolean },
   ): Promise<number | null> {
     const config = await tx.billConfiguration.findFirst({
       where: {
         itemName: { equals: itemName.trim(), mode: 'insensitive' },
         year: { equals: academicYear.trim(), mode: 'insensitive' },
       },
+      include: { paymentAccount: { select: { percentageCharge: true } } },
     });
     // A bill with a null amount has no configured price — treat it as "no
     // expected amount" rather than 0, which would otherwise mark every payment
     // (including a 0 charge) as FULL.
-    return config && config.amount !== null ? Number(config.amount) : null;
+    if (!config || config.amount === null) return null;
+    const principal = Number(config.amount);
+    // Online charges against a member-bears-fees bill are grossed up
+    // (commission + network fee), so "paid in full" means the grossed-up
+    // total. Cash/manual payments carry no gateway fees and stay at the
+    // configured amount. A member mixing channels on one bill lands between
+    // the two totals — the fee share of every online part-payment is
+    // proportional (see splitMemberFeeCharge), so that skew stays small.
+    if (options?.online && config.feeBearer === FeeBearer.MEMBER) {
+      return grossUpForMemberFees(
+        principal,
+        (config.paymentAccount?.percentageCharge ?? 0) / 100,
+      );
+    }
+    return principal;
   }
 
   /**
@@ -1387,8 +1407,22 @@ export class PaymentsService {
     // anonymous callers. Skipped when there's no priced bill (e.g.
     // donations), which are legitimately open-ended.
     let chargeAmount = Number(dto.amount);
+    // Member-bears-fees bills: flat integration share for this charge, in
+    // pesewas, passed to Paystack as transaction_charge so the subaccount
+    // nets the bill's principal (see common/fees.ts).
+    let transactionChargePesewas: number | undefined;
     if (billConfig && billConfig.amount !== null) {
-      const expected = Number(billConfig.amount);
+      const principal = Number(billConfig.amount);
+      const memberBearsFees = billConfig.feeBearer === FeeBearer.MEMBER;
+      // The payer-facing bill total: grossed up when the member bears fees.
+      // Must mirror dues-config's withPayable so the cap matches the price
+      // the /pay page displayed.
+      const expected = memberBearsFees
+        ? grossUpForMemberFees(
+            principal,
+            (billConfig.paymentAccount?.percentageCharge ?? 0) / 100,
+          )
+        : principal;
       const prior = await this.prisma.payment.aggregate({
         where: {
           memberId: member.id,
@@ -1408,6 +1442,17 @@ export class PaymentsService {
         );
       }
       chargeAmount = Math.min(chargeAmount, outstanding);
+
+      if (memberBearsFees && collectionAccount) {
+        const { platformCharge } = splitMemberFeeCharge(
+          chargeAmount,
+          principal,
+          expected,
+        );
+        if (platformCharge > 0) {
+          transactionChargePesewas = Math.round(platformCharge * 100);
+        }
+      }
     }
 
     // 3. Await the Paystack response so we can log the generated reference
@@ -1422,7 +1467,10 @@ export class PaymentsService {
         userId: user?.id || 'UNKNOWN',
       },
       collectionAccount
-        ? { subaccount: collectionAccount.subaccountCode }
+        ? {
+            subaccount: collectionAccount.subaccountCode,
+            transactionChargePesewas,
+          }
         : undefined,
     );
 
@@ -1637,6 +1685,9 @@ export class PaymentsService {
         paymentType,
         academicYear,
         this.prisma,
+        // Online charge: a member-bears-fees bill is only settled once the
+        // grossed-up total is in, not the bare principal.
+        { online: true },
       );
       if (expected !== null) {
         const prior = await this.prisma.payment.aggregate({

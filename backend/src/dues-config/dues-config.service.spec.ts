@@ -36,7 +36,12 @@ describe('DuesConfigService', () => {
   const ACTIVE_YEAR = '2025/2026';
   const ACCOUNT_INCLUDE = {
     paymentAccount: {
-      select: { id: true, businessName: true, bankName: true },
+      select: {
+        id: true,
+        businessName: true,
+        bankName: true,
+        percentageCharge: true,
+      },
     },
   };
 
