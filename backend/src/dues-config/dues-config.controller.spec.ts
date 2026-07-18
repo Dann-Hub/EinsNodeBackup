@@ -34,7 +34,11 @@ describe('DuesConfigController', () => {
   it('create delegates with the acting user', async () => {
     const config = { id: 'cfg-1' };
     service.create.mockResolvedValue(config);
-    const dto = { itemName: 'Dues', amount: 100 };
+    const dto = {
+      itemName: 'Dues',
+      amount: 100,
+      paymentAccountId: 'acct-uuid-1',
+    };
 
     const result = await controller.create(dto, req);
 
