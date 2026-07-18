@@ -17,6 +17,7 @@ import type { Request } from 'express';
 import { ExecutivesService } from './executives.service';
 import { CreateExecutiveDto } from './dto/create-executive.dto';
 import { UpdateExecutiveDto } from './dto/update-executive.dto';
+import { UpdateMySocialsDto } from './dto/update-my-socials.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -80,6 +81,29 @@ export class ExecutivesController {
   @HttpCode(HttpStatus.OK)
   findYears() {
     return this.executivesService.findYearsWithExecutives();
+  }
+
+  // Self-service: the caller's own current term(s), driving the social-links
+  // editor on the profile page. Requires auth (global guard); any logged-in
+  // non-executive simply gets []. Must be declared before the ':identifier'
+  // catch-all below.
+  @Get('me')
+  @HttpCode(HttpStatus.OK)
+  findMyTerms(@CurrentUser() user: AuthUser) {
+    return this.executivesService.findMyCurrentTerms(user.id);
+  }
+
+  // Self-service: current executives may edit the LinkedIn/X links shown on
+  // their own public card. No @Can guard on purpose — the service itself
+  // refuses callers without a current term.
+  @Patch('me/socials')
+  @HttpCode(HttpStatus.OK)
+  updateMySocials(
+    @Body() dto: UpdateMySocialsDto,
+    @CurrentUser() user: AuthUser,
+    @Req() req: Request,
+  ) {
+    return this.executivesService.updateMySocials(user, dto, req);
   }
 
   // --- REFACTORED: Now accepts :identifier ---

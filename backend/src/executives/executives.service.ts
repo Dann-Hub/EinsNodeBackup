@@ -13,6 +13,7 @@ import { PermissionsService } from '../auth/permissions.service';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { CreateExecutiveDto } from './dto/create-executive.dto';
 import { UpdateExecutiveDto } from './dto/update-executive.dto';
+import { UpdateMySocialsDto } from './dto/update-my-socials.dto';
 
 @Injectable()
 export class ExecutivesService {
@@ -194,6 +195,82 @@ export class ExecutivesService {
   // --- REFACTORED: Use the smart lookup ---
   async findOne(identifier: string) {
     return this.getExecutiveByIdentifier(identifier);
+  }
+
+  // Self-service: the caller's own current term(s). A member can hold two
+  // positions at once, so this returns every current term. Non-executives
+  // (and accounts with no linked member record) just get [].
+  async findMyCurrentTerms(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { memberId: true },
+    });
+    if (!user?.memberId) return [];
+
+    return this.prisma.executive.findMany({
+      where: { memberId: user.memberId, isCurrent: true },
+      include: { position: true },
+      orderBy: { startDate: 'asc' },
+    });
+  }
+
+  // Self-service: a current executive editing the social links on their own
+  // public executive card. The links live on the term row, and someone
+  // holding two positions is still one person — update every current term.
+  async updateMySocials(actor: AuthUser, dto: UpdateMySocialsDto, req?: Request) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: actor.id },
+      select: { memberId: true },
+    });
+    const memberId = user?.memberId;
+    const terms = memberId
+      ? await this.prisma.executive.findMany({
+          where: { memberId, isCurrent: true },
+          include: { member: true, position: true },
+        })
+      : [];
+
+    if (!memberId || terms.length === 0) {
+      throw new ForbiddenException(
+        'Only current executives can edit their social links.',
+      );
+    }
+
+    const data: { linkedinUrl?: string | null; xUrl?: string | null } = {};
+    if (dto.linkedinUrl !== undefined) data.linkedinUrl = dto.linkedinUrl || null;
+    if (dto.xUrl !== undefined) data.xUrl = dto.xUrl || null;
+    if (Object.keys(data).length === 0) return terms;
+
+    await this.prisma.executive.updateMany({
+      where: { memberId, isCurrent: true },
+      data,
+    });
+
+    const updated = await this.prisma.executive.findMany({
+      where: { memberId, isCurrent: true },
+      include: { position: true },
+      orderBy: { startDate: 'asc' },
+    });
+
+    const { firstName, lastName } = terms[0].member;
+    void this.auditLogs
+      .createLog(
+        'UPDATE',
+        'EXECUTIVE',
+        actor,
+        terms[0].id,
+        `${firstName} ${lastName} updated their executive social links`,
+        {
+          before: terms.map(({ id, linkedinUrl, xUrl }) => ({ id, linkedinUrl, xUrl })),
+          after: updated.map(({ id, linkedinUrl, xUrl }) => ({ id, linkedinUrl, xUrl })),
+        },
+        req,
+      )
+      .catch((err: unknown) =>
+        this.logger.error('Audit Log failed', String(err)),
+      );
+
+    return updated;
   }
 
   async update(

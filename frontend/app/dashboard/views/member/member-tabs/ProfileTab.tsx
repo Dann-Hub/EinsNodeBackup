@@ -5,6 +5,7 @@ import Image from 'next/image';
 import {
     User, ShieldCheck, Download, AlertCircle, Camera
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { logger } from '@/utils/logger';
 import { getMemberPhotoUrl } from '@/utils/memberPhoto';
 
@@ -34,6 +35,13 @@ export interface MemberProfileData {
     user?: UserAccount;
 }
 
+interface ExecutiveTerm {
+    id: string;
+    linkedinUrl?: string | null;
+    xUrl?: string | null;
+    position: { title: string };
+}
+
 interface HeaderBadgeProps {
     label: string;
     value?: string | number;
@@ -61,6 +69,10 @@ const MemberProfile = () => {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [isUploading, setIsUploading] = useState(false);
     const [photoFailed, setPhotoFailed] = useState(false);
+
+    // Current executive term(s) of the logged-in member (empty for
+    // non-executives) — drives the social-links editor card.
+    const [execTerms, setExecTerms] = useState<ExecutiveTerm[]>([]);
 
     // Profile Fetch logic (restored)
     useEffect(() => {
@@ -97,6 +109,22 @@ const MemberProfile = () => {
         };
 
         getProfile();
+
+        // Non-fatal: the profile renders fine without it, the card just stays
+        // hidden. Non-executives get [] back.
+        const getExecTerms = async () => {
+            try {
+                const response = await fetch(`${API_BASE}/executives/me`, {
+                    credentials: 'include',
+                });
+                if (!response.ok) return;
+                setExecTerms(await response.json() as ExecutiveTerm[]);
+            } catch (err) {
+                logger.error('Executive terms fetch failed:', err);
+            }
+        };
+
+        getExecTerms();
     }, []);
 
     // Upload Handler
@@ -254,6 +282,10 @@ const MemberProfile = () => {
                             <InfoRow label="Personal Phone" value={member.phone || "Not linked"} />
                         </div>
                     </div>
+
+                    {execTerms.length > 0 && (
+                        <ExecutiveSocialsCard terms={execTerms} onSaved={setExecTerms} />
+                    )}
                 </div>
 
                 <div className="space-y-3.5">
@@ -285,6 +317,116 @@ const MemberProfile = () => {
                         </p>
                     </div>
                 </div>
+            </div>
+        </div>
+    );
+};
+
+// --- EXECUTIVE SOCIAL LINKS (self-service) ---
+
+// Normalize a typed URL: trim, and default to https:// when no scheme given.
+const normalizeUrl = (value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+};
+
+const ExecutiveSocialsCard = ({
+                                  terms,
+                                  onSaved,
+                              }: {
+    terms: ExecutiveTerm[];
+    onSaved: (terms: ExecutiveTerm[]) => void;
+}) => {
+    // All current terms share the same links after a save; seed from the
+    // first term that has a value.
+    const [linkedinUrl, setLinkedinUrl] = useState(
+        terms.find((t) => t.linkedinUrl)?.linkedinUrl ?? '',
+    );
+    const [xUrl, setXUrl] = useState(terms.find((t) => t.xUrl)?.xUrl ?? '');
+    const [isSaving, setIsSaving] = useState(false);
+
+    const positionTitles = [...new Set(terms.map((t) => t.position.title))].join(' · ');
+
+    const handleSave = async () => {
+        setIsSaving(true);
+        try {
+            const response = await fetch(`${API_BASE}/executives/me/socials`, {
+                method: 'PATCH',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    linkedinUrl: normalizeUrl(linkedinUrl),
+                    xUrl: normalizeUrl(xUrl),
+                }),
+            });
+            if (!response.ok) {
+                const errData = await response.json().catch(() => null) as { message?: string | string[] } | null;
+                const msg = Array.isArray(errData?.message) ? errData.message.join(', ') : errData?.message;
+                throw new Error(msg || 'Failed to save social links.');
+            }
+            const updated = await response.json() as ExecutiveTerm[];
+            onSaved(updated);
+            setLinkedinUrl(updated.find((t) => t.linkedinUrl)?.linkedinUrl ?? '');
+            setXUrl(updated.find((t) => t.xUrl)?.xUrl ?? '');
+            toast.success('Social links updated. They appear on your public executive card.');
+        } catch (err) {
+            logger.error('Socials save failed:', err);
+            toast.error(err instanceof Error ? err.message : 'Could not save social links.');
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    return (
+        <div className="bg-card rounded-md p-7 border border-line">
+            <div className="flex items-start justify-between gap-4 mb-1.5">
+                <h3 className="font-display text-ink font-bold text-base">Executive Social Links</h3>
+                <span className="text-[10.5px] font-bold uppercase tracking-wide text-amber-700 bg-amber-50 border border-amber-100 rounded px-2 py-1">
+                    {positionTitles}
+                </span>
+            </div>
+            <p className="text-[12.5px] text-ink-muted mb-5 leading-relaxed">
+                Shown on your card on the public executives page.
+            </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div>
+                    <label htmlFor="exec-linkedin" className="flex items-center gap-1.5 text-[11px] font-bold text-ink-faint uppercase tracking-wider mb-1.5">
+                        <span className="font-black text-[12px] leading-none">in</span> LinkedIn URL
+                    </label>
+                    <input
+                        id="exec-linkedin"
+                        type="url"
+                        value={linkedinUrl}
+                        onChange={(e) => setLinkedinUrl(e.target.value)}
+                        placeholder="https://linkedin.com/in/your-profile"
+                        className="w-full rounded border border-line bg-white px-3.5 py-2.5 text-[13.5px] text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-amber-accent/60"
+                    />
+                </div>
+                <div>
+                    <label htmlFor="exec-x" className="flex items-center gap-1.5 text-[11px] font-bold text-ink-faint uppercase tracking-wider mb-1.5">
+                        <span className="font-black text-[12px] leading-none">𝕏</span> X (Twitter) URL
+                    </label>
+                    <input
+                        id="exec-x"
+                        type="url"
+                        value={xUrl}
+                        onChange={(e) => setXUrl(e.target.value)}
+                        placeholder="https://x.com/your-handle"
+                        className="w-full rounded border border-line bg-white px-3.5 py-2.5 text-[13.5px] text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-amber-accent/60"
+                    />
+                </div>
+            </div>
+
+            <div className="mt-5 flex justify-end">
+                <button
+                    onClick={handleSave}
+                    disabled={isSaving}
+                    className="px-7 py-2.5 bg-navy-950 text-ink-inverse rounded-md font-bold text-[13px] hover:bg-navy-900 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                    {isSaving ? 'Saving…' : 'Save Links'}
+                </button>
             </div>
         </div>
     );
