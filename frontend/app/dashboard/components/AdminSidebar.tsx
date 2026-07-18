@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -178,7 +179,9 @@ export default function AdminSidebar() {
                 `}
             >
                 <div className="flex items-center gap-3 px-6 py-6">
-                    <div className="w-8 h-8 rounded-lg bg-amber-accent shrink-0" />
+                    <span className="w-8 h-8 rounded-full bg-white overflow-hidden shrink-0">
+                        <Image src="/logo.png" alt="GESA-UENR crest" width={32} height={32} className="h-full w-full object-cover" />
+                    </span>
                     <span className="font-display font-bold text-lg text-ink-inverse tracking-tight">GESA UENR</span>
                     {/* Mobile Close Button inside Sidebar */}
                     <button

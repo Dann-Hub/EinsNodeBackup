@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { T } from '@/lib/public-theme';
 
@@ -29,7 +30,18 @@ export default function SiteFooter() {
     <footer style={{ background: T.maroonDeep, color: T.onMaroon }}>
       <div className="g-pad g-footer-grid mx-auto grid max-w-[1180px] grid-cols-[1.4fr_1fr_1fr] gap-12 px-10 pb-10 pt-16">
         <div>
-          <div className="mb-4 text-[22px] font-extrabold text-white">GESA-UENR</div>
+          <div className="mb-4 flex items-center gap-3">
+            <span className="h-10 w-10 flex-none overflow-hidden rounded-full bg-white">
+              <Image
+                src="/logo.png"
+                alt="GESA crest"
+                width={40}
+                height={40}
+                className="h-full w-full object-cover"
+              />
+            </span>
+            <span className="text-[22px] font-extrabold text-white">GESA-UENR</span>
+          </div>
           <p className="m-0 mb-5 max-w-[26em] text-[15px] leading-[1.6]">
             Ghana Engineering Students&#39; Association, University of Energy and Natural Resources
             — Sunyani.
