@@ -12,8 +12,12 @@ import { UpdateDuesConfigDto } from './dto/update-dues-config.dto';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AcademicYearsService } from '../academic-years/academic-years.service';
 import { ActiveUserPayload } from '../common/types/active-user.type';
-import { grossUpForMemberFees } from '../common/fees';
+import {
+  grossUpForMemberFees,
+  weightedCommissionRate,
+} from '../common/fees';
 import { FeeBearer, Prisma } from '@prisma/client';
+import { BillSplitAccountDto } from './dto/create-dues-config.dto';
 
 interface QueryWhere {
   itemName?: { contains: string; mode: 'insensitive' | 'default' };
@@ -35,6 +39,20 @@ const PAYMENT_ACCOUNT_SUMMARY = {
   },
 } as const;
 
+// Everything a bill read needs: the collection account label plus any
+// split-account rows (multi-account bills), largest share first.
+const BILL_INCLUDE = {
+  paymentAccount: PAYMENT_ACCOUNT_SUMMARY,
+  splitAccounts: {
+    select: {
+      id: true,
+      sharePercent: true,
+      paymentAccount: PAYMENT_ACCOUNT_SUMMARY,
+    },
+    orderBy: { sharePercent: 'desc' as const },
+  },
+} as const;
+
 // Bill row as stored, plus the payer-facing price: equal to `amount` when the
 // association bears fees, grossed up (commission + network fee) when the
 // member does. Every read/write path returns bills through withPayable so
@@ -43,18 +61,29 @@ type BillWithAccount = {
   amount: Prisma.Decimal | null;
   feeBearer: FeeBearer;
   paymentAccount: { percentageCharge: number } | null;
+  splitAccounts?: {
+    sharePercent: number;
+    paymentAccount: { percentageCharge: number };
+  }[];
 };
 
 function withPayable<T extends BillWithAccount>(
   config: T,
 ): T & { payableAmount: number | null } {
   const amount = config.amount == null ? null : Number(config.amount);
+  // Multi-account bills: the effective commission is the share-weighted
+  // average of the accounts' rates; single-account bills use theirs directly.
+  const commissionRate = config.splitAccounts?.length
+    ? weightedCommissionRate(
+        config.splitAccounts.map((s) => ({
+          sharePercent: s.sharePercent,
+          percentageCharge: s.paymentAccount.percentageCharge,
+        })),
+      )
+    : (config.paymentAccount?.percentageCharge ?? 0) / 100;
   const payableAmount =
     amount !== null && config.feeBearer === FeeBearer.MEMBER
-      ? grossUpForMemberFees(
-          amount,
-          (config.paymentAccount?.percentageCharge ?? 0) / 100,
-        )
+      ? grossUpForMemberFees(amount, commissionRate)
       : amount;
   return { ...config, payableAmount };
 }
@@ -132,6 +161,42 @@ export class DuesConfigService {
     }
   }
 
+  /**
+   * Helper: validates a multi-account split — unique, existing, active
+   * accounts whose shares sum to 100 (% of the association's net).
+   */
+  private async validateSplitAccounts(splits: BillSplitAccountDto[]) {
+    const ids = splits.map((s) => s.paymentAccountId);
+    if (new Set(ids).size !== ids.length) {
+      throw new BadRequestException(
+        'Each payment account may appear only once in a split.',
+      );
+    }
+
+    const shareSum = splits.reduce((sum, s) => sum + s.sharePercent, 0);
+    if (Math.abs(shareSum - 100) > 0.01) {
+      throw new BadRequestException(
+        `Split shares must add up to 100% — currently ${shareSum.toFixed(2)}%.`,
+      );
+    }
+
+    const accounts = await this.prisma.paymentAccount.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, isActive: true, businessName: true },
+    });
+    for (const id of ids) {
+      const account = accounts.find((a) => a.id === id);
+      if (!account) {
+        throw new BadRequestException('A selected payment account was not found.');
+      }
+      if (!account.isActive) {
+        throw new BadRequestException(
+          `${account.businessName} is deactivated and cannot collect new bills.`,
+        );
+      }
+    }
+  }
+
   async findSpecificItem(year: string, itemName: string) {
     const cleanYear = decodeURIComponent(year).trim();
     const cleanName = decodeURIComponent(itemName).trim();
@@ -141,7 +206,7 @@ export class DuesConfigService {
         year: cleanYear,
         itemName: cleanName,
       },
-      include: { paymentAccount: PAYMENT_ACCOUNT_SUMMARY },
+      include: BILL_INCLUDE,
     });
 
     if (!config) {
@@ -171,18 +236,36 @@ export class DuesConfigService {
       );
     }
 
-    await this.validatePaymentAccount(dto.paymentAccountId);
+    // Multi-account bills: validate the split and mirror its largest share
+    // into paymentAccountId (kept as the bill's primary account).
+    const { splitAccounts, ...scalarDto } = dto;
+    if (splitAccounts?.length) {
+      await this.validateSplitAccounts(splitAccounts);
+      scalarDto.paymentAccountId = splitAccounts[0].paymentAccountId;
+    } else {
+      await this.validatePaymentAccount(dto.paymentAccountId);
+    }
 
     // CREATE: Explicitly set isActive to true
     const config = await this.prisma.billConfiguration.create({
       data: {
-        ...dto,
+        ...scalarDto,
         year: yearLabel,
         itemName: dto.itemName.trim(),
         levels: dto.levels ?? [],
         isActive: true,
+        ...(splitAccounts?.length
+          ? {
+              splitAccounts: {
+                create: splitAccounts.map((s) => ({
+                  paymentAccountId: s.paymentAccountId,
+                  sharePercent: s.sharePercent,
+                })),
+              },
+            }
+          : {}),
       },
-      include: { paymentAccount: PAYMENT_ACCOUNT_SUMMARY },
+      include: BILL_INCLUDE,
     });
 
     // Run sync to make sure any old years are set to false
@@ -217,7 +300,17 @@ export class DuesConfigService {
     // 2. Requirement: Disable editing of previous years
     await this.validateIsCurrentYear(config.year);
 
-    await this.validatePaymentAccount(dto.paymentAccountId);
+    // Split semantics on update: undefined leaves the existing split rows
+    // untouched, null clears them (back to a single-account bill), and an
+    // array replaces them wholesale.
+    const splitAccounts = dto.splitAccounts;
+    let primaryFromSplit: string | undefined;
+    if (splitAccounts?.length) {
+      await this.validateSplitAccounts(splitAccounts);
+      primaryFromSplit = splitAccounts[0].paymentAccountId;
+    } else {
+      await this.validatePaymentAccount(dto.paymentAccountId);
+    }
 
     // 3. Update using the ID
     const updatedConfig = await this.prisma.billConfiguration.update({
@@ -229,9 +322,25 @@ export class DuesConfigService {
         feeBearer: dto.feeBearer,
         // Bills always keep a collection account: omitted/null leaves the
         // existing one unchanged (PartialType lets null through validation).
-        paymentAccountId: dto.paymentAccountId ?? undefined,
+        // A new split's largest share becomes the primary account.
+        paymentAccountId: primaryFromSplit ?? dto.paymentAccountId ?? undefined,
+        ...(splitAccounts !== undefined
+          ? {
+              splitAccounts: {
+                deleteMany: {},
+                ...(splitAccounts?.length
+                  ? {
+                      create: splitAccounts.map((s) => ({
+                        paymentAccountId: s.paymentAccountId,
+                        sharePercent: s.sharePercent,
+                      })),
+                    }
+                  : {}),
+              },
+            }
+          : {}),
       },
-      include: { paymentAccount: PAYMENT_ACCOUNT_SUMMARY },
+      include: BILL_INCLUDE,
     });
 
     void this.auditLogs
@@ -290,7 +399,7 @@ export class DuesConfigService {
     const cleanYear = decodeURIComponent(year).trim();
     const configs = await this.prisma.billConfiguration.findMany({
       where: { year: cleanYear },
-      include: { paymentAccount: PAYMENT_ACCOUNT_SUMMARY },
+      include: BILL_INCLUDE,
     });
 
     if (!configs || configs.length === 0) {
@@ -305,7 +414,7 @@ export class DuesConfigService {
   async findById(id: string) {
     const config = await this.prisma.billConfiguration.findUnique({
       where: { id },
-      include: { paymentAccount: PAYMENT_ACCOUNT_SUMMARY },
+      include: BILL_INCLUDE,
     });
 
     if (!config) {
@@ -347,7 +456,7 @@ export class DuesConfigService {
     const configs = await this.prisma.billConfiguration.findMany({
       where,
       orderBy: { year: 'desc' },
-      include: { paymentAccount: PAYMENT_ACCOUNT_SUMMARY },
+      include: BILL_INCLUDE,
     });
     return configs.map(withPayable);
   }
@@ -355,7 +464,7 @@ export class DuesConfigService {
   async getActive() {
     const activeConfig = await this.prisma.billConfiguration.findFirst({
       where: { isActive: true },
-      include: { paymentAccount: PAYMENT_ACCOUNT_SUMMARY },
+      include: BILL_INCLUDE,
     });
 
     if (!activeConfig) {

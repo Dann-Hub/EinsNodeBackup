@@ -22,7 +22,13 @@ export class PaystackService {
     email: string,
     amount: number,
     metadata: Record<string, unknown>,
-    options?: { subaccount?: string; transactionChargePesewas?: number },
+    options?: {
+      subaccount?: string;
+      transactionChargePesewas?: number;
+      // Dynamic multi-account split (mutually exclusive with subaccount):
+      // passed through as Paystack's `split` object.
+      split?: Record<string, unknown>;
+    },
   ) {
     const response = await fetch(
       'https://api.paystack.co/transaction/initialize',
@@ -36,14 +42,20 @@ export class PaystackService {
           email,
           amount: Math.round(amount * 100),
           metadata,
+          // Multi-account bills: a dynamic split divides the charge across
+          // several subaccounts in one go — never combined with the
+          // single-subaccount fields below.
+          ...(options?.split ? { split: options.split } : {}),
           // Split settlement into the bill's collection subaccount; the
           // split ratio is the subaccount's own percentage_charge.
-          ...(options?.subaccount ? { subaccount: options.subaccount } : {}),
+          ...(options?.subaccount && !options?.split
+            ? { subaccount: options.subaccount }
+            : {}),
           // Member-bears-fees bills override the percentage split with a
           // flat integration share (the fee gross-up), so the subaccount
           // receives exactly the bill's principal. Paystack's network fee
           // stays on the integration's side (default bearer: account).
-          ...(options?.transactionChargePesewas
+          ...(options?.transactionChargePesewas && !options?.split
             ? { transaction_charge: options.transactionChargePesewas }
             : {}),
         }),

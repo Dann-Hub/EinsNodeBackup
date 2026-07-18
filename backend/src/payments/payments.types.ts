@@ -147,6 +147,10 @@ export interface PaystackTransactionData {
   } | null;
   // Paystack's charge on the transaction, in subunits.
   fees?: number | null;
+  // Present on multi-account (dynamic/split-code) charges: Paystack's split
+  // details. Shape varies by API surface, so it's kept loose and stored raw
+  // in Payment.metadata for attribution/debugging.
+  split?: Record<string, unknown> | null;
   // How the money was divided on a split charge. Paystack serializes this
   // as a JSON *string* on some endpoints (e.g. GET /transaction) and as an
   // object on others, so both are accepted. Keys in subunits:

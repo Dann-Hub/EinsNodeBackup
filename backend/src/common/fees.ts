@@ -31,6 +31,21 @@ export function grossUpForMemberFees(
 }
 
 /**
+ * Effective commission rate of a multi-account bill: each account's slice
+ * keeps its own commission economics, so the bill-level rate is the
+ * share-weighted average of the accounts' percentageCharge. A single-account
+ * bill degenerates to that account's rate.
+ */
+export function weightedCommissionRate(
+  entries: { sharePercent: number; percentageCharge: number }[],
+): number {
+  return entries.reduce(
+    (sum, e) => sum + (e.sharePercent / 100) * (e.percentageCharge / 100),
+    0,
+  );
+}
+
+/**
  * Split of one charge against a member-bears-fees bill: how much of the
  * charged amount is principal (the association's guaranteed cut) and how much
  * is the platform's `transaction_charge`. Partial payments scale

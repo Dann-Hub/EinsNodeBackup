@@ -46,6 +46,14 @@ export interface PaymentAccountOption {
 
 export type FeeBearer = 'ASSOCIATION' | 'MEMBER';
 
+// One account's slice of a multi-account bill; sharePercent is its % of the
+// association's net.
+export interface BillSplitEntry {
+    id?: string;
+    sharePercent: number;
+    paymentAccount: PaymentAccountOption;
+}
+
 export interface DuesConfig {
     id: string;
     year: string;
@@ -60,7 +68,12 @@ export interface DuesConfig {
     // Backend-computed payer-facing price: equals amount, or the grossed-up
     // total when the member bears the fees.
     payableAmount?: number | null;
+    // Present (2+ entries) on bills that split across multiple accounts.
+    splitAccounts?: BillSplitEntry[];
 }
+
+// A blank row for the split editor.
+const emptySplitRow = () => ({paymentAccountId: '', sharePercent: ''});
 
 export type GroupedConfigs = Record<string, DuesConfig[]>;
 
@@ -87,6 +100,9 @@ const DuesConfigDashboard = () => {
         levels: [] as string[],
         feeBearer: 'ASSOCIATION' as FeeBearer,
     });
+    // Multi-account settlement editor: rows of {account, share %}.
+    const [splitMode, setSplitMode] = useState(false);
+    const [splitRows, setSplitRows] = useState<{paymentAccountId: string; sharePercent: string}[]>([]);
 
     // Collection-account choices for the form select
     const [accounts, setAccounts] = useState<PaymentAccountOption[]>([]);
@@ -138,6 +154,8 @@ const DuesConfigDashboard = () => {
         }
         setIsEditMode(false);
         setFormData({itemName: '', amount: '', paymentAccountId: '', levels: [], feeBearer: 'ASSOCIATION'});
+        setSplitMode(false);
+        setSplitRows([emptySplitRow(), emptySplitRow()]);
         setIsFormOpen(true);
     };
 
@@ -152,6 +170,13 @@ const DuesConfigDashboard = () => {
             levels: config.levels || [],
             feeBearer: config.feeBearer || 'ASSOCIATION',
         });
+        const existingSplit = config.splitAccounts ?? [];
+        setSplitMode(existingSplit.length >= 2);
+        setSplitRows(
+            existingSplit.length >= 2
+                ? existingSplit.map(s => ({paymentAccountId: s.paymentAccount.id, sharePercent: String(s.sharePercent)}))
+                : [emptySplitRow(), emptySplitRow()],
+        );
         setSelectedConfig(config);
         setIsFormOpen(true);
     };
@@ -185,12 +210,40 @@ const DuesConfigDashboard = () => {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+
+        let splitAccounts: {paymentAccountId: string; sharePercent: number}[] | null | undefined;
+        let primaryAccountId = formData.paymentAccountId;
+        if (splitMode) {
+            const rows = splitRows
+                .filter(r => r.paymentAccountId)
+                .map(r => ({paymentAccountId: r.paymentAccountId, sharePercent: parseFloat(r.sharePercent) || 0}));
+            if (rows.length < 2) {
+                toast.error('A split bill needs at least two receiving accounts.');
+                return;
+            }
+            if (new Set(rows.map(r => r.paymentAccountId)).size !== rows.length) {
+                toast.error('Each account may appear only once in the split.');
+                return;
+            }
+            const shareSum = rows.reduce((sum, r) => sum + r.sharePercent, 0);
+            if (Math.abs(shareSum - 100) > 0.01) {
+                toast.error(`Split shares must add up to 100% — currently ${shareSum.toFixed(2)}%.`);
+                return;
+            }
+            splitAccounts = rows;
+            primaryAccountId = rows[0].paymentAccountId;
+        } else if (isEditMode) {
+            // Explicit null clears a previous split back to single-account.
+            splitAccounts = null;
+        }
+
         const payload = {
             itemName: formData.itemName,
             amount: parseFloat(formData.amount),
             levels: formData.levels,
-            paymentAccountId: formData.paymentAccountId,
+            paymentAccountId: primaryAccountId,
             feeBearer: formData.feeBearer,
+            splitAccounts,
         };
 
         const request = isEditMode && selectedConfig
@@ -359,7 +412,12 @@ const DuesConfigDashboard = () => {
                                                                 <FontAwesomeIcon icon={faLayerGroup} className="mr-1"/>
                                                                 {item.levels?.length ? `Level ${item.levels.join(', ')}` : 'All levels'}
                                                             </span>
-                                                            {item.paymentAccount && (
+                                                            {(item.splitAccounts?.length ?? 0) >= 2 ? (
+                                                                <span>
+                                                                    <FontAwesomeIcon icon={faUniversity} className="mr-1"/>
+                                                                    Split across {item.splitAccounts!.length} accounts
+                                                                </span>
+                                                            ) : item.paymentAccount && (
                                                                 <span>
                                                                     <FontAwesomeIcon icon={faUniversity} className="mr-1"/>
                                                                     {item.paymentAccount.businessName}
@@ -494,31 +552,116 @@ const DuesConfigDashboard = () => {
                             </div>
 
                             <div className="space-y-1.5">
-                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Collection
-                                    Account</label>
-                                <div className="relative">
-                                    <FontAwesomeIcon icon={faUniversity}
-                                                     className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint text-xs"/>
-                                    <select
-                                        required
-                                        className="w-full bg-panel border border-line rounded-md pl-10 pr-4 py-3.5 focus:border-navy-900 transition-all outline-none text-sm font-semibold appearance-none"
-                                        value={formData.paymentAccountId}
-                                        onChange={e => setFormData({...formData, paymentAccountId: e.target.value})}
+                                <div className="flex items-center justify-between ml-1">
+                                    <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider">
+                                        {splitMode ? 'Receiving Accounts (Split)' : 'Collection Account'}
+                                    </label>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSplitMode(!splitMode)}
+                                        className="text-[10px] font-bold uppercase tracking-wider text-navy-900 hover:underline"
                                     >
-                                        <option value="" disabled>Select an account…</option>
-                                        {accounts.map(acct => (
-                                            <option key={acct.id} value={acct.id}>
-                                                {acct.businessName} — {acct.bankName}
-                                                {acct.accountNumber ? ` (${acct.accountNumber})` : ''}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        {splitMode ? 'Use a single account' : 'Split across accounts'}
+                                    </button>
                                 </div>
-                                <p className="text-[10px] text-ink-faint ml-1">
-                                    {accounts.length === 0
-                                        ? 'No active payment accounts found — create one under Payment Accounts first.'
-                                        : 'Where online payments for this bill settle.'}
-                                </p>
+
+                                {!splitMode ? (
+                                    <>
+                                        <div className="relative">
+                                            <FontAwesomeIcon icon={faUniversity}
+                                                             className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint text-xs"/>
+                                            <select
+                                                required
+                                                className="w-full bg-panel border border-line rounded-md pl-10 pr-4 py-3.5 focus:border-navy-900 transition-all outline-none text-sm font-semibold appearance-none"
+                                                value={formData.paymentAccountId}
+                                                onChange={e => setFormData({...formData, paymentAccountId: e.target.value})}
+                                            >
+                                                <option value="" disabled>Select an account…</option>
+                                                {accounts.map(acct => (
+                                                    <option key={acct.id} value={acct.id}>
+                                                        {acct.businessName} — {acct.bankName}
+                                                        {acct.accountNumber ? ` (${acct.accountNumber})` : ''}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <p className="text-[10px] text-ink-faint ml-1">
+                                            {accounts.length === 0
+                                                ? 'No active payment accounts found — create one under Payment Accounts first.'
+                                                : 'Where online payments for this bill settle.'}
+                                        </p>
+                                    </>
+                                ) : (
+                                    <div className="space-y-2">
+                                        {splitRows.map((row, index) => {
+                                            const takenElsewhere = splitRows
+                                                .filter((_, i) => i !== index)
+                                                .map(r => r.paymentAccountId);
+                                            return (
+                                                <div key={index} className="flex gap-2 items-center">
+                                                    <select
+                                                        className="flex-1 min-w-0 bg-panel border border-line rounded-md px-3 py-3 focus:border-navy-900 transition-all outline-none text-[13px] font-semibold appearance-none"
+                                                        value={row.paymentAccountId}
+                                                        onChange={e => setSplitRows(rows => rows.map((r, i) => i === index ? {...r, paymentAccountId: e.target.value} : r))}
+                                                    >
+                                                        <option value="" disabled>Select an account…</option>
+                                                        {accounts.filter(a => !takenElsewhere.includes(a.id)).map(acct => (
+                                                            <option key={acct.id} value={acct.id}>
+                                                                {acct.businessName} — {acct.bankName}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                    <div className="relative w-24 shrink-0">
+                                                        <input
+                                                            type="number"
+                                                            step="0.01"
+                                                            min="0.01"
+                                                            max="100"
+                                                            placeholder="%"
+                                                            className="w-full bg-panel border border-line rounded-md pl-3 pr-7 py-3 focus:border-navy-900 transition-all outline-none text-[13px] font-mono font-bold text-right"
+                                                            value={row.sharePercent}
+                                                            onChange={e => setSplitRows(rows => rows.map((r, i) => i === index ? {...r, sharePercent: e.target.value} : r))}
+                                                        />
+                                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-ink-faint">%</span>
+                                                    </div>
+                                                    {splitRows.length > 2 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setSplitRows(rows => rows.filter((_, i) => i !== index))}
+                                                            className="h-8 w-8 shrink-0 rounded-md text-ink-faint hover:text-danger transition-colors"
+                                                            aria-label="Remove account"
+                                                        >
+                                                            <FontAwesomeIcon icon={faTimes} className="text-xs"/>
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                        <div className="flex items-center justify-between">
+                                            <button
+                                                type="button"
+                                                disabled={splitRows.length >= accounts.length}
+                                                onClick={() => setSplitRows(rows => [...rows, emptySplitRow()])}
+                                                className="text-[10px] font-bold uppercase tracking-wider text-navy-900 hover:underline disabled:opacity-40 disabled:no-underline"
+                                            >
+                                                <FontAwesomeIcon icon={faPlus} className="mr-1"/> Add account
+                                            </button>
+                                            {(() => {
+                                                const sum = splitRows.reduce((s, r) => s + (parseFloat(r.sharePercent) || 0), 0);
+                                                const ok = Math.abs(sum - 100) <= 0.01;
+                                                return (
+                                                    <span className={`text-[10px] font-bold uppercase tracking-wider ${ok ? 'text-badge-green-text' : 'text-danger'}`}>
+                                                        Total: {sum.toFixed(2)}% {ok ? '✓' : '(must be 100%)'}
+                                                    </span>
+                                                );
+                                            })()}
+                                        </div>
+                                        <p className="text-[10px] text-ink-faint ml-1">
+                                            Each account&apos;s percentage of the association&apos;s share. The
+                                            charge is divided automatically at payment time.
+                                        </p>
+                                    </div>
+                                )}
                             </div>
 
                             <div className="space-y-1.5">
@@ -552,21 +695,34 @@ const DuesConfigDashboard = () => {
                                     })}
                                 </div>
                                 {formData.feeBearer === 'MEMBER' && parseFloat(formData.amount) > 0 && (() => {
-                                    // The commission rate lives on the collection account
-                                    // (percentageCharge). Without one selected, a preview
-                                    // would show a network-fee-only total that changes as
-                                    // soon as an account is picked — misleading, so ask
-                                    // for the account first.
-                                    const account = accounts.find(a => a.id === formData.paymentAccountId);
-                                    if (!account) {
+                                    // The commission rate lives on the account(s): a single
+                                    // account's percentageCharge, or the share-weighted
+                                    // average across a split. Until the accounts are picked
+                                    // a preview would silently change — ask first.
+                                    let commissionRate: number | null = null;
+                                    if (splitMode) {
+                                        const rows = splitRows.filter(r => r.paymentAccountId && (parseFloat(r.sharePercent) || 0) > 0);
+                                        const sum = rows.reduce((s, r) => s + (parseFloat(r.sharePercent) || 0), 0);
+                                        if (rows.length >= 2 && Math.abs(sum - 100) <= 0.01) {
+                                            commissionRate = rows.reduce((s, r) => {
+                                                const pct = accounts.find(a => a.id === r.paymentAccountId)?.percentageCharge ?? 0;
+                                                return s + ((parseFloat(r.sharePercent) || 0) / 100) * (pct / 100);
+                                            }, 0);
+                                        }
+                                    } else {
+                                        const account = accounts.find(a => a.id === formData.paymentAccountId);
+                                        if (account) commissionRate = (account.percentageCharge ?? 0) / 100;
+                                    }
+                                    if (commissionRate === null) {
                                         return (
                                             <p className="mt-1 p-3.5 bg-panel border border-dashed border-line rounded-md text-[11px] text-ink-muted">
-                                                Select a collection account above to preview the student&apos;s
-                                                final price — the commission rate comes from the account.
+                                                {splitMode
+                                                    ? 'Complete the split (accounts chosen, shares totalling 100%) to preview the student’s final price.'
+                                                    : 'Select a collection account above to preview the student’s final price — the commission rate comes from the account.'}
                                             </p>
                                         );
                                     }
-                                    const split = calculateMemberFeeSplit(parseFloat(formData.amount), (account.percentageCharge ?? 0) / 100);
+                                    const split = calculateMemberFeeSplit(parseFloat(formData.amount), commissionRate);
                                     return (
                                         <div className="mt-1 p-3.5 bg-panel border border-line rounded-md text-[11px] space-y-1">
                                             <div className="flex justify-between font-bold text-ink">
@@ -649,10 +805,17 @@ const DuesConfigDashboard = () => {
                             <DetailItem icon={faCalendarAlt} label="Assigned Session" value={selectedConfig.year}/>
                             <DetailItem icon={faLayerGroup} label="Applies to Levels"
                                         value={selectedConfig.levels?.length ? `Level ${selectedConfig.levels.join(', ')}` : 'All levels'}/>
-                            <DetailItem icon={faUniversity} label="Collection Account"
-                                        value={selectedConfig.paymentAccount
-                                            ? `${selectedConfig.paymentAccount.businessName} — ${selectedConfig.paymentAccount.bankName}`
-                                            : 'Not set (older bill)'}/>
+                            {(selectedConfig.splitAccounts?.length ?? 0) >= 2 ? (
+                                <DetailItem icon={faUniversity} label="Receiving Accounts (Split)"
+                                            value={selectedConfig.splitAccounts!
+                                                .map(s => `${s.paymentAccount.businessName} ${s.sharePercent}%`)
+                                                .join(' · ')}/>
+                            ) : (
+                                <DetailItem icon={faUniversity} label="Collection Account"
+                                            value={selectedConfig.paymentAccount
+                                                ? `${selectedConfig.paymentAccount.businessName} — ${selectedConfig.paymentAccount.bankName}`
+                                                : 'Not set (older bill)'}/>
+                            )}
                             <DetailItem icon={faClock} label="System Timestamp"
                                         value={new Date(selectedConfig.createdAt).toLocaleString()}/>
                             <DetailItem

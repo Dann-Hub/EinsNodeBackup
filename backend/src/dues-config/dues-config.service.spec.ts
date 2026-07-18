@@ -34,14 +34,23 @@ describe('DuesConfigService', () => {
     email: 'admin@example.com',
   } as ActiveUserPayload;
   const ACTIVE_YEAR = '2025/2026';
+  const ACCOUNT_SUMMARY = {
+    select: {
+      id: true,
+      businessName: true,
+      bankName: true,
+      percentageCharge: true,
+    },
+  };
   const ACCOUNT_INCLUDE = {
-    paymentAccount: {
+    paymentAccount: ACCOUNT_SUMMARY,
+    splitAccounts: {
       select: {
         id: true,
-        businessName: true,
-        bankName: true,
-        percentageCharge: true,
+        sharePercent: true,
+        paymentAccount: ACCOUNT_SUMMARY,
       },
+      orderBy: { sharePercent: 'desc' },
     },
   };
 

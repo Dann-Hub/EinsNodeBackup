@@ -23,6 +23,10 @@ export interface BillPayload {
     // Who covers online-payment charges: ASSOCIATION (fees come out of the
     // amount) or MEMBER (payer's total is grossed up above the amount).
     feeBearer?: 'ASSOCIATION' | 'MEMBER';
+    // Multi-account settlement: 2+ accounts, shares (% of the association's
+    // net) summing to 100. null on update clears the split back to a
+    // single-account bill; undefined leaves it unchanged.
+    splitAccounts?: { paymentAccountId: string; sharePercent: number }[] | null;
 }
 
 export const duesApi = {

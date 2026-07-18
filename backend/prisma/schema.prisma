@@ -232,8 +232,26 @@ model PaymentAccount {
 
   billConfigurations BillConfiguration[]
   payments           Payment[]
+  billSplits         BillSplitAccount[]
 
   @@unique([settlementBank, accountNumber, currency])
+}
+
+// One account's slice of a multi-account bill (Paystack dynamic split).
+// sharePercent is this account's percentage of the association's NET for the
+// bill — shares across a bill must sum to 100. Each slice keeps its own
+// account's commission economics (percentageCharge), so an account splits
+// the same way whether it collects a whole bill or a slice of one.
+model BillSplitAccount {
+  id                  String            @id @default(uuid())
+  billConfigurationId String
+  billConfiguration   BillConfiguration @relation(fields: [billConfigurationId], references: [id], onDelete: Cascade)
+  paymentAccountId    String
+  paymentAccount      PaymentAccount    @relation(fields: [paymentAccountId], references: [id])
+  sharePercent        Float
+  createdAt           DateTime          @default(now())
+
+  @@unique([billConfigurationId, paymentAccountId])
 }
 
 model Announcement {
@@ -420,6 +438,12 @@ model BillConfiguration {
   // Who bears the online-payment charges. MEMBER grosses the payer's total
   // up (see common/fees.ts) so the association nets the configured amount.
   feeBearer FeeBearer @default(ASSOCIATION)
+
+  // Multi-account settlement (Paystack dynamic splits): when present (2+
+  // rows), each row's sharePercent divides the association's net across the
+  // accounts and paymentAccountId above mirrors the first row. Empty =
+  // ordinary single-account bill.
+  splitAccounts BillSplitAccount[]
 
   // Where online payments for this bill settle. Optional: bills without an
   // account fall through to the main Paystack integration balance.

@@ -33,6 +33,7 @@ import { ActiveUserPayload } from '../common/types/active-user.type';
 import {
   grossUpForMemberFees,
   splitMemberFeeCharge,
+  weightedCommissionRate,
 } from '../common/fees';
 import {
   ExcelPaymentRow,
@@ -160,7 +161,15 @@ export class PaymentsService {
         itemName: { equals: itemName.trim(), mode: 'insensitive' },
         year: { equals: academicYear.trim(), mode: 'insensitive' },
       },
-      include: { paymentAccount: { select: { percentageCharge: true } } },
+      include: {
+        paymentAccount: { select: { percentageCharge: true } },
+        splitAccounts: {
+          select: {
+            sharePercent: true,
+            paymentAccount: { select: { percentageCharge: true } },
+          },
+        },
+      },
     });
     // A bill with a null amount has no configured price — treat it as "no
     // expected amount" rather than 0, which would otherwise mark every payment
@@ -174,10 +183,15 @@ export class PaymentsService {
     // the two totals — the fee share of every online part-payment is
     // proportional (see splitMemberFeeCharge), so that skew stays small.
     if (options?.online && config.feeBearer === FeeBearer.MEMBER) {
-      return grossUpForMemberFees(
-        principal,
-        (config.paymentAccount?.percentageCharge ?? 0) / 100,
-      );
+      const commissionRate = config.splitAccounts.length
+        ? weightedCommissionRate(
+            config.splitAccounts.map((s) => ({
+              sharePercent: s.sharePercent,
+              percentageCharge: s.paymentAccount.percentageCharge,
+            })),
+          )
+        : (config.paymentAccount?.percentageCharge ?? 0) / 100;
+      return grossUpForMemberFees(principal, commissionRate);
     }
     return principal;
   }
@@ -1387,7 +1401,18 @@ export class PaymentsService {
         year: { equals: dto.academicYear.trim(), mode: 'insensitive' },
         itemName: { equals: dto.paymentType.trim(), mode: 'insensitive' },
       },
-      include: { paymentAccount: true },
+      include: {
+        paymentAccount: true,
+        splitAccounts: {
+          select: {
+            sharePercent: true,
+            paymentAccount: {
+              select: { subaccountCode: true, percentageCharge: true },
+            },
+          },
+          orderBy: { sharePercent: 'desc' },
+        },
+      },
     });
     const collectionAccount =
       billConfig?.paymentAccount && billConfig.paymentAccount.isActive
@@ -1411,17 +1436,27 @@ export class PaymentsService {
     // pesewas, passed to Paystack as transaction_charge so the subaccount
     // nets the bill's principal (see common/fees.ts).
     let transactionChargePesewas: number | undefined;
+    // Multi-account bills: Paystack dynamic flat split for this charge.
+    let dynamicSplit: Record<string, unknown> | undefined;
+    const splitEntries = billConfig?.splitAccounts ?? [];
     if (billConfig && billConfig.amount !== null) {
       const principal = Number(billConfig.amount);
       const memberBearsFees = billConfig.feeBearer === FeeBearer.MEMBER;
+      // Effective commission rate: share-weighted across a split's accounts,
+      // or the single collection account's own rate.
+      const commissionRate = splitEntries.length
+        ? weightedCommissionRate(
+            splitEntries.map((s) => ({
+              sharePercent: s.sharePercent,
+              percentageCharge: s.paymentAccount.percentageCharge,
+            })),
+          )
+        : (billConfig.paymentAccount?.percentageCharge ?? 0) / 100;
       // The payer-facing bill total: grossed up when the member bears fees.
       // Must mirror dues-config's withPayable so the cap matches the price
       // the /pay page displayed.
       const expected = memberBearsFees
-        ? grossUpForMemberFees(
-            principal,
-            (billConfig.paymentAccount?.percentageCharge ?? 0) / 100,
-          )
+        ? grossUpForMemberFees(principal, commissionRate)
         : principal;
       const prior = await this.prisma.payment.aggregate({
         where: {
@@ -1443,7 +1478,33 @@ export class PaymentsService {
       }
       chargeAmount = Math.min(chargeAmount, outstanding);
 
-      if (memberBearsFees && collectionAccount) {
+      if (splitEntries.length >= 2) {
+        // Flat dynamic split: each account receives its exact pesewa slice
+        // of this charge; the unallocated remainder stays with the main
+        // integration, which also bears Paystack's fee (bearer_type
+        // 'account') — commission and rounding both land there.
+        // The association's part of this charge (principal-proportional for
+        // member-bears-fees; the whole charge otherwise):
+        const principalPortion = memberBearsFees
+          ? (chargeAmount * principal) / expected
+          : chargeAmount;
+        dynamicSplit = {
+          type: 'flat',
+          bearer_type: 'account',
+          subaccounts: splitEntries.map((s) => ({
+            subaccount: s.paymentAccount.subaccountCode,
+            share: Math.round(
+              principalPortion *
+                (s.sharePercent / 100) *
+                // Association-bears-fees keeps each account's own commission
+                // economics: the platform retains percentageCharge% of the
+                // slice, exactly like a single-account percentage split.
+                (memberBearsFees ? 1 : 1 - s.paymentAccount.percentageCharge / 100) *
+                100,
+            ),
+          })),
+        };
+      } else if (memberBearsFees && collectionAccount) {
         const { platformCharge } = splitMemberFeeCharge(
           chargeAmount,
           principal,
@@ -1466,12 +1527,14 @@ export class PaymentsService {
         purpose: dto.purpose,
         userId: user?.id || 'UNKNOWN',
       },
-      collectionAccount
-        ? {
-            subaccount: collectionAccount.subaccountCode,
-            transactionChargePesewas,
-          }
-        : undefined,
+      dynamicSplit
+        ? { split: dynamicSplit }
+        : collectionAccount
+          ? {
+              subaccount: collectionAccount.subaccountCode,
+              transactionChargePesewas,
+            }
+          : undefined,
     );
 
     // 4. CREATE THE AUDIT LOG
@@ -1672,6 +1735,28 @@ export class PaymentsService {
     }
     const split = this.computeSplit(data);
 
+    // Multi-account (dynamic split) charges carry a `split` object instead
+    // of `subaccount`. Its shape varies by API surface, so store it raw for
+    // attribution/debugging rather than parsing it into PaymentSplit.
+    const paystackSplit =
+      data.split &&
+      typeof data.split === 'object' &&
+      Object.keys(data.split).length > 0
+        ? data.split
+        : null;
+    if (paystackSplit && !subaccountCode) {
+      this.logger.log(
+        `Paystack ref ${transactionId} settled through a multi-account split; raw split details kept in metadata.`,
+      );
+    }
+    const paymentMetadata =
+      split || paystackSplit
+        ? ({
+            ...(split ? { split } : {}),
+            ...(paystackSplit ? { paystackSplit } : {}),
+          } as unknown as Prisma.InputJsonValue)
+        : undefined;
+
     // Derive FULL vs PARTIAL the same way the manual create() path does:
     // sum what this member has already paid toward this bill (type + year),
     // add this charge, and compare to the bill's configured amount. Without
@@ -1731,9 +1816,7 @@ export class PaymentsService {
           ...(paymentAccountId
             ? { paymentAccount: { connect: { id: paymentAccountId } } }
             : {}),
-          ...(split
-            ? { metadata: { split } as unknown as Prisma.InputJsonValue }
-            : {}),
+          ...(paymentMetadata ? { metadata: paymentMetadata } : {}),
         },
       });
     } catch (error) {
