@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import AuthShell from '@/components/AuthShell';
+import { useAuth } from '@/context/AuthContext';
 import { validateIdentifier } from '@/utils/validators';
 import { PROGRAMMES, departmentForProgramme } from '@/utils/programmes';
 import { toast } from 'sonner';
@@ -55,6 +56,13 @@ const formatDateForInput = (dateStr: string): string => {
 function RegisterForm() {
     const router = useRouter();
     const searchParams = useSearchParams();
+    const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
+
+    // Already signed in: registering again makes no sense — go to the portal.
+    // (The Google-prefill handover arrives unauthenticated, so it's unaffected.)
+    useEffect(() => {
+        if (!isAuthLoading && isAuthenticated) router.replace('/dashboard');
+    }, [isAuthLoading, isAuthenticated, router]);
     const [step, setStep] = useState(1);
     const [loading, setLoading] = useState(false);
     const [isExistingMember, setIsExistingMember] = useState(false);

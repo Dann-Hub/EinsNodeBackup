@@ -41,7 +41,13 @@ const getGoogleIdentity = () =>
 
 export default function LoginPage() {
     const router = useRouter();
-    const { login } = useAuth(); // Pull the login function from our global context
+    const { login, isAuthenticated, isLoading: isAuthLoading } = useAuth();
+
+    // Already signed in (the 7-day cookie is still valid): skip the form and
+    // go straight to the portal. replace() keeps Back from looping here.
+    useEffect(() => {
+        if (!isAuthLoading && isAuthenticated) router.replace('/dashboard');
+    }, [isAuthLoading, isAuthenticated, router]);
 
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');

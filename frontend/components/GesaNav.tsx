@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 import { T } from '@/lib/public-theme';
 
 const navLinks = [
@@ -19,6 +20,10 @@ const navLinks = [
 export default function GesaNav() {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  // Session-aware portal button: a logged-in visitor goes straight to their
+  // dashboard instead of being asked to sign in again.
+  const { isAuthenticated } = useAuth();
+  const portalHref = isAuthenticated ? '/dashboard' : '/login';
 
   const isActive = (href: string) =>
     href === '/' ? pathname === '/' : !href.includes('#') && pathname?.startsWith(href);
@@ -64,7 +69,7 @@ export default function GesaNav() {
         </nav>
         <div className="flex items-center gap-3">
           <Link
-            href="/login"
+            href={portalHref}
             className="g-nav-portal flex-none whitespace-nowrap rounded-[8px] px-5 py-[11px] text-[14.5px] font-semibold text-white"
             style={{ background: T.maroon }}
           >
@@ -99,7 +104,7 @@ export default function GesaNav() {
             </Link>
           ))}
           <Link
-            href="/login"
+            href={portalHref}
             onClick={() => setOpen(false)}
             className="mb-3 mt-1 rounded-[8px] px-4 py-3 text-center font-semibold text-white"
             style={{ background: T.maroon }}
