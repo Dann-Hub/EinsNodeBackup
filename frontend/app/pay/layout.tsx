@@ -1,3 +1,5 @@
+import PublicShell from '@/components/PublicShell';
+
 // Metadata lives here because the page itself is a client component.
 export const metadata = {
   title: 'Pay Dues & Donations',
@@ -7,5 +9,5 @@ export const metadata = {
 };
 
 export default function PayLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return <PublicShell>{children}</PublicShell>;
 }

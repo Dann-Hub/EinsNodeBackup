@@ -1310,17 +1310,23 @@ export class PaymentsService {
       .join(' ');
 
     if (!paymentType || !academicYear) {
-      const activeBills = await this.prisma.billConfiguration.findMany({
-        where: { isActive: true },
-        orderBy: [{ year: 'desc' }, { itemName: 'asc' }],
-        select: {
-          id: true,
-          itemName: true,
-          year: true,
-          amount: true,
-          levels: true,
-        },
-      });
+      const [activeBills, memberPayments] = await Promise.all([
+        this.prisma.billConfiguration.findMany({
+          where: { isActive: true },
+          orderBy: [{ year: 'desc' }, { itemName: 'asc' }],
+          select: {
+            id: true,
+            itemName: true,
+            year: true,
+            amount: true,
+            levels: true,
+          },
+        }),
+        this.prisma.payment.findMany({
+          where: { memberId: member.id },
+          select: { paymentType: true, academicYear: true, amount: true },
+        }),
+      ]);
       // A member without a recorded level can't be ruled out of any bill.
       const applicable = activeBills.filter(
         (bill) =>
@@ -1329,14 +1335,32 @@ export class PaymentsService {
           bill.levels.includes(member.level),
       );
 
+      // Trimmed + case-insensitive like everywhere payments meet bills.
+      const paidToward = (itemName: string, year: string) =>
+        memberPayments
+          .filter(
+            (p) =>
+              p.paymentType.trim().toLowerCase() ===
+                itemName.trim().toLowerCase() &&
+              p.academicYear.trim().toLowerCase() === year.trim().toLowerCase(),
+          )
+          .reduce((sum, p) => sum + Number(p.amount), 0);
+
       return {
         found: true as const,
         member: fullName,
         identifier: member.indexNumber || member.referenceNumber,
-        bills: applicable.map(({ levels: _levels, ...bill }) => ({
-          ...bill,
-          amount: bill.amount === null ? null : Number(bill.amount),
-        })),
+        bills: applicable.map(({ levels: _levels, ...bill }) => {
+          const amount = bill.amount === null ? null : Number(bill.amount);
+          const totalPaid = paidToward(bill.itemName, bill.year);
+          const status: 'FULL' | 'PARTIAL' | 'NONE' =
+            totalPaid <= 0
+              ? 'NONE'
+              : amount !== null && totalPaid >= amount
+                ? 'FULL'
+                : 'PARTIAL';
+          return { ...bill, amount, totalPaid, status };
+        }),
       };
     }
 

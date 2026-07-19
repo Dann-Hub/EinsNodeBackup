@@ -33,6 +33,8 @@ export interface DuesConfig {
     // Backend-computed payer-facing price: equals amount, or the grossed-up
     // total (amount + commission + network fee) when the member bears fees.
     payableAmount?: number | null;
+    // Academic levels ("100".."500") the bill applies to; empty/absent = all.
+    levels?: string[];
 }
 
 // The price a payer is actually charged for a bill. Falls back to the bare

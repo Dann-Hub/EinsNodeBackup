@@ -1,238 +1,305 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
-import Navbar from "@/components/Navbar";
+// Public payment portal, identifier-first: the payer enters their index or
+// reference number, then sees only the active bills applicable to them
+// (BillConfiguration.levels vs their level) and completes Paystack checkout.
+// Rendered inside PublicShell (see layout.tsx) in the warm editorial style.
 
+import React, { useEffect, useState } from 'react';
 import {
-    Wallet, ShieldCheck, CheckCircle2, Landmark,
-    Smartphone, Loader2, X, ChevronRight, UserPlus, Fingerprint
+    ShieldCheck,
+    CheckCircle2,
+    Loader2,
+    ChevronRight,
+    UserPlus,
+    ArrowLeft,
+    Smartphone,
+    RotateCcw,
 } from 'lucide-react';
+import { T } from '@/lib/public-theme';
 import { billPayable } from '@/types';
-import type { Member, DuesConfig, Payment } from '@/types';
+import type { Member, DuesConfig } from '@/types';
 import { logger } from '@/utils/logger';
 
 const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL;
+const serif = { fontFamily: 'var(--font-spectral), Georgia, serif' };
 
-type ModalStep = 'CLOSED' | 'IDENTIFIER' | 'REGISTER' | 'CONFIRM_AMOUNT';
+type Step = 'IDENTIFIER' | 'REGISTER' | 'BILLS' | 'AMOUNT';
 
 interface PaymentSuccessInfo {
     id: string;
 }
 
+function formatAmount(amount: number | string | undefined | null) {
+    return `GH¢ ${Number(amount ?? 0).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    })}`;
+}
+
+const inputClass =
+    'h-12 w-full rounded-[10px] border bg-white px-4 text-[15px] outline-none transition-shadow focus:border-[#6E1423] focus:ring-4 focus:ring-[#6E1423]/10';
+const labelClass =
+    'mb-2 block text-[11.5px] font-bold uppercase tracking-[0.14em]';
+
 const PublicPayments = () => {
     const [dues, setDues] = useState<DuesConfig[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [loadingBills, setLoadingBills] = useState(true);
 
-    // Modal & Flow State
-    const [modalStep, setModalStep] = useState<ModalStep>('CLOSED');
-    const [selectedBill, setSelectedBill] = useState<DuesConfig | null>(null);
+    const [step, setStep] = useState<Step>('IDENTIFIER');
     const [isProcessing, setIsProcessing] = useState(false);
+    const [flowError, setFlowError] = useState<string | null>(null);
     const [paymentSuccess, setPaymentSuccess] = useState<PaymentSuccessInfo | null>(null);
 
-    // Member State
     const [identifierInput, setIdentifierInput] = useState('');
     const [verifiedMember, setVerifiedMember] = useState<Member | null>(null);
+    // From the public member lookup: which active bills apply to this member
+    // and how much they've paid toward each (keyed by bill id). Null when the
+    // lookup failed — bills then fall back to the client-side level filter
+    // with no paid indication.
+    const [applicableIds, setApplicableIds] = useState<string[] | null>(null);
+    const [billStatuses, setBillStatuses] = useState<Record<
+        string,
+        { totalPaid: number; status: 'FULL' | 'PARTIAL' | 'NONE' }
+    > | null>(null);
+
+    const [selectedBill, setSelectedBill] = useState<DuesConfig | null>(null);
     const [calculatedBalance, setCalculatedBalance] = useState<number>(0);
     const [payAmount, setPayAmount] = useState<string>('');
 
-    // Quick Registration State (Added level and programme)
-    const [regForm, setRegForm] = useState<{
-        firstName: string;
-        lastName: string;
-        email: string;
-        phone: string;
-        programme: string;
-        level: string;
-        indexNumber?: string;
-    }>({
-        firstName: '', lastName: '', email: '', phone: '', programme: '', level: ''
+    const [regForm, setRegForm] = useState({
+        firstName: '',
+        lastName: '',
+        email: '',
+        phone: '',
+        programme: '',
+        level: '',
     });
 
-    // --- 1. LOAD PAYSTACK SCRIPT ---
+    // --- LOAD PAYSTACK SCRIPT ---
     useEffect(() => {
         const script = document.createElement('script');
         script.src = 'https://js.paystack.co/v2/inline.js';
         script.async = true;
         document.body.appendChild(script);
-        return () => { document.body.removeChild(script); };
+        return () => {
+            document.body.removeChild(script);
+        };
     }, []);
 
-    // --- 2. FETCH PUBLIC BILLS ---
+    // --- FETCH PUBLIC BILLS ---
     useEffect(() => {
         const fetchBills = async () => {
-            setLoading(true);
+            setLoadingBills(true);
             try {
                 const res = await fetch(`${API_BASE}/dues-config?isActive=true`);
                 if (res.ok) {
-                    const data = await res.json() as DuesConfig[];
+                    const data = (await res.json()) as DuesConfig[];
                     setDues(data);
                 }
             } catch (err) {
-                logger.error("Failed to load bills:", err);
+                logger.error('Failed to load bills:', err);
             } finally {
-                setLoading(false);
+                setLoadingBills(false);
             }
         };
-        fetchBills();
+        void fetchBills();
     }, []);
 
-    // --- 3. MODAL HANDLERS ---
-    const openPaymentFlow = (bill: DuesConfig) => {
-        setSelectedBill(bill);
-        setModalStep('IDENTIFIER');
+    // Bills that apply to this member: the backend's answer when we have it,
+    // else filtered client-side by level (a member without a level can't be
+    // ruled out of any bill).
+    const memberLevel =
+        verifiedMember?.level != null ? String(verifiedMember.level) : '';
+    const applicableBills = applicableIds
+        ? dues.filter((bill) => applicableIds.includes(bill.id))
+        : dues.filter(
+              (bill) =>
+                  !bill.levels?.length ||
+                  !memberLevel ||
+                  bill.levels.includes(memberLevel),
+          );
+
+    // Amount already paid toward a bill; null = unknown (lookup unavailable).
+    const paidToward = (bill: DuesConfig): number | null =>
+        billStatuses ? (billStatuses[bill.id]?.totalPaid ?? 0) : null;
+
+    const isSettled = (bill: DuesConfig): boolean =>
+        billStatuses?.[bill.id]?.status === 'FULL';
+
+    const balanceFor = (bill: DuesConfig): number => {
+        const paid = paidToward(bill);
+        return paid === null
+            ? billPayable(bill)
+            : Math.max(0, billPayable(bill) - paid);
     };
 
-    const closePaymentModal = () => {
-        if (isProcessing) return;
-        setModalStep('CLOSED');
-        setTimeout(() => {
-            setSelectedBill(null);
-            setIdentifierInput('');
-            setVerifiedMember(null);
-            setPayAmount('');
-        }, 300);
-    };
-
-    // --- 4. STEP: VERIFY IDENTIFIER ---
+    // --- STEP 1: FIND THE MEMBER ---
     const verifyIdentifier = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!identifierInput.trim() || !selectedBill) return;
+        const clean = identifierInput.trim();
+        if (!clean) return;
 
         setIsProcessing(true);
+        setFlowError(null);
         try {
-            const res = await fetch(`${API_BASE}/members/${identifierInput}`);
+            const res = await fetch(`${API_BASE}/members/${encodeURIComponent(clean)}`);
 
             if (res.ok) {
-                const memberData = await res.json() as Member;
+                const memberData = (await res.json()) as Member;
                 setVerifiedMember(memberData);
 
-                // History is auth-only: with credentials a logged-in member
-                // gets their real balance pre-filled; anonymous payers get a
-                // 401 (treated as no history) and the full amount — the
-                // backend clamps the charge to the true outstanding balance.
-                const historyRes = await fetch(`${API_BASE}/payments/history/${identifierInput}`, { credentials: 'include' });
-                // The payer-facing price: grossed up when the bill's fees are
-                // borne by the member.
-                let balance = billPayable(selectedBill);
-
-                if (historyRes.ok) {
-                    const historyData = await historyRes.json() as { payments: Payment[] };
-                    const itemNameUpper = selectedBill.itemName.toUpperCase();
-
-                    const paidAmount = historyData.payments
-                        .filter((p) => p.paymentType.toUpperCase() === itemNameUpper && String(p.academicYear) === String(selectedBill.year))
-                        .reduce((sum, p) => sum + Number(p.amount), 0);
-
-                    balance = Math.max(0, balance - paidAmount);
+                // Public member lookup: which bills apply and what's already
+                // been paid toward each. Best-effort — without it, bills fall
+                // back to the level filter and the backend still clamps the
+                // charge to the true outstanding balance.
+                try {
+                    const lookupRes = await fetch(
+                        `${API_BASE}/payments/verify-member/${encodeURIComponent(clean)}`,
+                    );
+                    if (lookupRes.ok) {
+                        const lookup = (await lookupRes.json()) as {
+                            found: boolean;
+                            bills?: {
+                                id: string;
+                                totalPaid: number;
+                                status: 'FULL' | 'PARTIAL' | 'NONE';
+                            }[];
+                        };
+                        if (lookup.found && lookup.bills) {
+                            setApplicableIds(lookup.bills.map((b) => b.id));
+                            setBillStatuses(
+                                Object.fromEntries(
+                                    lookup.bills.map((b) => [
+                                        b.id,
+                                        { totalPaid: b.totalPaid, status: b.status },
+                                    ]),
+                                ),
+                            );
+                        }
+                    }
+                } catch (lookupErr) {
+                    logger.error('Bill status lookup failed:', lookupErr);
                 }
 
-                setCalculatedBalance(balance);
-                setPayAmount(String(balance));
-
-                if (balance <= 0) {
-                    alert("You have already fully paid this bill!");
-                    closePaymentModal();
-                    return;
-                }
-                setModalStep('CONFIRM_AMOUNT');
+                setStep('BILLS');
             } else if (res.status === 404) {
-                setRegForm(prev => ({ ...prev, indexNumber: identifierInput }));
-                setModalStep('REGISTER');
+                setStep('REGISTER');
             } else {
-                alert("An error occurred verifying your ID. Please try again.");
+                setFlowError('Something went wrong verifying your ID. Please try again.');
             }
         } catch (error) {
             logger.error(error);
-            alert("Network error. Please check your connection.");
+            setFlowError('Network error. Please check your connection and try again.');
         } finally {
             setIsProcessing(false);
         }
     };
 
-    // --- 5. STEP: QUICK REGISTER ---
+    // --- STEP 2 (alt): QUICK REGISTER ---
     const handleRegistration = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!selectedBill) return;
         setIsProcessing(true);
+        setFlowError(null);
 
         try {
             const payload = {
                 ...regForm,
-                indexNumber: identifierInput
+                indexNumber: identifierInput,
             };
 
             const res = await fetch(`${API_BASE}/members`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
+                body: JSON.stringify(payload),
             });
 
             if (!res.ok) {
-                const error = await res.json() as { message?: string };
-                throw new Error(error.message || "Failed to register profile");
+                const error = (await res.json()) as { message?: string | string[] };
+                const message = Array.isArray(error.message)
+                    ? error.message.join(', ')
+                    : error.message;
+                throw new Error(message || 'Failed to register profile');
             }
 
-            const newMember = await res.json() as Member;
+            const newMember = (await res.json()) as Member;
             setVerifiedMember(newMember);
-            setCalculatedBalance(billPayable(selectedBill));
-            setPayAmount(String(billPayable(selectedBill)));
-            setModalStep('CONFIRM_AMOUNT');
-
+            // Brand-new record: nothing paid toward anything yet.
+            setBillStatuses({});
+            setStep('BILLS');
         } catch (error) {
-            alert(error instanceof Error ? error.message : "Failed to register profile");
+            setFlowError(
+                error instanceof Error ? error.message : 'Failed to register profile',
+            );
         } finally {
             setIsProcessing(false);
         }
     };
 
-    // --- 6. STEP: PROCESS PAYMENT ---
+    // --- STEP 3: PICK A BILL ---
+    const selectBill = (bill: DuesConfig) => {
+        const balance = balanceFor(bill);
+        if (balance <= 0) {
+            setFlowError(`You have already fully paid ${bill.itemName} (${bill.year}).`);
+            return;
+        }
+        setFlowError(null);
+        setSelectedBill(bill);
+        setCalculatedBalance(balance);
+        setPayAmount(String(balance));
+        setStep('AMOUNT');
+    };
+
+    // --- STEP 4: PROCESS PAYMENT ---
     const handlePayment = async (e: React.FormEvent) => {
         e.preventDefault();
 
         if (!verifiedMember || !selectedBill) return;
 
         if (Number(payAmount) <= 0 || Number(payAmount) > calculatedBalance) {
-            alert(`Please enter a valid amount. Maximum allowed is GHS ${calculatedBalance}`);
+            setFlowError(
+                `Please enter a valid amount. Maximum allowed is ${formatAmount(calculatedBalance)}.`,
+            );
             return;
         }
 
         setIsProcessing(true);
+        setFlowError(null);
 
         const payload = {
             memberIdentifier: verifiedMember.indexNumber || verifiedMember.referenceNumber,
             amount: Number(payAmount),
             paymentType: selectedBill.itemName,
-            academicYear: selectedBill.year,
+            academicYear: String(selectedBill.year),
             purpose: `Public Portal Payment for ${selectedBill.itemName}`,
             paymentMethod: 'ONLINE',
-            paymentChannel: 'PAYSTACK'
+            paymentChannel: 'PAYSTACK',
         };
 
         try {
             const initRes = await fetch(`${API_BASE}/payments/initialize`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    ...payload,
-                    // Force year to be a string, as strict DTOs often reject numbers!
-                    academicYear: String(selectedBill.year)
-                })
+                body: JSON.stringify(payload),
             });
 
             if (!initRes.ok) {
-                // This will extract the REAL error from NestJS
-                const errData = await initRes.json().catch(() => null) as { message?: string | string[] } | null;
-                logger.error("Backend Error Details:", errData);
+                const errData = (await initRes.json().catch(() => null)) as {
+                    message?: string | string[];
+                } | null;
+                logger.error('Backend Error Details:', errData);
 
-                // Extract class-validator array messages if they exist
                 const errorMessage = Array.isArray(errData?.message)
                     ? errData.message.join(', ')
                     : errData?.message;
 
-                throw new Error(errorMessage || "Failed to initialize secure payment");
+                throw new Error(errorMessage || 'Failed to initialize secure payment');
             }
 
-            const { access_code, reference } = await initRes.json() as { access_code: string; reference: string };
+            const { access_code, reference } = (await initRes.json()) as {
+                access_code: string;
+                reference: string;
+            };
             const paystack = new window.PaystackPop();
 
             paystack.resumeTransaction(access_code, {
@@ -243,234 +310,514 @@ const PublicPayments = () => {
                     // webhook can race safely. If this call fails (network,
                     // closed tab), the webhook still records the payment.
                     void fetch(`${API_BASE}/payments/confirm/${reference}`, { method: 'POST' })
-                        .then(res => {
+                        .then((res) => {
                             // fetch resolves on 4xx/5xx — surface those too, or
                             // confirm failures are invisible in the console.
-                            if (!res.ok) logger.error(`Payment confirm failed (HTTP ${res.status}) for ref ${reference}; webhook remains the fallback`);
+                            if (!res.ok)
+                                logger.error(
+                                    `Payment confirm failed (HTTP ${res.status}) for ref ${reference}; webhook remains the fallback`,
+                                );
                         })
-                        .catch((err) => logger.error('Payment confirm request failed; webhook remains the fallback:', err))
+                        .catch((err) =>
+                            logger.error(
+                                'Payment confirm request failed; webhook remains the fallback:',
+                                err,
+                            ),
+                        )
                         .finally(() => {
                             setIsProcessing(false);
-                            setModalStep('CLOSED');
                             setPaymentSuccess({ id: reference });
                         });
                 },
-                onCancel: () => setIsProcessing(false)
+                onCancel: () => setIsProcessing(false),
             });
         } catch (err) {
-            logger.error("Full Error:", err);
-            // This will now alert the ACTUAL error from NestJS!
-            alert(`Backend Error: ${err instanceof Error ? err.message : 'Payment initialization failed'}`);
+            logger.error('Full Error:', err);
+            setFlowError(
+                err instanceof Error ? err.message : 'Payment initialization failed',
+            );
             setIsProcessing(false);
         }
+    };
+
+    const startOver = () => {
+        setStep('IDENTIFIER');
+        setIdentifierInput('');
+        setVerifiedMember(null);
+        setApplicableIds(null);
+        setBillStatuses(null);
+        setSelectedBill(null);
+        setPayAmount('');
+        setFlowError(null);
     };
 
     // --- SUCCESS VIEW ---
     if (paymentSuccess) {
         return (
-            <div className="max-w-md mx-auto mt-20 py-12 text-center space-y-6 animate-in zoom-in duration-500">
-                <div className="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center mx-auto text-green-600 border-4 border-white shadow-xl">
-                    <CheckCircle2 size={48} />
+            <section className="g-pad mx-auto w-full max-w-[560px] px-6 py-20 text-center">
+                <div
+                    className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full"
+                    style={{ background: T.graduateBg, color: T.graduateText }}
+                >
+                    <CheckCircle2 size={40} />
                 </div>
-                <div>
-                    <h2 className="text-3xl font-black text-[#0F172A] mb-2">Payment Successful!</h2>
-                    <p className="text-slate-500 text-sm">Your payment has been recorded securely.</p>
+                <h1
+                    className="m-0 mb-3 text-[34px] font-semibold leading-[1.1]"
+                    style={{ ...serif, color: T.ink }}
+                >
+                    Payment successful
+                </h1>
+                <p className="m-0 mb-8 text-[15.5px] leading-[1.65]" style={{ color: T.muted }}>
+                    Your payment has been recorded securely. A receipt with a QR
+                    verification code is attached to your record.
+                </p>
+
+                <div
+                    className="mb-6 rounded-2xl border p-6 text-left"
+                    style={{ background: T.tint, borderColor: T.line }}
+                >
+                    <h2 className="m-0 mb-2 text-[16px] font-bold" style={{ color: T.inkCard }}>
+                        Want your official receipt?
+                    </h2>
+                    <p className="m-0 mb-4 text-[14px] leading-[1.6]" style={{ color: T.body }}>
+                        Create a member portal account with your index number to download
+                        your receipt and track your payment history.
+                    </p>
+                    <a
+                        href="/register"
+                        className="inline-flex h-11 w-full items-center justify-center rounded-[10px] text-[14.5px] font-semibold text-white"
+                        style={{ background: T.maroon }}
+                    >
+                        Create portal account
+                    </a>
                 </div>
 
-                <div className="bg-blue-50 p-6 rounded-2xl border border-blue-100 mt-6">
-                    <h3 className="font-bold text-blue-900 mb-2">Want your official receipt?</h3>
-                    <p className="text-sm text-blue-700 mb-4">Create a student portal account using your index number to download your receipt and track your history.</p>
-                    <button onClick={() => window.location.href = '/register'} className="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700">
-                        Create Portal Account
-                    </button>
-                </div>
-
-                <button onClick={() => window.location.reload()} className="text-slate-400 text-sm font-bold hover:text-[#0F172A] mt-4 block mx-auto">
-                    Make Another Payment
+                <button
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold hover:underline"
+                    style={{ color: T.maroon }}
+                >
+                    <RotateCcw size={13} />
+                    Make another payment
                 </button>
-            </div>
+            </section>
         );
     }
 
     // --- MAIN VIEW ---
     return (
-        <div className="space-y-8 animate-in fade-in relative min-h-screen pb-20">
-            <Navbar />
-
-            <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-10">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-                    <div>
-                        <h1 className="text-3xl font-black text-[#0F172A] tracking-tight">Public Payment Portal</h1>
-                        <p className="text-slate-500 text-sm">Select an item below to verify your ID and make a payment.</p>
-                    </div>
-                    <div className="flex items-center gap-2 bg-slate-50 px-4 py-2 rounded-2xl border border-slate-200">
-                        <ShieldCheck size={18} className="text-slate-600" />
-                        <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">No Login Required</span>
-                    </div>
+        <section className="g-pad mx-auto w-full max-w-[640px] px-6 py-16">
+            {/* Header */}
+            <div className="mb-9 text-center">
+                <div
+                    className="mb-4 inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11.5px] font-bold uppercase tracking-[0.16em]"
+                    style={{ background: T.goldBadgeBg, color: T.goldText }}
+                >
+                    <ShieldCheck size={14} />
+                    Secure payments · No login required
                 </div>
-
-                {loading ? (
-                    <div className="flex flex-col items-center justify-center py-20">
-                        <Loader2 size={40} className="animate-spin text-[#EAB308]" />
-                    </div>
-                ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {dues.map((bill) => (
-                            <div key={bill.id} className="bg-white p-6 rounded-[2rem] border-2 border-slate-100 hover:border-[#EAB308] hover:shadow-xl transition-all relative overflow-hidden group flex flex-col">
-                                <div className="absolute top-0 right-0 p-4 transition-transform duration-500 opacity-5 group-hover:scale-110 text-[#EAB308]">
-                                    <Landmark size={100} />
-                                </div>
-
-                                <div className="flex justify-between items-start mb-6 relative z-10 columns-2 gap-2">
-                                    <div className="p-3 rounded-2xl bg-amber-50 text-amber-600 group-hover:bg-[#EAB308] group-hover:text-white transition-colors">
-                                        <Wallet size={24} />
-                                    </div>
-                                </div>
-
-                                <div className="relative z-10 flex-1">
-                                    <h3 className="font-black text-slate-900 text-xl uppercase tracking-tight mb-2 pr-2">
-                                        {bill.itemName} ({bill.year})
-                                    </h3>
-                                    <div className="flex items-baseline gap-1 mt-4">
-                                        <span className="text-xs font-bold text-slate-500 uppercase tracking-widest">FEE: GHS</span>
-                                        <span className="text-4xl font-black text-slate-900">{billPayable(bill).toFixed(2)}</span>
-                                    </div>
-                                    {bill.feeBearer === 'MEMBER' && billPayable(bill) !== Number(bill.amount) && (
-                                        <p className="text-[11px] font-semibold text-slate-400 mt-1">
-                                            GHS {Number(bill.amount).toFixed(2)} + processing fees
-                                        </p>
-                                    )}
-                                </div>
-
-                                <div className="mt-6 pt-6 border-t border-slate-100 relative z-10">
-                                    <button
-                                        onClick={() => openPaymentFlow(bill)}
-                                        className="w-full bg-[#0F172A] text-white py-3.5 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-slate-800 transition-all active:scale-95 shadow-md"
-                                    >
-                                        Pay Now <ChevronRight size={18} className="text-slate-400" />
-                                    </button>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                )}
+                <h1
+                    className="m-0 mb-3 text-[38px] font-semibold leading-[1.1] tracking-[-0.015em] max-[860px]:text-[30px]"
+                    style={{ ...serif, color: T.ink }}
+                >
+                    Pay your dues &amp; fees
+                </h1>
+                <p className="m-0 mx-auto max-w-[34em] text-[15.5px] leading-[1.65]" style={{ color: T.muted }}>
+                    Enter your index or reference number to see the bills that apply to
+                    you, then check out securely with mobile money or card via Paystack.
+                </p>
             </div>
 
-            {/* MASTER MODAL CONTAINER */}
-            {modalStep !== 'CLOSED' && selectedBill && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-                    <div className="bg-[#0F172A] w-full max-w-md rounded-[2.5rem] p-8 text-white shadow-2xl relative">
-                        <button onClick={closePaymentModal} disabled={isProcessing} className="absolute top-6 right-6 p-2 bg-white/5 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-50">
-                            <X size={20} />
+            {/* STEP 1: IDENTIFIER */}
+            {step === 'IDENTIFIER' && (
+                <div
+                    className="rounded-2xl border p-7 max-[860px]:p-5"
+                    style={{ background: T.card, borderColor: T.line }}
+                >
+                    <form onSubmit={verifyIdentifier}>
+                        <label htmlFor="pay-id" className={labelClass} style={{ color: T.faint }}>
+                            Index / reference number
+                        </label>
+                        <div className="flex gap-3 max-[560px]:flex-col">
+                            <input
+                                id="pay-id"
+                                required
+                                autoFocus
+                                className={`${inputClass} min-w-0 flex-1 font-mono max-[560px]:flex-none`}
+                                style={{ borderColor: T.lineStrong, color: T.ink }}
+                                placeholder="e.g. UEB050..."
+                                value={identifierInput}
+                                onChange={(e) => setIdentifierInput(e.target.value.toUpperCase())}
+                                autoComplete="off"
+                                spellCheck={false}
+                            />
+                            <button
+                                type="submit"
+                                disabled={isProcessing || !identifierInput.trim()}
+                                className="inline-flex h-12 flex-none items-center justify-center gap-2 rounded-[10px] px-6 text-[15px] font-semibold text-white transition-colors disabled:opacity-50"
+                                style={{ background: T.maroon }}
+                                onMouseEnter={(e) => (e.currentTarget.style.background = T.maroonDark)}
+                                onMouseLeave={(e) => (e.currentTarget.style.background = T.maroon)}
+                            >
+                                {isProcessing ? (
+                                    <>
+                                        <Loader2 size={17} className="animate-spin" />
+                                        Checking…
+                                    </>
+                                ) : (
+                                    'Continue'
+                                )}
+                            </button>
+                        </div>
+                        <p className="m-0 mt-3 text-[13px]" style={{ color: T.fainter }}>
+                            You&#39;ll see only the bills that apply to you — some bills are
+                            level-specific.
+                        </p>
+                    </form>
+                </div>
+            )}
+
+            {/* STEP 2: QUICK REGISTER (identifier unknown) */}
+            {step === 'REGISTER' && (
+                <div
+                    className="rounded-2xl border p-7 max-[860px]:p-5"
+                    style={{ background: T.card, borderColor: T.line }}
+                >
+                    <div className="mb-5">
+                        <div
+                            className="mb-2 inline-flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.16em]"
+                            style={{ color: T.goldText }}
+                        >
+                            <UserPlus size={15} />
+                            New member record
+                        </div>
+                        <p className="m-0 text-[14px] leading-[1.6]" style={{ color: T.body }}>
+                            <span className="font-mono font-semibold">{identifierInput}</span>{' '}
+                            isn&#39;t in our records yet. Provide your details so your payment
+                            is recorded under your name.
+                        </p>
+                    </div>
+
+                    <form onSubmit={handleRegistration} className="flex flex-col gap-4">
+                        <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1">
+                            <input
+                                placeholder="First name"
+                                required
+                                value={regForm.firstName}
+                                onChange={(e) => setRegForm({ ...regForm, firstName: e.target.value })}
+                                className={inputClass}
+                                style={{ borderColor: T.lineStrong, color: T.ink }}
+                            />
+                            <input
+                                placeholder="Last name"
+                                required
+                                value={regForm.lastName}
+                                onChange={(e) => setRegForm({ ...regForm, lastName: e.target.value })}
+                                className={inputClass}
+                                style={{ borderColor: T.lineStrong, color: T.ink }}
+                            />
+                        </div>
+                        <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1">
+                            <input
+                                type="tel"
+                                placeholder="Phone number"
+                                required
+                                value={regForm.phone}
+                                onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })}
+                                className={inputClass}
+                                style={{ borderColor: T.lineStrong, color: T.ink }}
+                            />
+                            <input
+                                placeholder="Level (e.g. 100)"
+                                required
+                                value={regForm.level}
+                                onChange={(e) => setRegForm({ ...regForm, level: e.target.value })}
+                                className={inputClass}
+                                style={{ borderColor: T.lineStrong, color: T.ink }}
+                            />
+                        </div>
+                        <input
+                            placeholder="Programme of study"
+                            required
+                            value={regForm.programme}
+                            onChange={(e) => setRegForm({ ...regForm, programme: e.target.value })}
+                            className={inputClass}
+                            style={{ borderColor: T.lineStrong, color: T.ink }}
+                        />
+                        <input
+                            type="email"
+                            placeholder="Email address (optional)"
+                            value={regForm.email}
+                            onChange={(e) => setRegForm({ ...regForm, email: e.target.value })}
+                            className={inputClass}
+                            style={{ borderColor: T.lineStrong, color: T.ink }}
+                        />
+
+                        <div className="mt-1 flex items-center justify-between gap-3">
+                            <button
+                                type="button"
+                                onClick={startOver}
+                                className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold hover:underline"
+                                style={{ color: T.faint }}
+                            >
+                                <ArrowLeft size={14} />
+                                Back
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={isProcessing}
+                                className="inline-flex h-12 items-center justify-center gap-2 rounded-[10px] px-6 text-[15px] font-semibold text-white transition-colors disabled:opacity-50"
+                                style={{ background: T.maroon }}
+                            >
+                                {isProcessing ? (
+                                    <Loader2 size={17} className="animate-spin" />
+                                ) : (
+                                    'Save & continue'
+                                )}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* STEP 3: APPLICABLE BILLS */}
+            {step === 'BILLS' && verifiedMember && (
+                <div
+                    className="overflow-hidden rounded-2xl border"
+                    style={{ background: T.card, borderColor: T.line }}
+                >
+                    <div className="p-7 pb-5 max-[860px]:p-5" style={{ background: T.tint }}>
+                        <div
+                            className="mb-2 text-[12px] font-bold uppercase tracking-[0.16em]"
+                            style={{ color: T.goldText }}
+                        >
+                            Paying as
+                        </div>
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <span className="text-[20px] font-bold" style={{ color: T.ink }}>
+                                {verifiedMember.firstName} {verifiedMember.lastName}
+                            </span>
+                            <span className="font-mono text-[13.5px]" style={{ color: T.faint }}>
+                                {verifiedMember.indexNumber || verifiedMember.referenceNumber}
+                                {memberLevel && ` · Level ${memberLevel}`}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div className="p-7 pt-5 max-[860px]:p-5">
+                        {loadingBills ? (
+                            <div className="flex justify-center py-8">
+                                <Loader2 size={28} className="animate-spin" style={{ color: T.maroon }} />
+                            </div>
+                        ) : applicableBills.length > 0 ? (
+                            <>
+                                <div
+                                    className="mb-3 text-[11.5px] font-bold uppercase tracking-[0.14em]"
+                                    style={{ color: T.fainter }}
+                                >
+                                    Select a bill to pay
+                                </div>
+                                <div className="flex flex-col gap-2.5">
+                                    {applicableBills.map((bill) => {
+                                        const paid = paidToward(bill);
+                                        const settled = isSettled(bill);
+                                        return (
+                                            <button
+                                                key={bill.id}
+                                                type="button"
+                                                onClick={() => selectBill(bill)}
+                                                disabled={settled}
+                                                className="group flex items-center justify-between gap-3 rounded-[12px] border px-4 py-3.5 text-left transition-colors hover:border-[#6E1423] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-[inherit]"
+                                                style={{ borderColor: T.lineStrong }}
+                                            >
+                                                <span>
+                                                    <span className="block text-[15px] font-semibold" style={{ color: T.inkCard }}>
+                                                        {bill.itemName}
+                                                    </span>
+                                                    <span className="block text-[13px]" style={{ color: T.fainter }}>
+                                                        {bill.year} · {formatAmount(billPayable(bill))}
+                                                        {bill.feeBearer === 'MEMBER' &&
+                                                            billPayable(bill) !== Number(bill.amount) && (
+                                                                <> ({formatAmount(bill.amount)} + processing fees)</>
+                                                            )}
+                                                    </span>
+                                                </span>
+                                                {settled ? (
+                                                    <span
+                                                        className="inline-flex flex-none items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-bold uppercase tracking-[0.1em]"
+                                                        style={{ background: T.graduateBg, color: T.graduateText }}
+                                                    >
+                                                        <CheckCircle2 size={12} />
+                                                        Paid
+                                                    </span>
+                                                ) : (
+                                                    <span className="inline-flex flex-none items-center gap-2">
+                                                        {paid !== null &&
+                                                            (paid > 0 ? (
+                                                                <span
+                                                                    className="rounded-full px-2.5 py-1 text-[11.5px] font-bold"
+                                                                    style={{ background: T.goldBadgeBg, color: T.goldText }}
+                                                                >
+                                                                    {formatAmount(balanceFor(bill))} left
+                                                                </span>
+                                                            ) : (
+                                                                <span
+                                                                    className="rounded-full px-2.5 py-1 text-[11.5px] font-bold uppercase tracking-[0.1em]"
+                                                                    style={{ background: T.grantBg, color: T.grantText }}
+                                                                >
+                                                                    Not paid
+                                                                </span>
+                                                            ))}
+                                                        <ChevronRight
+                                                            size={17}
+                                                            className="transition-transform group-hover:translate-x-0.5"
+                                                            style={{ color: T.maroon }}
+                                                        />
+                                                    </span>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </>
+                        ) : (
+                            <p className="m-0 text-[14.5px] leading-[1.65]" style={{ color: T.body }}>
+                                No active bills apply to you right now.
+                            </p>
+                        )}
+                    </div>
+
+                    <div
+                        className="flex items-center justify-between border-t px-7 py-4 max-[860px]:px-5"
+                        style={{ borderColor: T.lineSoft }}
+                    >
+                        <button
+                            type="button"
+                            onClick={startOver}
+                            className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold hover:underline"
+                            style={{ color: T.faint }}
+                        >
+                            <ArrowLeft size={14} />
+                            Not you? Start over
                         </button>
-
-                        {/* STEP 1: IDENTIFIER */}
-                        {modalStep === 'IDENTIFIER' && (
-                            <form onSubmit={verifyIdentifier} className="space-y-6 animate-in slide-in-from-right-4">
-                                <div>
-                                    <h3 className="font-bold text-xl mb-1">Verify Identity</h3>
-                                    <p className="text-slate-400 text-sm">Enter your Index or Reference Number to calculate your balance.</p>
-                                </div>
-
-                                <div>
-                                    <label className="text-slate-400 font-bold text-xs uppercase tracking-widest block mb-2">Index / Reference Number</label>
-                                    <div className="relative">
-                                        <Fingerprint className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-                                        <input
-                                            type="text" required autoFocus
-                                            value={identifierInput}
-                                            // Force it to uppercase in React's memory right as they type!
-                                            onChange={(e) => setIdentifierInput(e.target.value.toUpperCase())}
-                                            className="w-full bg-slate-900 border border-white/10 rounded-xl pl-12 pr-4 py-4 text-lg font-bold text-white focus:border-[#EAB308] focus:ring-1 focus:ring-[#EAB308] outline-none transition-all uppercase"
-                                            placeholder="e.g. UEB050..."
-                                        />
-                                    </div>
-                                </div>
-
-                                <button type="submit" disabled={isProcessing || !identifierInput} className="w-full bg-[#EAB308] text-[#0F172A] py-4 rounded-xl font-black flex items-center justify-center gap-2 hover:scale-[1.02] transition-transform disabled:opacity-50">
-                                    {isProcessing ? <Loader2 className="animate-spin" /> : 'Continue'}
-                                </button>
-                            </form>
-                        )}
-
-                        {/* STEP 2: REGISTER QUICK PROFILE (Updated with Mandatory Fields) */}
-                        {modalStep === 'REGISTER' && (
-                            <form onSubmit={handleRegistration} className="space-y-4 animate-in slide-in-from-right-4">
-                                <div>
-                                    <div className="flex items-center gap-2 mb-1 text-[#EAB308]">
-                                        <UserPlus size={20} />
-                                        <h3 className="font-bold text-xl">New Member Record</h3>
-                                    </div>
-                                    <p className="text-slate-400 text-xs">ID <strong className="text-white">{identifierInput}</strong> not found. Provide details to record your payment.</p>
-                                </div>
-
-                                {/* Names */}
-                                <div className="grid grid-cols-2 gap-3">
-                                    <input placeholder="First Name" required value={regForm.firstName} onChange={e=>setRegForm({...regForm, firstName: e.target.value})} className="bg-slate-900 border border-white/10 rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-[#EAB308]" />
-                                    <input placeholder="Last Name" required value={regForm.lastName} onChange={e=>setRegForm({...regForm, lastName: e.target.value})} className="bg-slate-900 border border-white/10 rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-[#EAB308]" />
-                                </div>
-
-                                {/* Phone and Level - Both Mandatory */}
-                                <div className="grid grid-cols-2 gap-3">
-                                    <input type="tel" placeholder="Phone Number" required value={regForm.phone} onChange={e=>setRegForm({...regForm, phone: e.target.value})} className="bg-slate-900 border border-white/10 rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-[#EAB308]" />
-                                    <input placeholder="Level (e.g. 100)" required value={regForm.level} onChange={e=>setRegForm({...regForm, level: e.target.value})} className="bg-slate-900 border border-white/10 rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-[#EAB308]" />
-                                </div>
-
-                                {/* Programme - Mandatory */}
-                                <input placeholder="Programme of Study" required value={regForm.programme} onChange={e=>setRegForm({...regForm, programme: e.target.value})} className="w-full bg-slate-900 border border-white/10 rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-[#EAB308]" />
-
-                                {/* Email - Optional */}
-                                <input type="email" placeholder="Email Address (Optional)" value={regForm.email} onChange={e=>setRegForm({...regForm, email: e.target.value})} className="w-full bg-slate-900 border border-white/10 rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-[#EAB308]" />
-
-                                <button type="submit" disabled={isProcessing} className="w-full bg-[#EAB308] text-[#0F172A] py-3.5 rounded-xl font-black flex justify-center mt-4 hover:scale-[1.02]">
-                                    {isProcessing ? <Loader2 className="animate-spin" /> : 'Save & Continue'}
-                                </button>
-                            </form>
-                        )}
-
-                        {/* STEP 3: CONFIRM & PAY */}
-                        {modalStep === 'CONFIRM_AMOUNT' && verifiedMember && (
-                            <form onSubmit={handlePayment} className="space-y-6 animate-in slide-in-from-right-4">
-                                <h3 className="font-bold text-xl pr-8">Complete Payment</h3>
-
-                                <div className="bg-white/5 p-4 rounded-xl border border-white/10 space-y-2">
-                                    <div className="flex justify-between text-xs text-slate-400">
-                                        <span>Paying As:</span>
-                                        <span className="font-bold text-white">{verifiedMember.firstName} {verifiedMember.lastName}</span>
-                                    </div>
-                                    <div className="flex justify-between text-xs text-slate-400">
-                                        <span>Item:</span>
-                                        <span className="font-bold text-white text-right">{selectedBill.itemName}</span>
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className="text-slate-400 font-bold text-xs uppercase block mb-2">Amount to Pay (GHS)</label>
-                                    <div className="relative">
-                                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[#EAB308] font-black text-xl">GH¢</span>
-                                        <input
-                                            type="number" min="1" max={calculatedBalance} step="0.01" required
-                                            value={payAmount} onChange={(e) => setPayAmount(e.target.value)}
-                                            className="w-full bg-slate-900 border border-white/10 rounded-xl pl-14 pr-4 py-4 text-2xl font-black text-white focus:border-[#EAB308] outline-none"
-                                        />
-                                    </div>
-                                    <p className="text-xs text-slate-500 font-medium text-right mt-2 flex justify-between">
-                                        <span className="text-blue-400 cursor-pointer" onClick={() => setPayAmount(String(calculatedBalance))}>Pay Full</span>
-                                        <span>Max Balance: GHS {calculatedBalance.toFixed(2)}</span>
-                                    </p>
-                                </div>
-
-                                <button type="submit" disabled={isProcessing || Number(payAmount) <= 0 || Number(payAmount) > calculatedBalance} className="w-full bg-[#EAB308] text-[#0F172A] py-4 rounded-xl font-black flex items-center justify-center gap-2 hover:scale-[1.02] transition-transform shadow-lg shadow-yellow-500/20 disabled:opacity-50">
-                                    {isProcessing ? <Loader2 className="animate-spin" size={20} /> : <Smartphone size={20} />}
-                                    {isProcessing ? 'INITIALIZING...' : 'SECURE CHECKOUT'}
-                                </button>
-                            </form>
-                        )}
-
                     </div>
                 </div>
             )}
-        </div>
+
+            {/* STEP 4: CONFIRM & PAY */}
+            {step === 'AMOUNT' && verifiedMember && selectedBill && (
+                <div
+                    className="rounded-2xl border p-7 max-[860px]:p-5"
+                    style={{ background: T.card, borderColor: T.line }}
+                >
+                    <h2 className="m-0 mb-5 text-[22px] font-semibold" style={{ ...serif, color: T.ink }}>
+                        Complete payment
+                    </h2>
+
+                    <div
+                        className="mb-5 rounded-[12px] border px-4 py-3 text-[13.5px]"
+                        style={{ borderColor: T.lineSoft, background: T.tint, color: T.body }}
+                    >
+                        <div className="flex justify-between gap-3 py-1">
+                            <span style={{ color: T.fainter }}>Paying as</span>
+                            <span className="font-semibold" style={{ color: T.inkCard }}>
+                                {verifiedMember.firstName} {verifiedMember.lastName}
+                            </span>
+                        </div>
+                        <div className="flex justify-between gap-3 py-1">
+                            <span style={{ color: T.fainter }}>Bill</span>
+                            <span className="text-right font-semibold" style={{ color: T.inkCard }}>
+                                {selectedBill.itemName} · {selectedBill.year}
+                            </span>
+                        </div>
+                    </div>
+
+                    <form onSubmit={handlePayment}>
+                        <label htmlFor="pay-amount" className={labelClass} style={{ color: T.faint }}>
+                            Amount to pay (GH¢)
+                        </label>
+                        <input
+                            id="pay-amount"
+                            type="number"
+                            min="1"
+                            max={calculatedBalance}
+                            step="0.01"
+                            required
+                            value={payAmount}
+                            onChange={(e) => setPayAmount(e.target.value)}
+                            className={`${inputClass} text-[20px] font-bold`}
+                            style={{ borderColor: T.lineStrong, color: T.ink }}
+                        />
+                        <div className="mt-2 flex justify-between text-[13px]">
+                            <button
+                                type="button"
+                                onClick={() => setPayAmount(String(calculatedBalance))}
+                                className="font-semibold hover:underline"
+                                style={{ color: T.maroon }}
+                            >
+                                Pay full amount
+                            </button>
+                            <span style={{ color: T.fainter }}>
+                                Maximum: {formatAmount(calculatedBalance)}
+                            </span>
+                        </div>
+
+                        <button
+                            type="submit"
+                            disabled={
+                                isProcessing ||
+                                Number(payAmount) <= 0 ||
+                                Number(payAmount) > calculatedBalance
+                            }
+                            className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-[10px] text-[15px] font-semibold text-white transition-colors disabled:opacity-50"
+                            style={{ background: T.maroon }}
+                            onMouseEnter={(e) => (e.currentTarget.style.background = T.maroonDark)}
+                            onMouseLeave={(e) => (e.currentTarget.style.background = T.maroon)}
+                        >
+                            {isProcessing ? (
+                                <>
+                                    <Loader2 size={18} className="animate-spin" />
+                                    Initializing…
+                                </>
+                            ) : (
+                                <>
+                                    <Smartphone size={18} />
+                                    Secure checkout
+                                </>
+                            )}
+                        </button>
+
+                        <div className="mt-4 flex items-center justify-between">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setStep('BILLS');
+                                    setFlowError(null);
+                                }}
+                                className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold hover:underline"
+                                style={{ color: T.faint }}
+                            >
+                                <ArrowLeft size={14} />
+                                Back to bills
+                            </button>
+                            <span className="text-[12.5px]" style={{ color: T.fainter }}>
+                                Mobile money &amp; card via Paystack
+                            </span>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {flowError && (
+                <div
+                    className="mt-4 rounded-[12px] border px-4 py-3 text-[14px] leading-[1.55]"
+                    style={{ background: T.grantBg, borderColor: T.line, color: T.grantText }}
+                >
+                    {flowError}
+                </div>
+            )}
+        </section>
     );
 };
 
