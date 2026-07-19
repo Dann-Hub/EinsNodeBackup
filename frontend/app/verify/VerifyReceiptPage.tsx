@@ -454,7 +454,7 @@ export default function VerifyReceiptPage() {
             >
                 {/* Mode tabs */}
                 <div
-                    className="mb-6 inline-flex rounded-full border p-1"
+                    className="mb-6 inline-flex rounded-full border p-1 max-[560px]:flex max-[560px]:w-full"
                     style={{ borderColor: T.lineStrong, background: T.tint }}
                 >
                     {modeTabs.map((tab) => (
@@ -466,7 +466,7 @@ export default function VerifyReceiptPage() {
                                 stopScanning();
                                 setScanError(null);
                             }}
-                            className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-semibold transition-colors"
+                            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-[13px] font-semibold transition-colors max-[560px]:flex-1 max-[560px]:justify-center max-[560px]:px-2 max-[560px]:text-[12px]"
                             style={
                                 mode === tab.id
                                     ? { background: T.maroon, color: '#fff' }
@@ -496,7 +496,7 @@ export default function VerifyReceiptPage() {
                         <div className="flex gap-3 max-[560px]:flex-col">
                             <input
                                 id="receipt-no"
-                                className="h-12 min-w-0 flex-1 rounded-[10px] border bg-white px-4 font-mono text-[16px] tracking-[0.06em] outline-none transition-shadow focus:border-[#6E1423] focus:ring-4 focus:ring-[#6E1423]/10"
+                                className="h-12 min-w-0 flex-1 rounded-[10px] border bg-white px-4 font-mono text-[16px] tracking-[0.06em] outline-none transition-shadow focus:border-[#6E1423] focus:ring-4 focus:ring-[#6E1423]/10 max-[560px]:flex-none"
                                 style={{ borderColor: T.lineStrong, color: T.ink }}
                                 placeholder="RCT-000-000"
                                 value={receiptNo}
@@ -584,7 +584,7 @@ export default function VerifyReceiptPage() {
                         <div className="flex gap-3 max-[560px]:flex-col">
                             <input
                                 id="member-id"
-                                className="h-12 min-w-0 flex-1 rounded-[10px] border bg-white px-4 font-mono text-[15px] outline-none transition-shadow focus:border-[#6E1423] focus:ring-4 focus:ring-[#6E1423]/10"
+                                className="h-12 min-w-0 flex-1 rounded-[10px] border bg-white px-4 font-mono text-[15px] outline-none transition-shadow focus:border-[#6E1423] focus:ring-4 focus:ring-[#6E1423]/10 max-[560px]:flex-none"
                                 style={{ borderColor: T.lineStrong, color: T.ink }}
                                 placeholder="e.g. UE20250001"
                                 value={memberId}
