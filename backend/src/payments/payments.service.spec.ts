@@ -329,6 +329,163 @@ describe('PaymentsService', () => {
     });
   });
 
+  describe('verifyMemberPayment', () => {
+    const memberRecord = {
+      id: 'member-1',
+      firstName: 'Ama',
+      otherNames: null,
+      lastName: 'Mensah',
+      indexNumber: 'UE123456',
+      referenceNumber: null,
+    };
+
+    it('reports FULL when payments cover the configured bill amount', async () => {
+      prisma.member.findFirst.mockResolvedValue(memberRecord);
+      prisma.billConfiguration.findFirst.mockResolvedValue({
+        itemName: 'Dues',
+        year: '2025/2026',
+        amount: 50,
+      });
+      prisma.payment.findMany.mockResolvedValue([
+        {
+          receiptNumber: 'RCT-1',
+          amount: 30,
+          paymentDate: new Date(),
+          paymentMethod: 'CASH',
+        },
+        {
+          receiptNumber: 'RCT-2',
+          amount: 20,
+          paymentDate: new Date(),
+          paymentMethod: 'CASH',
+        },
+      ]);
+
+      const result = await service.verifyMemberPayment(
+        'UE123456',
+        'dues',
+        '2025/2026',
+      );
+
+      expect(result).toMatchObject({
+        found: true,
+        member: 'Ama Mensah',
+        identifier: 'UE123456',
+        billAmount: 50,
+        totalPaid: 50,
+        status: 'FULL',
+      });
+      // Matching must be case-insensitive like payment recording is.
+      expect(prisma.payment.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            paymentType: { equals: 'dues', mode: 'insensitive' },
+          }),
+        }),
+      );
+    });
+
+    it('reports PARTIAL when payments fall short of the bill amount', async () => {
+      prisma.member.findFirst.mockResolvedValue(memberRecord);
+      prisma.billConfiguration.findFirst.mockResolvedValue({
+        itemName: 'Dues',
+        year: '2025/2026',
+        amount: 50,
+      });
+      prisma.payment.findMany.mockResolvedValue([
+        {
+          receiptNumber: 'RCT-1',
+          amount: 20,
+          paymentDate: new Date(),
+          paymentMethod: 'CASH',
+        },
+      ]);
+
+      const result = await service.verifyMemberPayment(
+        'UE123456',
+        'Dues',
+        '2025/2026',
+      );
+
+      expect(result).toMatchObject({ status: 'PARTIAL', totalPaid: 20 });
+    });
+
+    it('reports NONE with the bill amount when no payments exist', async () => {
+      prisma.member.findFirst.mockResolvedValue(memberRecord);
+      prisma.billConfiguration.findFirst.mockResolvedValue({
+        itemName: 'Dues',
+        year: '2025/2026',
+        amount: 50,
+      });
+      prisma.payment.findMany.mockResolvedValue([]);
+
+      const result = await service.verifyMemberPayment(
+        'UE123456',
+        'Dues',
+        '2025/2026',
+      );
+
+      expect(result).toMatchObject({
+        status: 'NONE',
+        totalPaid: 0,
+        billAmount: 50,
+      });
+    });
+
+    it('returns found: false for an unknown identifier without touching payments', async () => {
+      prisma.member.findFirst.mockResolvedValue(null);
+
+      const result = await service.verifyMemberPayment(
+        'NOPE',
+        'Dues',
+        '2025/2026',
+      );
+
+      expect(result).toEqual({ found: false });
+      expect(prisma.payment.findMany).not.toHaveBeenCalled();
+    });
+
+    it('without a bill, lists only active bills applicable to the member’s level', async () => {
+      prisma.member.findFirst.mockResolvedValue({
+        ...memberRecord,
+        level: '200',
+      });
+      prisma.billConfiguration.findMany.mockResolvedValue([
+        { id: 'b1', itemName: 'Dues', year: '2025/2026', amount: 50, levels: [] },
+        { id: 'b2', itemName: 'Fresher Pack', year: '2025/2026', amount: 30, levels: ['100'] },
+        { id: 'b3', itemName: 'Final Year Levy', year: '2025/2026', amount: 20, levels: ['400', '200'] },
+      ]);
+
+      const result = (await service.verifyMemberPayment('UE123456')) as {
+        found: boolean;
+        member?: string;
+        bills?: { id: string }[];
+      };
+
+      expect(result).toMatchObject({ found: true, member: 'Ama Mensah' });
+      expect(result.bills?.map((b) => b.id)).toEqual(['b1', 'b3']);
+      // The levels targeting itself is not exposed publicly.
+      expect(result.bills?.[0]).not.toHaveProperty('levels');
+    });
+
+    it('without a bill and no recorded level, lists every active bill', async () => {
+      prisma.member.findFirst.mockResolvedValue({
+        ...memberRecord,
+        level: null,
+      });
+      prisma.billConfiguration.findMany.mockResolvedValue([
+        { id: 'b1', itemName: 'Dues', year: '2025/2026', amount: 50, levels: [] },
+        { id: 'b2', itemName: 'Fresher Pack', year: '2025/2026', amount: 30, levels: ['100'] },
+      ]);
+
+      const result = (await service.verifyMemberPayment('UE123456')) as {
+        bills?: { id: string }[];
+      };
+
+      expect(result.bills?.map((b) => b.id)).toEqual(['b1', 'b2']);
+    });
+  });
+
   describe('processBulkUpload', () => {
     const buildWorkbookBuffer = async (rows: unknown[][]) => {
       const workbook = new Workbook();

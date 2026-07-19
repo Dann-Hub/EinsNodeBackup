@@ -1,5 +1,10 @@
+import PublicShell from '@/components/PublicShell';
 import VerifyReceiptPage from './VerifyReceiptPage';
 
 export default function VerifyRoute() {
-    return <VerifyReceiptPage />;
+    return (
+        <PublicShell>
+            <VerifyReceiptPage />
+        </PublicShell>
+    );
 }

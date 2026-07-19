@@ -1280,6 +1280,113 @@ export class PaymentsService {
     };
   }
 
+  // Public member/bill verification behind the /verify page's search mode.
+  // Reveals only the member's name, which bills apply to them, and whether a
+  // selected bill is settled — the name is already public via
+  // GET /members/:identifier, and settlement status via the initialize
+  // endpoint's settled-bill rejection.
+  //
+  // Without paymentType/academicYear it resolves the member and lists the
+  // active bills applicable to them (BillConfiguration.levels vs
+  // Member.level); with both, it reports that bill's settlement status.
+  async verifyMemberPayment(
+    identifier: string,
+    paymentType?: string,
+    academicYear?: string,
+  ) {
+    const cleanId = identifier.trim();
+    const member = await this.prisma.member.findFirst({
+      where: {
+        OR: [{ indexNumber: cleanId }, { referenceNumber: cleanId }],
+      },
+    });
+
+    if (!member) {
+      return { found: false as const };
+    }
+
+    const fullName = [member.firstName, member.otherNames, member.lastName]
+      .filter(Boolean)
+      .join(' ');
+
+    if (!paymentType || !academicYear) {
+      const activeBills = await this.prisma.billConfiguration.findMany({
+        where: { isActive: true },
+        orderBy: [{ year: 'desc' }, { itemName: 'asc' }],
+        select: {
+          id: true,
+          itemName: true,
+          year: true,
+          amount: true,
+          levels: true,
+        },
+      });
+      // A member without a recorded level can't be ruled out of any bill.
+      const applicable = activeBills.filter(
+        (bill) =>
+          bill.levels.length === 0 ||
+          !member.level ||
+          bill.levels.includes(member.level),
+      );
+
+      return {
+        found: true as const,
+        member: fullName,
+        identifier: member.indexNumber || member.referenceNumber,
+        bills: applicable.map(({ levels: _levels, ...bill }) => ({
+          ...bill,
+          amount: bill.amount === null ? null : Number(bill.amount),
+        })),
+      };
+    }
+
+    // Trimmed + case-insensitive on both fields, matching how payments are
+    // validated against BillConfiguration at record time (getExpectedAmount).
+    const bill = await this.prisma.billConfiguration.findFirst({
+      where: {
+        itemName: { equals: paymentType.trim(), mode: 'insensitive' },
+        year: { equals: academicYear.trim(), mode: 'insensitive' },
+      },
+    });
+
+    const payments = await this.prisma.payment.findMany({
+      where: {
+        memberId: member.id,
+        paymentType: { equals: paymentType.trim(), mode: 'insensitive' },
+        academicYear: { equals: academicYear.trim(), mode: 'insensitive' },
+      },
+      orderBy: { paymentDate: 'desc' },
+      select: {
+        receiptNumber: true,
+        amount: true,
+        paymentDate: true,
+        paymentMethod: true,
+      },
+    });
+
+    const totalPaid = payments.reduce((sum, p) => sum + Number(p.amount), 0);
+    const billAmount =
+      bill && bill.amount !== null ? Number(bill.amount) : null;
+    const status: 'FULL' | 'PARTIAL' | 'NONE' =
+      payments.length === 0
+        ? 'NONE'
+        : billAmount !== null && totalPaid >= billAmount
+          ? 'FULL'
+          : 'PARTIAL';
+
+    return {
+      found: true as const,
+      member: fullName,
+      identifier: member.indexNumber || member.referenceNumber,
+      paymentType: bill?.itemName ?? paymentType.trim(),
+      academicYear: bill?.year ?? academicYear.trim(),
+      billAmount,
+      totalPaid,
+      status,
+      payments,
+    };
+  }
+
   // payments.service.ts
   async findDebtors(filters: {
     academicYear: string;
@@ -1499,7 +1606,9 @@ export class PaymentsService {
                 // Association-bears-fees keeps each account's own commission
                 // economics: the platform retains percentageCharge% of the
                 // slice, exactly like a single-account percentage split.
-                (memberBearsFees ? 1 : 1 - s.paymentAccount.percentageCharge / 100) *
+                (memberBearsFees
+                  ? 1
+                  : 1 - s.paymentAccount.percentageCharge / 100) *
                 100,
             ),
           })),

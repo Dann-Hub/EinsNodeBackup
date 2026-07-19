@@ -89,6 +89,35 @@ export class PaymentsController {
     return this.paymentsService.verifyReceipt(receiptNumber);
   }
 
+  // PUBLIC: the /verify page's search-by-member mode. Without query params it
+  // resolves the member and lists the bills applicable to them; with
+  // paymentType+academicYear it reports that bill's settlement status.
+  // Discloses nothing the public surface doesn't already (name via
+  // GET /members/:identifier, settlement via the initialize endpoint's
+  // settled-bill rejection), and identifiers are a walkable space, so it gets
+  // the same throttle as receipt verification.
+  @Public()
+  @Get('verify-member/:identifier')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async verifyMemberPayment(
+    @Param('identifier') identifier: string,
+    @Query('paymentType') paymentType?: string,
+    @Query('academicYear') academicYear?: string,
+  ) {
+    // Both-or-neither: one filter on its own can't identify a bill.
+    if (!!paymentType?.trim() !== !!academicYear?.trim()) {
+      throw new BadRequestException(
+        'paymentType and academicYear must be provided together',
+      );
+    }
+    return this.paymentsService.verifyMemberPayment(
+      identifier,
+      paymentType?.trim() || undefined,
+      academicYear?.trim() || undefined,
+    );
+  }
+
   /**
    * REFACTORED: Now accepts both filters (to export search results)
    * and the specific exportType (debtors, none, etc.)
