@@ -342,7 +342,7 @@ export default function ExecutivesPage() {
                                 {current.map((t) => (
                                     <tr key={t.id} className="border-t border-line-soft hover:bg-panel-alt/60 transition-colors">
                                         <td className="px-6 py-4 text-sm font-semibold text-ink">{memberName(t)}</td>
-                                        <td className="px-6 py-4 text-[13px] text-ink-muted">{memberIdent(t)}</td>
+                                        <td className="px-6 py-4 text-[13px] uppercase text-ink-muted">{memberIdent(t)}</td>
                                         <td className="px-6 py-4">
                                             <span className="inline-flex items-center gap-1.5 rounded bg-badge-amber-bg px-2.5 py-1 text-[11px] font-bold uppercase text-badge-amber-text">
                                                 <Award size={12} /> {t.position.title}
