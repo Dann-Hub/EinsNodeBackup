@@ -37,7 +37,10 @@ export class ExecutivesService {
           { id: identifier },
           {
             member: {
-              OR: [{ indexNumber: identifier }, { referenceNumber: identifier }],
+              OR: [
+                { indexNumber: identifier },
+                { referenceNumber: identifier },
+              ],
             },
           },
         ],
@@ -217,7 +220,11 @@ export class ExecutivesService {
   // Self-service: a current executive editing the social links on their own
   // public executive card. The links live on the term row, and someone
   // holding two positions is still one person — update every current term.
-  async updateMySocials(actor: AuthUser, dto: UpdateMySocialsDto, req?: Request) {
+  async updateMySocials(
+    actor: AuthUser,
+    dto: UpdateMySocialsDto,
+    req?: Request,
+  ) {
     const user = await this.prisma.user.findUnique({
       where: { id: actor.id },
       select: { memberId: true },
@@ -237,7 +244,8 @@ export class ExecutivesService {
     }
 
     const data: { linkedinUrl?: string | null; xUrl?: string | null } = {};
-    if (dto.linkedinUrl !== undefined) data.linkedinUrl = dto.linkedinUrl || null;
+    if (dto.linkedinUrl !== undefined)
+      data.linkedinUrl = dto.linkedinUrl || null;
     if (dto.xUrl !== undefined) data.xUrl = dto.xUrl || null;
     if (Object.keys(data).length === 0) return terms;
 
@@ -261,8 +269,16 @@ export class ExecutivesService {
         terms[0].id,
         `${firstName} ${lastName} updated their executive social links`,
         {
-          before: terms.map(({ id, linkedinUrl, xUrl }) => ({ id, linkedinUrl, xUrl })),
-          after: updated.map(({ id, linkedinUrl, xUrl }) => ({ id, linkedinUrl, xUrl })),
+          before: terms.map(({ id, linkedinUrl, xUrl }) => ({
+            id,
+            linkedinUrl,
+            xUrl,
+          })),
+          after: updated.map(({ id, linkedinUrl, xUrl }) => ({
+            id,
+            linkedinUrl,
+            xUrl,
+          })),
         },
         req,
       )
@@ -309,7 +325,8 @@ export class ExecutivesService {
     };
     if (dto.startDate) updateData.startDate = new Date(dto.startDate);
     if (dto.endDate) updateData.endDate = new Date(dto.endDate);
-    if (dto.linkedinUrl !== undefined) updateData.linkedinUrl = dto.linkedinUrl || null;
+    if (dto.linkedinUrl !== undefined)
+      updateData.linkedinUrl = dto.linkedinUrl || null;
     if (dto.xUrl !== undefined) updateData.xUrl = dto.xUrl || null;
 
     // 3. Update using the secure UUID
