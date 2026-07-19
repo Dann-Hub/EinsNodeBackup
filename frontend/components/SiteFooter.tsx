@@ -105,7 +105,7 @@ export default function SiteFooter() {
               href="https://www.zeneins.com/"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 align-middle hover:text-white"
+              className="whitespace-nowrap hover:text-white"
               style={{ color: 'rgba(255,255,255,0.72)' }}
             >
               <Image
@@ -113,7 +113,7 @@ export default function SiteFooter() {
                 alt=""
                 width={14}
                 height={14}
-                className="inline-block rounded-[3px]"
+                className="mr-1 inline-block align-[-3px] rounded-[3px]"
               />
               Zeneins
             </a>
