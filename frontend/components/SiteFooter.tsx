@@ -99,7 +99,18 @@ export default function SiteFooter() {
           className="g-pad g-footer mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-5 px-10 py-[22px] text-[13.5px]"
           style={{ color: T.onMaroonFaint }}
         >
-          <span>© 2026 Ghana Engineering Students&#39; Association</span>
+          <span>
+            © 2026 Ghana Engineering Students&#39; Association · Developed by{' '}
+            <a
+              href="https://www.zeneins.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-white"
+              style={{ color: 'rgba(255,255,255,0.72)' }}
+            >
+              Zeneins
+            </a>
+          </span>
           <div className="flex gap-[26px]">
             <Link href="#" className="hover:text-white" style={{ color: 'rgba(255,255,255,0.72)' }}>
               Contact
