@@ -113,7 +113,7 @@ export default function SiteFooter() {
                 alt=""
                 width={14}
                 height={14}
-                className="mr-1 inline-block align-[-3px] rounded-[3px]"
+                className="mr-1 inline-block align-[-2px] rounded-[3px]"
               />
               Zeneins
             </a>
