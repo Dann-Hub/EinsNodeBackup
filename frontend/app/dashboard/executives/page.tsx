@@ -238,7 +238,7 @@ export default function ExecutivesPage() {
                         <span className="text-[11px] font-bold uppercase tracking-wider text-ink-faint">Member index / reference no.</span>
                         <input
                             value={identifier}
-                            onChange={(e) => setIdentifier(e.target.value)}
+                            onChange={(e) => setIdentifier(e.target.value.toUpperCase())}
                             placeholder="e.g. UEB0912321"
                             required
                             className="mt-1.5 w-full bg-card border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all"

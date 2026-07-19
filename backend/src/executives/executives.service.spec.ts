@@ -138,6 +138,31 @@ describe('ExecutivesService', () => {
       );
     });
 
+    it('resolves the member identifier case-insensitively, trimmed', async () => {
+      prisma.member.findFirst.mockResolvedValue(member);
+      prisma.position.findUnique.mockResolvedValue({
+        title: 'President',
+        permissions: [],
+      });
+      prisma.executive.findFirst.mockResolvedValue(null);
+      prisma.executive.create.mockResolvedValue({
+        id: 'ex-1',
+        member,
+        position: { title: 'President' },
+      });
+
+      await service.create({ ...dto, memberIdentifier: ' ue123456 ' }, patron);
+
+      expect(prisma.member.findFirst).toHaveBeenCalledWith({
+        where: {
+          OR: [
+            { indexNumber: { equals: 'ue123456', mode: 'insensitive' } },
+            { referenceNumber: { equals: 'ue123456', mode: 'insensitive' } },
+          ],
+        },
+      });
+    });
+
     it('404s for an unknown position', async () => {
       prisma.member.findFirst.mockResolvedValue(member);
       prisma.position.findUnique.mockResolvedValue(null);

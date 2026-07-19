@@ -31,6 +31,10 @@ export class ExecutivesService {
   // which is the only way to address one specific PAST term of a member
   // who has held several.
   private async getExecutiveByIdentifier(identifier: string) {
+    // Student identifiers match case-insensitively (the Excel import only
+    // trims, so stored casing isn't guaranteed); the term-row id arm stays
+    // exact — it's a UUID.
+    const cleanIdentifier = identifier.trim();
     const executive = await this.prisma.executive.findFirst({
       where: {
         OR: [
@@ -38,8 +42,8 @@ export class ExecutivesService {
           {
             member: {
               OR: [
-                { indexNumber: identifier },
-                { referenceNumber: identifier },
+                { indexNumber: { equals: cleanIdentifier, mode: 'insensitive' } },
+                { referenceNumber: { equals: cleanIdentifier, mode: 'insensitive' } },
               ],
             },
           },
@@ -80,12 +84,13 @@ export class ExecutivesService {
   }
 
   async create(dto: CreateExecutiveDto, actor?: AuthUser, req?: Request) {
-    // 1. Resolve the member
+    // 1. Resolve the member (identifier casing shouldn't matter)
+    const memberIdentifier = dto.memberIdentifier.trim();
     const member = await this.prisma.member.findFirst({
       where: {
         OR: [
-          { indexNumber: dto.memberIdentifier },
-          { referenceNumber: dto.memberIdentifier },
+          { indexNumber: { equals: memberIdentifier, mode: 'insensitive' } },
+          { referenceNumber: { equals: memberIdentifier, mode: 'insensitive' } },
         ],
       },
     });
