@@ -15,6 +15,7 @@ const portalLinks = [
   { href: '/login', label: 'Sign in' },
   { href: '/register', label: 'Become a member' },
   { href: '/pay', label: 'Pay dues' },
+  { href: '/verify', label: 'Verify receipt' },
 ];
 
 // The installed lucide-react has no brand icons, so socials render as text links.
