@@ -1,6 +1,7 @@
 "use client";
 
 import React, {useState} from 'react';
+import Image from 'next/image';
 import {motion, AnimatePresence} from 'framer-motion';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {IconProp} from '@fortawesome/fontawesome-svg-core';
@@ -182,6 +183,25 @@ export default function VerifyReceiptPage() {
                         </div>
                     </div>
                 </motion.div>
+
+                <div className="mt-10 text-center text-xs font-medium text-slate-400">
+                    Developed by{' '}
+                    <a
+                        href="https://www.zeneins.com/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="whitespace-nowrap font-semibold text-slate-500 transition-colors hover:text-indigo-600"
+                    >
+                        <Image
+                            src="/zeneins.svg"
+                            alt=""
+                            width={14}
+                            height={14}
+                            className="mr-1 inline-block align-[-3px] rounded-[3px]"
+                        />
+                        Zeneins
+                    </a>
+                </div>
             </div>
 
             {/* Result Modal */}
