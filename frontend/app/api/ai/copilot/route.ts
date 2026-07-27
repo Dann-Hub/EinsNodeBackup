@@ -47,8 +47,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(null, { status: 408 });
     }
 
+    // Ghost text fails silently in the UI, so the server log is the only
+    // place a provider/auth failure is ever visible.
+    console.error('[ai/copilot] completion failed:', error);
+
     return NextResponse.json(
-      { error: 'Failed to process AI request' },
+      {
+        error:
+          error instanceof Error ? error.message : 'Failed to process AI request',
+      },
       { status: 500 }
     );
   }

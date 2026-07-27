@@ -122,7 +122,10 @@ export default function EditorPanel({ initialValue, onChange: onDocChange, fill 
         value: startValue,
     });
 
-    const onChange = useCallback(
+    // onValueChange, not onChange: Plate's onChange also fires for pure
+    // selection ops, so every click/arrow key would report a document change
+    // and mark the post unsaved.
+    const onValueChange = useCallback(
         (opts: { value: Value }) => {
             const trimmed = editor.api.string([]).trim();
             setWordCount(trimmed ? trimmed.split(/\s+/).length : 0);
@@ -139,7 +142,7 @@ export default function EditorPanel({ initialValue, onChange: onDocChange, fill 
             {/* The Plate UI components (drag handles, toolbars) require a
                 TooltipProvider ancestor — they don't self-wrap. */}
             <TooltipProvider>
-            <Plate editor={editor} onChange={onChange}>
+            <Plate editor={editor} onValueChange={onValueChange}>
                 <div className="flex flex-col" style={{ height: fill ? '100%' : 'clamp(560px, calc(100vh - 240px), 900px)', background: 'oklch(98% 0.005 90)' }}>
 
                     {/* editor (the fixed toolbar renders itself above the editable) */}

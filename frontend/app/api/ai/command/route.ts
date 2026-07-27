@@ -37,6 +37,18 @@ const NO_THINKING = {
   google: { thinkingConfig: { thinkingBudget: 0 } },
 } as const;
 
+/**
+ * Errors thrown inside `execute` land here, not in the route's try/catch — by
+ * then the response headers are already out. Without this the SDK swallows
+ * them into a bare "An error occurred.", which is all the editor's toast ever
+ * showed: a Vertex 403, lapsed ADC, and an exhausted quota looked identical.
+ */
+const streamError = (error: unknown) => {
+  console.error('[ai/command] stream failed:', error);
+
+  return error instanceof Error ? error.message : 'AI request failed';
+};
+
 export async function POST(req: NextRequest) {
   const { apiKey: key, ctx, messages: messagesRaw, model } = await req.json();
 
@@ -65,6 +77,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const stream = createUIMessageStream<ChatMessage>({
+      onError: streamError,
       execute: async ({ writer }) => {
         let toolName = toolNameParam;
 
@@ -173,6 +186,7 @@ export async function POST(req: NextRequest) {
 
         writer.merge(
           toUIMessageStream({
+            onError: streamError,
             sendFinish: false,
             stream: result.stream,
             tools,

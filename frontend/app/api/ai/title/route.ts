@@ -60,9 +60,14 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({ title });
-  } catch {
+  } catch (error) {
+    console.error('[ai/title] generation failed:', error);
+
     return NextResponse.json(
-      { error: 'Failed to generate a title' },
+      {
+        error:
+          error instanceof Error ? error.message : 'Failed to generate a title',
+      },
       { status: 500 }
     );
   }

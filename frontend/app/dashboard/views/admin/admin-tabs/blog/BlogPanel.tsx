@@ -17,7 +17,7 @@ import {
     Inbox, ArrowLeft, Save, Clock, Sparkles, ImagePlus, X,
     Settings2, Tag as TagIcon, User, BookOpen,
 } from 'lucide-react';
-import type { Value } from 'platejs';
+import { type Value, KEYS } from 'platejs';
 import GesaEditor, { EMPTY_DOC } from './EditorPanel';
 
 interface BlogPost {
@@ -61,6 +61,24 @@ function fullText(nodes: unknown[]): string {
         else if (Array.isArray(node.children)) out += fullText(node.children) + '\n';
     }
     return out.trim();
+}
+
+// While the AI streams, its output carries an `ai` mark and sits under an
+// `aiChat` anchor node — editor scaffolding the accept/reject flow clears
+// later. Saving mid-stream would otherwise persist both into BlogPost.content
+// and the public renderer would show them as ordinary text.
+function stripAIArtifacts(nodes: Value): Value {
+    const walk = (list: unknown[]): unknown[] =>
+        list
+            .filter((n) => (n as { type?: string }).type !== KEYS.aiChat)
+            .map((n) => {
+                const node = n as Record<string, unknown> & { children?: unknown[] };
+                const { [KEYS.ai]: _aiMark, ...rest } = node;
+                return Array.isArray(node.children)
+                    ? { ...rest, children: walk(node.children) }
+                    : rest;
+            });
+    return walk(nodes) as Value;
 }
 
 const fmtDate = (iso: string) =>
@@ -304,7 +322,9 @@ function PostSettingsModal({
 
 // Unsaved work survives a page refresh: while editing, the draft is mirrored
 // to localStorage (cleared on save / back-to-list) and restored on mount.
-const DRAFT_KEY = 'gesa-blog-draft';
+// Keyed per post so two tabs on two posts don't overwrite each other.
+const DRAFT_PREFIX = 'gesa-blog-draft';
+const draftKey = (postId: string | null) => `${DRAFT_PREFIX}:${postId ?? 'new'}`;
 
 interface StoredDraft {
     editing: BlogPost | null;
@@ -312,6 +332,8 @@ interface StoredDraft {
     excerpt: string;
     published: boolean;
     docValue: Value;
+    /** `updatedAt` of the server copy this draft was started from. */
+    basedOnUpdatedAt: string | null;
     savedAt: number;
 }
 
@@ -331,6 +353,23 @@ export default function BlogPanel() {
     const [saveLabel, setSaveLabel] = useState('Draft');
     const [saving, setSaving] = useState(false);
 
+    // Remount key for the editor. Only opening a *different* document should
+    // rebuild the Plate instance — deriving this from `editing.id` meant the
+    // first save of a new post remounted mid-typing and dropped focus, the
+    // undo stack, and the scroll position.
+    const [editorMount, setEditorMount] = useState(0);
+    // A restored draft awaiting a freshness check against the fetched list.
+    const restoredFromRef = useRef<{ id: string; basedOn: string | null } | null>(null);
+
+    // Set by every edit; cleared when a save request goes out, so the response
+    // can tell whether keystrokes landed while it was in flight.
+    const dirtySinceSaveRef = useRef(false);
+
+    const markUnsaved = useCallback(() => {
+        dirtySinceSaveRef.current = true;
+        setSaveLabel('Unsaved');
+    }, []);
+
     // Refs kept current after each render so the ⌘/Ctrl+S listener (registered
     // once) always calls the latest handleSave and reads live view/saving state.
     // Written in an effect, not during render — see below handleSave.
@@ -346,8 +385,20 @@ export default function BlogPanel() {
         try {
             const res = await fetch(API_BASE, { credentials: 'include' });
             if (!res.ok) throw new Error(`Error ${res.status}: Failed to load posts`);
-            setPosts((await res.json()) as BlogPost[]);
+            const list = (await res.json()) as BlogPost[];
+            setPosts(list);
             setError(null);
+
+            // A draft was restored for a post the server may since have moved
+            // on (another admin, another tab); saving it would replace that.
+            const restored = restoredFromRef.current;
+            if (restored) {
+                restoredFromRef.current = null;
+                const server = list.find((p) => p.id === restored.id);
+                if (server && restored.basedOn && server.updatedAt !== restored.basedOn) {
+                    toast.warning('This post changed elsewhere since your draft — saving will replace that version.');
+                }
+            }
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'Network error loading posts.');
         } finally {
@@ -368,38 +419,49 @@ export default function BlogPanel() {
     // A ?post=<id> from the URL that couldn't be resolved yet (posts still loading).
     const [pendingPostId, setPendingPostId] = useState<string | null>(null);
 
-    const readDraft = (): StoredDraft | null => {
+    const readDraft = (postId: string | null): StoredDraft | null => {
         try {
-            const raw = localStorage.getItem(DRAFT_KEY);
+            const raw = localStorage.getItem(draftKey(postId));
             if (!raw) return null;
             const draft = JSON.parse(raw) as StoredDraft;
             return Array.isArray(draft.docValue) ? draft : null;
         } catch {
-            localStorage.removeItem(DRAFT_KEY);
+            localStorage.removeItem(draftKey(postId));
             return null;
         }
     };
 
-    const applyDraft = (draft: StoredDraft) => {
+    const applyDraft = useCallback((draft: StoredDraft) => {
         setEditing(draft.editing);
         setTitle(draft.title ?? '');
         setExcerpt(draft.excerpt ?? '');
         setPublished(Boolean(draft.published));
-        setDocValue(draft.docValue);
+        setDocValue(stripAIArtifacts(draft.docValue));
         setSaveLabel('Unsaved');
+        dirtySinceSaveRef.current = true;
+        setEditorMount((n) => n + 1);
         setView('edit');
         toast('Restored your unsaved draft.');
-    };
+        if (draft.editing) {
+            // Re-read the list so the check below compares against a current
+            // copy, not one fetched before the draft was restored.
+            restoredFromRef.current = { id: draft.editing.id, basedOn: draft.basedOnUpdatedAt ?? null };
+            void fetchPosts();
+        }
+    }, [fetchPosts]);
 
-    const applyPost = (post: BlogPost | null) => {
+    const applyPost = useCallback((post: BlogPost | null) => {
         setEditing(post);
         setTitle(post?.title ?? '');
         setExcerpt(post?.excerpt ?? '');
         setPublished(post?.published ?? false);
         setDocValue(post?.content ?? EMPTY_DOC);
         setSaveLabel(post ? 'Saved' : 'Draft');
+        dirtySinceSaveRef.current = false;
+        restoredFromRef.current = null;
+        setEditorMount((n) => n + 1);
         setView('edit');
-    };
+    }, []);
 
     const postUrl = (post: string | null) =>
         post ? `/dashboard/blog?post=${post}` : '/dashboard/blog';
@@ -413,7 +475,7 @@ export default function BlogPanel() {
             setEditing(null);
             return;
         }
-        const draft = readDraft();
+        const draft = readDraft(param === 'new' ? null : param);
         if (param === 'new') {
             if (draft && !draft.editing) applyDraft(draft);
             else applyPost(null);
@@ -424,6 +486,11 @@ export default function BlogPanel() {
             setPendingPostId(param);
             setView('edit');
         }
+    }, [applyDraft, applyPost]);
+
+    // Drafts written under the single shared key, before it was keyed per post.
+    useEffect(() => {
+        localStorage.removeItem(DRAFT_PREFIX);
     }, []);
 
     useEffect(() => {
@@ -447,15 +514,19 @@ export default function BlogPanel() {
                 setEditing(null);
             }
         });
-    }, [pendingPostId, loading, posts, error]);
+    }, [pendingPostId, loading, posts, error, applyPost]);
 
     // Mirror unsaved edits to localStorage (debounced).
     useEffect(() => {
         if (view !== 'edit' || saveLabel !== 'Unsaved') return;
         const timer = setTimeout(() => {
             try {
-                const draft: StoredDraft = { editing, title, excerpt, published, docValue, savedAt: Date.now() };
-                localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+                const draft: StoredDraft = {
+                    editing, title, excerpt, published, docValue,
+                    basedOnUpdatedAt: editing?.updatedAt ?? null,
+                    savedAt: Date.now(),
+                };
+                localStorage.setItem(draftKey(editing?.id ?? null), JSON.stringify(draft));
             } catch {
                 // storage unavailable/full — refresh protection degrades gracefully
             }
@@ -485,20 +556,20 @@ export default function BlogPanel() {
 
     const openCreate = () => {
         // An explicit fresh open supersedes any stale stored draft.
-        localStorage.removeItem(DRAFT_KEY);
+        localStorage.removeItem(draftKey(null));
         applyPost(null);
         window.history.pushState(null, '', postUrl('new'));
     };
 
     const openEdit = (post: BlogPost) => {
-        localStorage.removeItem(DRAFT_KEY);
+        localStorage.removeItem(draftKey(post.id));
         applyPost(post);
         window.history.pushState(null, '', postUrl(post.id));
     };
 
     const backToList = () => {
         // Explicit navigation away discards the working draft (same as before).
-        localStorage.removeItem(DRAFT_KEY);
+        localStorage.removeItem(draftKey(editing?.id ?? null));
         setView('list');
         setEditing(null);
         window.history.pushState(null, '', postUrl(null));
@@ -520,7 +591,7 @@ export default function BlogPanel() {
             const body = await res.json().catch(() => null);
             if (!res.ok) throw new Error(body?.error || `Error ${res.status}: title generation failed`);
             setTitle(body.title);
-            setSaveLabel('Unsaved');
+            markUnsaved();
         } catch (err: unknown) {
             toast.error(err instanceof Error ? err.message : 'Failed to generate a title.');
         } finally {
@@ -530,8 +601,8 @@ export default function BlogPanel() {
 
     const handleDocChange = useCallback((value: Value) => {
         setDocValue(value);
-        setSaveLabel('Unsaved');
-    }, []);
+        markUnsaved();
+    }, [markUnsaved]);
 
     const handleSave = async (publishOverride?: boolean) => {
         if (!title.trim()) {
@@ -541,6 +612,11 @@ export default function BlogPanel() {
         setSaving(true);
         const nextPublished = publishOverride ?? published;
         const isEdit = Boolean(editing);
+        // The key the in-flight draft lives under; `editing` moves to the saved
+        // post below, which would otherwise leave a new post's 'new' draft behind.
+        const inFlightDraftKey = draftKey(editing?.id ?? null);
+        const content = stripAIArtifacts(docValue);
+        dirtySinceSaveRef.current = false;
         try {
             const res = await fetch(isEdit ? `${API_BASE}/${editing!.id}` : API_BASE, {
                 method: isEdit ? 'PATCH' : 'POST',
@@ -551,7 +627,7 @@ export default function BlogPanel() {
                     // view's Post settings modal, not the editor.
                     title: title.trim(),
                     excerpt: excerpt.trim() || undefined,
-                    content: docValue,
+                    content,
                     published: nextPublished,
                 }),
             });
@@ -563,8 +639,11 @@ export default function BlogPanel() {
             // Keep editing the saved post so subsequent saves PATCH it.
             setEditing(saved);
             setPublished(saved.published);
-            setSaveLabel('Saved');
-            localStorage.removeItem(DRAFT_KEY);
+            restoredFromRef.current = null;
+            // Anything typed while the request was in flight isn't in `saved` —
+            // stay dirty so the draft mirror and the unload guard keep covering it.
+            setSaveLabel(dirtySinceSaveRef.current ? 'Unsaved' : 'Saved');
+            localStorage.removeItem(inFlightDraftKey);
             // A first save turns ?post=new into the real id, so refresh
             // keeps editing the saved post.
             window.history.replaceState(null, '', postUrl(saved.id));
@@ -655,7 +734,7 @@ export default function BlogPanel() {
                             className="min-w-0 max-w-[440px] flex-1 bg-transparent border-0 outline-none text-center font-display text-base font-bold text-ink placeholder:text-ink-faint/50"
                             placeholder="Untitled post"
                             value={title}
-                            onChange={(e) => { setTitle(e.target.value); setSaveLabel('Unsaved'); }}
+                            onChange={(e) => { setTitle(e.target.value); markUnsaved(); }}
                         />
                         <button
                             onClick={() => void generateTitle()}
@@ -677,7 +756,7 @@ export default function BlogPanel() {
                     </div>
                     <div className="flex shrink-0 items-center gap-3">
                         <button
-                            onClick={() => setPublished((p) => !p)}
+                            onClick={() => { setPublished((p) => !p); markUnsaved(); }}
                             className="flex items-center gap-3 px-4 py-2 bg-card border border-line rounded-md hover:border-navy-900/40 transition-colors"
                         >
                             <span className="text-xs font-bold text-ink">
@@ -701,7 +780,7 @@ export default function BlogPanel() {
                 {/* the GESA editor fills the rest of the screen */}
                 <div className="min-h-0 flex-1">
                     <GesaEditor
-                        key={editing?.id ?? 'new'}
+                        key={editorMount}
                         initialValue={docValue}
                         onChange={handleDocChange}
                         fill
