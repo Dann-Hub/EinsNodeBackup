@@ -1191,6 +1191,13 @@ export default function GalleryPanel() {
                                     </p>
                                     <div className="grid grid-cols-4 gap-2 mb-4">
                                         {sourceFlow.previewFiles.slice(0, 8).map((f) => (
+                                            // Drive thumbnailLinks are already
+                                            // sized by Google's CDN; routing 8
+                                            // throwaway preview tiles through
+                                            // next/image would only add
+                                            // remotePatterns config and
+                                            // optimizer cost.
+                                            // eslint-disable-next-line @next/next/no-img-element
                                             <img
                                                 key={f.id}
                                                 src={

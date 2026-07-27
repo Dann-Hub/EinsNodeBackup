@@ -42,8 +42,15 @@ export class ExecutivesService {
           {
             member: {
               OR: [
-                { indexNumber: { equals: cleanIdentifier, mode: 'insensitive' } },
-                { referenceNumber: { equals: cleanIdentifier, mode: 'insensitive' } },
+                {
+                  indexNumber: { equals: cleanIdentifier, mode: 'insensitive' },
+                },
+                {
+                  referenceNumber: {
+                    equals: cleanIdentifier,
+                    mode: 'insensitive',
+                  },
+                },
               ],
             },
           },
@@ -90,7 +97,9 @@ export class ExecutivesService {
       where: {
         OR: [
           { indexNumber: { equals: memberIdentifier, mode: 'insensitive' } },
-          { referenceNumber: { equals: memberIdentifier, mode: 'insensitive' } },
+          {
+            referenceNumber: { equals: memberIdentifier, mode: 'insensitive' },
+          },
         ],
       },
     });

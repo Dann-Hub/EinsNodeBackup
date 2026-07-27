@@ -58,9 +58,7 @@ export function splitMemberFeeCharge(
   principalTotal: number,
   grossTotal: number,
 ): { principalShare: number; platformCharge: number } {
-  const principalShare = round2(
-    (chargeAmount * principalTotal) / grossTotal,
-  );
+  const principalShare = round2((chargeAmount * principalTotal) / grossTotal);
   return {
     principalShare,
     platformCharge: round2(chargeAmount - principalShare),

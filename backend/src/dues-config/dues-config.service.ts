@@ -12,10 +12,7 @@ import { UpdateDuesConfigDto } from './dto/update-dues-config.dto';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AcademicYearsService } from '../academic-years/academic-years.service';
 import { ActiveUserPayload } from '../common/types/active-user.type';
-import {
-  grossUpForMemberFees,
-  weightedCommissionRate,
-} from '../common/fees';
+import { grossUpForMemberFees, weightedCommissionRate } from '../common/fees';
 import { FeeBearer, Prisma } from '@prisma/client';
 import { BillSplitAccountDto } from './dto/create-dues-config.dto';
 
@@ -187,7 +184,9 @@ export class DuesConfigService {
     for (const id of ids) {
       const account = accounts.find((a) => a.id === id);
       if (!account) {
-        throw new BadRequestException('A selected payment account was not found.');
+        throw new BadRequestException(
+          'A selected payment account was not found.',
+        );
       }
       if (!account.isActive) {
         throw new BadRequestException(

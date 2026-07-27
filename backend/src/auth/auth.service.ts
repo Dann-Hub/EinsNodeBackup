@@ -183,7 +183,6 @@ export class AuthService {
         return user;
       });
 
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { password, ...userWithoutPassword } = result;
       this.logger.log(`User registered: ${userWithoutPassword.email}`);
       return userWithoutPassword;

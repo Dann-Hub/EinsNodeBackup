@@ -451,13 +451,35 @@ describe('PaymentsService', () => {
         level: '200',
       });
       prisma.billConfiguration.findMany.mockResolvedValue([
-        { id: 'b1', itemName: 'Dues', year: '2025/2026', amount: 50, levels: [] },
-        { id: 'b2', itemName: 'Fresher Pack', year: '2025/2026', amount: 30, levels: ['100'] },
-        { id: 'b3', itemName: 'Final Year Levy', year: '2025/2026', amount: 20, levels: ['400', '200'] },
+        {
+          id: 'b1',
+          itemName: 'Dues',
+          year: '2025/2026',
+          amount: 50,
+          levels: [],
+        },
+        {
+          id: 'b2',
+          itemName: 'Fresher Pack',
+          year: '2025/2026',
+          amount: 30,
+          levels: ['100'],
+        },
+        {
+          id: 'b3',
+          itemName: 'Final Year Levy',
+          year: '2025/2026',
+          amount: 20,
+          levels: ['400', '200'],
+        },
       ]);
       prisma.payment.findMany.mockResolvedValue([
         { paymentType: 'DUES', academicYear: '2025/2026', amount: 50 },
-        { paymentType: 'Final Year Levy', academicYear: '2025/2026', amount: 5 },
+        {
+          paymentType: 'Final Year Levy',
+          academicYear: '2025/2026',
+          amount: 5,
+        },
       ]);
 
       const result = (await service.verifyMemberPayment('UE123456')) as {
@@ -469,8 +491,14 @@ describe('PaymentsService', () => {
       expect(result).toMatchObject({ found: true, member: 'Ama Mensah' });
       expect(result.bills?.map((b) => b.id)).toEqual(['b1', 'b3']);
       // Paid status rides along, matched case-insensitively.
-      expect(result.bills?.[0]).toMatchObject({ totalPaid: 50, status: 'FULL' });
-      expect(result.bills?.[1]).toMatchObject({ totalPaid: 5, status: 'PARTIAL' });
+      expect(result.bills?.[0]).toMatchObject({
+        totalPaid: 50,
+        status: 'FULL',
+      });
+      expect(result.bills?.[1]).toMatchObject({
+        totalPaid: 5,
+        status: 'PARTIAL',
+      });
       // The levels targeting itself is not exposed publicly.
       expect(result.bills?.[0]).not.toHaveProperty('levels');
     });
@@ -481,8 +509,20 @@ describe('PaymentsService', () => {
         level: null,
       });
       prisma.billConfiguration.findMany.mockResolvedValue([
-        { id: 'b1', itemName: 'Dues', year: '2025/2026', amount: 50, levels: [] },
-        { id: 'b2', itemName: 'Fresher Pack', year: '2025/2026', amount: 30, levels: ['100'] },
+        {
+          id: 'b1',
+          itemName: 'Dues',
+          year: '2025/2026',
+          amount: 50,
+          levels: [],
+        },
+        {
+          id: 'b2',
+          itemName: 'Fresher Pack',
+          year: '2025/2026',
+          amount: 30,
+          levels: ['100'],
+        },
       ]);
       prisma.payment.findMany.mockResolvedValue([]);
 

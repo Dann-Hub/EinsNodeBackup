@@ -13,6 +13,22 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
   ]),
+  // `_`-prefixed names are the deliberate "I know this is unused" marker,
+  // most often destructuring a field off an object purely to omit it.
+  // Kept in sync with backend/eslint.config.mjs.
+  {
+    rules: {
+      "@typescript-eslint/no-unused-vars": [
+        "warn",
+        {
+          argsIgnorePattern: "^_",
+          varsIgnorePattern: "^_",
+          caughtErrorsIgnorePattern: "^_",
+          ignoreRestSiblings: true,
+        },
+      ],
+    },
+  },
   // Vendored shadcn/Plate registry code (npx shadcn add @plate/editor-ai).
   // Kept as generated so future registry updates stay a clean re-add; the
   // upstream templates use `any`/`{}` liberally.
@@ -31,6 +47,9 @@ const eslintConfig = defineConfig([
       "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/no-empty-object-type": "off",
       "react/display-name": "off",
+      // Editor nodes render user-pasted/blob image URLs from arbitrary hosts,
+      // which next/image can't take without remotePatterns for each one.
+      "@next/next/no-img-element": "off",
     },
   },
 ]);

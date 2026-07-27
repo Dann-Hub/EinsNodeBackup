@@ -659,7 +659,6 @@ export class GalleryService {
     // Google: revocation kills the whole app↔account grant, which would
     // break every other collection the same account authorized.
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { driveRefreshToken: _omit, ...beforeSnapshot } = before;
     this.logAudit(
       'UPDATE',
@@ -952,7 +951,6 @@ export class GalleryService {
       this.drive.invalidate(before.driveFolderId);
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { driveRefreshToken: _omit, _count, ...beforeSnapshot } = before;
     this.logAudit(
       'DELETE',

@@ -331,11 +331,11 @@ export default function BlogPanel() {
     const [saveLabel, setSaveLabel] = useState('Draft');
     const [saving, setSaving] = useState(false);
 
-    // Refs kept current each render so the ⌘/Ctrl+S listener (registered once)
-    // always calls the latest handleSave and reads live view/saving state.
+    // Refs kept current after each render so the ⌘/Ctrl+S listener (registered
+    // once) always calls the latest handleSave and reads live view/saving state.
+    // Written in an effect, not during render — see below handleSave.
     const saveRef = useRef<(publishOverride?: boolean) => void>(() => {});
     const editStateRef = useRef({ view: 'list' as 'list' | 'edit', saving: false });
-    editStateRef.current = { view, saving };
 
     const [titleGenerating, setTitleGenerating] = useState(false);
     const [toDelete, setToDelete] = useState<BlogPost | null>(null);
@@ -424,7 +424,6 @@ export default function BlogPanel() {
             setPendingPostId(param);
             setView('edit');
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     useEffect(() => {
@@ -448,7 +447,6 @@ export default function BlogPanel() {
                 setEditing(null);
             }
         });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [pendingPostId, loading, posts, error]);
 
     // Mirror unsaved edits to localStorage (debounced).
@@ -582,7 +580,12 @@ export default function BlogPanel() {
             setSaving(false);
         }
     };
-    saveRef.current = handleSave;
+    // No dep array: refresh both refs after every commit. The keydown listener
+    // only reads them from an event handler, so post-commit is soon enough.
+    useEffect(() => {
+        saveRef.current = handleSave;
+        editStateRef.current = { view, saving };
+    });
 
     const handleTogglePublish = async (post: BlogPost) => {
         setTogglingId(post.id);
