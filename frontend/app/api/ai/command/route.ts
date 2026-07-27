@@ -20,6 +20,7 @@ import { type SlateEditor, createSlateEditor, nanoid } from 'platejs';
 import { z } from 'zod';
 
 import { BaseEditorKit } from '@/components/editor/editor-base-kit';
+import { guardAIRoute } from '@/lib/ai-auth';
 import { aiModel, hasAIKey } from '@/lib/ai-models';
 import { markdownJoinerTransform } from '@/lib/markdown-joiner-transform';
 
@@ -50,6 +51,9 @@ const streamError = (error: unknown) => {
 };
 
 export async function POST(req: NextRequest) {
+  const gate = await guardAIRoute(req, 'command', 20);
+  if (!gate.ok) return gate.response;
+
   const { apiKey: key, ctx, messages: messagesRaw, model } = await req.json();
 
   const { children, selection, toolName: toolNameParam } = ctx;

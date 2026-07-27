@@ -6,9 +6,13 @@
 import { generateText } from 'ai';
 import { NextResponse } from 'next/server';
 
+import { guardAIRoute } from '@/lib/ai-auth';
 import { aiModel, hasAIKey } from '@/lib/ai-models';
 
 export async function POST(req: Request) {
+  const gate = await guardAIRoute(req, 'title', 20);
+  if (!gate.ok) return gate.response;
+
   let body: { text?: string };
   try {
     body = await req.json();

@@ -3,9 +3,15 @@ import type { NextRequest } from 'next/server';
 import { generateText } from 'ai';
 import { NextResponse } from 'next/server';
 
+import { guardAIRoute } from '@/lib/ai-auth';
 import { aiModel, hasAIKey } from '@/lib/ai-models';
 
 export async function POST(req: NextRequest) {
+  // Ghost text fires on a 500ms debounce, so this is the highest-volume route;
+  // the cap is generous enough for continuous writing, not for a loop.
+  const gate = await guardAIRoute(req, 'copilot', 60);
+  if (!gate.ok) return gate.response;
+
   const {
     apiKey: key,
     instructions,
