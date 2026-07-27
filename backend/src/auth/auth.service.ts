@@ -68,14 +68,21 @@ export class AuthService {
       include: { member: true },
     });
 
-    if (existingUser && existingUser.member) {
-      const linkedId =
-        existingUser.member.indexNumber || existingUser.member.referenceNumber;
-      if (linkedId !== identifier) {
-        throw new ConflictException(
-          'This email is already registered to a different account.',
-        );
-      }
+    // SECURITY: registration must never write to an existing User row. Any
+    // email that already has an account is rejected outright — including
+    // accounts with no linked Member (staff accounts created via POST /users
+    // never set memberId), which would otherwise fall through to the user
+    // write below and have their password hash overwritten by an anonymous
+    // caller. Owners of an existing account log in or use "Forgot Password".
+    if (existingUser) {
+      const linkedId = existingUser.member
+        ? existingUser.member.indexNumber || existingUser.member.referenceNumber
+        : null;
+      throw new ConflictException(
+        linkedId === identifier
+          ? 'This identifier is already registered. Please log in, or use "Forgot Password" if you no longer have access.'
+          : 'This email is already registered to a different account.',
+      );
     }
 
     // SECURITY: Registration upserts the Member row by identifier alone, which
@@ -159,15 +166,13 @@ export class AuthService {
           create: memberData,
         });
 
-        // 3. Include userName in the User upsert
-        const user = await tx.user.upsert({
-          where: { email: dto.email },
-          update: {
-            password: hashedPassword,
-            memberId: member.id,
-            userName: fullName, // <-- ADDED: Sync the userName
-          },
-          create: {
+        // 3. Include userName in the User create.
+        // Create only — never upsert. The email uniqueness check above is a
+        // read that could race another registration, so the write itself must
+        // be the one that can only ever add a row; a duplicate email surfaces
+        // as P2002 and is translated to a 409 below.
+        const user = await tx.user.create({
+          data: {
             email: dto.email,
             password: hashedPassword,
             memberId: member.id,

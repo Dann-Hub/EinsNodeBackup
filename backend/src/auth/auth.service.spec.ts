@@ -83,7 +83,7 @@ describe('AuthService', () => {
           upsert: jest.fn().mockResolvedValue({ id: 'member-1' }),
         },
         user: {
-          upsert: jest.fn().mockResolvedValue({
+          create: jest.fn().mockResolvedValue({
             id: 'user-1',
             email: 'kofi@example.com',
             password: 'hashed',
@@ -113,12 +113,12 @@ describe('AuthService', () => {
       expect(memberUpsert.create.indexNumber).toBe('UE123456');
 
       // Full name is derived from member details.
-      const userUpsert = tx.user.upsert.mock.calls[0][0];
-      expect(userUpsert.create.userName).toBe('Kofi Mensah');
+      const userCreate = tx.user.create.mock.calls[0][0];
+      expect(userCreate.data.userName).toBe('Kofi Mensah');
       // Password must be stored hashed, never in plaintext.
-      expect(userUpsert.create.password).not.toBe(PASSWORD);
+      expect(userCreate.data.password).not.toBe(PASSWORD);
       await expect(
-        bcrypt.compare(PASSWORD, userUpsert.create.password),
+        bcrypt.compare(PASSWORD, userCreate.data.password),
       ).resolves.toBe(true);
     });
 
@@ -207,6 +207,21 @@ describe('AuthService', () => {
       prisma.user.findUnique.mockResolvedValue({
         id: 'user-9',
         member: { indexNumber: 'UE999999', referenceNumber: null },
+      });
+
+      await expect(service.register(registerDto())).rejects.toThrow(
+        ConflictException,
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects an email held by an account with no linked member (staff takeover)', async () => {
+      // Staff accounts created via POST /users have no memberId, so the
+      // registration flow must not treat them as free to overwrite.
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'admin-1',
+        email: 'kofi@example.com',
+        member: null,
       });
 
       await expect(service.register(registerDto())).rejects.toThrow(
