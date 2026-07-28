@@ -76,14 +76,29 @@ export function aiModel(requested?: string, requestApiKey?: string): LanguageMod
     return anthropic(id);
 }
 
+/** Gemini 3.x is the line that honours function tools and the built-in
+ *  search tool in the same request. On 2.5 the function tools are silently
+ *  dropped — no error, the model just answers without them, which for us
+ *  means inventing events instead of reading them. */
+const MIXES_SEARCH_WITH_TOOLS = /^gemini-3/;
+const DEFAULT_DEEP_MODEL = 'gemini-3.1-flash-lite';
+
 /**
- * The "deep" tier used by grounded/research actions: a model that may think,
- * optionally a stronger one than the quick tier. Set AI_MODEL_DEEP to upgrade
- * (e.g. a pro model); unset it stays on the everyday model, which still gets
- * the benefit of search grounding.
+ * Model id for the deep tier. Deliberately does NOT fall back to AI_MODEL:
+ * the tool loop only works on a model that can mix tool kinds, and inheriting
+ * the everyday model let the o3 preview (AI_MODEL=gemini-2.5-flash) quietly
+ * stop calling the app-data tools altogether. AI_MODEL_DEEP overrides.
  */
+function deepModelId(): string {
+    const explicit = process.env.AI_MODEL_DEEP?.split('/').pop();
+    if (explicit) return explicit;
+    const everyday = process.env.AI_MODEL?.split('/').pop() ?? '';
+    return MIXES_SEARCH_WITH_TOOLS.test(everyday) ? everyday : DEFAULT_DEEP_MODEL;
+}
+
+/** The deep tier's model: thinking allowed, tool loop capable. */
 export function aiDeepModel(): LanguageModel {
-    return aiModel(process.env.AI_MODEL_DEEP);
+    return aiModel(deepModelId());
 }
 
 /**
@@ -94,6 +109,13 @@ export function aiDeepModel(): LanguageModel {
  * Anthropic don't offer an equivalent here.
  */
 export function vertexSearchTool() {
+    const id = deepModelId();
+    // Anthropic/AI-Studio paths have no equivalent, and attaching a
+    // Vertex-specific tool to a Claude model would just error.
+    if (!id.startsWith('gemini')) return null;
+    // On a model that can't mix, the app's own data matters more than the
+    // web: drop search rather than lose the association-data tools.
+    if (!MIXES_SEARCH_WITH_TOOLS.test(id)) return null;
     const vertex = vertexClient();
     if (!vertex) return null;
     return vertex.tools.googleSearch({});
