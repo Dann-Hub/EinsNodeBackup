@@ -1,184 +1,116 @@
 # TODO
 
-## Google OAuth2 sign-in ("Sign in with Google")
+Open work first; shipped work is recorded at the bottom, trimmed to the bits
+that are still load-bearing.
 
-**Code shipped** — GIS ID-token flow: `/login` renders Google's button, posts the signed
-ID token to `@Public() POST /auth/google` (throttled), the backend verifies it
-(`google-auth-library`) and sets the normal `access_token` cookie. Matching is by stored
-`User.googleId` (the token's stable `sub`, linked on first sign-in via verified email —
-survives Google email changes). No account → `signup_required`: the frontend sends the
-user to `/register` pre-filled with the verified name/email; registration stays
-identifier-based with all its anti-takeover checks (`User.password` stays non-nullable).
+## Open
 
-Decision: sign-in **reuses the existing Drive OAuth client** (`_GOOGLE_SIGNIN_CLIENT_ID`
-in `cloudbuild.yaml` is set to it, and it's kept as a separate substitution so a
-dedicated client can be swapped in later). Local `.env`s are filled; the o3 preview DB
-migration (`User.googleId`) is applied.
-
-Remaining — all Google Cloud Console / gcloud, no code:
+### Google Cloud Console — Google sign-in (no code)
 
 - [ ] On the OAuth client, add **Authorized JavaScript origins**:
-      `http://localhost:3000`, `https://www.gesauenr.com`, `https://gesauenr.com`, and
-      the preview frontend origin
-      `https://einsnode-frontend-o3-586789243327.europe-west1.run.app`. No redirect URI
-      needed for the ID-token flow.
-- [ ] If the consent screen is in **Testing**, only listed test users can sign in.
-- [ ] Before this merges to **main**: run `prisma migrate deploy` against the prod DB
-      (adds nullable unique `User.googleId` + `User.emailVerifiedAt`) ahead of the deploy.
+      `http://localhost:3000`, `https://www.gesauenr.com`, `https://gesauenr.com`,
+      and the preview frontend origin
+      `https://einsnode-frontend-o3-586789243327.europe-west1.run.app`.
+      No redirect URI is needed for the ID-token flow.
+- [ ] If the consent screen is still in **Testing**, only listed test users can
+      sign in.
 
-## Staff invite emails (MailService / Brevo)
+### Brevo — transactional mail (no code)
 
-**Code shipped** — `POST /users` without a password now emails the new staff member a
-7-day set-password invite instead of returning a generated password. Consuming it (or
-any reset link) sets `User.emailVerifiedAt`; Google sign-in only auto-links staff
-accounts once that's set, so a typo'd email at Add Staff can't hand a staff session to
-a stranger. Forgot-password links are emailed too (previously only `console.log`'d).
-Unconfigured mail = logged no-op; the Add Staff UI warns when the invite couldn't send.
+- [ ] Authenticate the `gesauenr.com` domain (Settings → Senders & Domains →
+      Domains, which adds the DKIM/SPF/DMARC records). Without it, staff
+      invites and password resets may land in spam. Confirm the sender
+      `no-reply@gesauenr.com` is listed.
 
-Done so far: Brevo API key created and verified working (test send returned 201);
-local `backend/.env` has `BREVO_API_KEY` + `MAIL_FROM`; the key is in Secret Manager as
-`einsnode-brevo-api-key-prod`; `cloudbuild.yaml` wires `BREVO_API_KEY` (secret) +
-`MAIL_FROM` (`_MAIL_FROM` substitution) into the prod backend deploy. The o3 preview DB
-has the `emailVerifiedAt` migration.
+### Editor AI agent harness
 
-Remaining:
-- [ ] Brevo: authenticate the `gesauenr.com` domain (Settings → Senders & Domains →
-      Domains adds the DKIM/SPF/DMARC DNS records) — without it, invites may land in
-      spam. Confirm the sender `no-reply@gesauenr.com` is listed.
-- [x] Runtime SA has `secretAccessor` on the secret; the o3 preview backend carries
-      `BREVO_API_KEY` + `MAIL_FROM` (note: the deploy env string uses `^~^` as the
-      delimiter — `@` broke once MAIL_FROM contained an email address).
-- [ ] Run `prisma migrate deploy` against the **prod** DB (adds `User.googleId` +
-      `User.emailVerifiedAt`) before merging any of this to main.
+The loop is live: a two-tier setup where quick actions stay single-shot and a
+deep tier runs a real tool loop (`stopWhen: stepCountIs(6)`).
 
-## Gallery rework (local uploads + AVIF thumbnails)
+- [x] **Google Search grounding** — Vertex's provider-executed `google_search`.
+- [x] **App-data tools** — `frontend/lib/ai-tools.ts`: upcoming events, recent
+      announcements, current executives, dues and bills. Each calls the backend
+      with the caller's cookie so its guards still decide visibility, and only
+      already-`@Public` endpoints are wired.
+- [ ] **Progress feedback** — a deep action is 5–10 silent seconds. The stream
+      already carries `tool-input-*` / `tool-output-available` parts; the editor
+      ignores them. Best felt improvement per hour.
+- [ ] **Citations** — flip `sendSources: true` and render the grounding sources,
+      so claims are checkable rather than trusted.
+- [ ] **Write tools** (create an event, publish an announcement). AI SDK v7 has
+      `ToolApprovalConfiguration`; tools already act as the caller, so `@Can`
+      still governs them. Do not ship one before the approval UI exists.
+- [ ] ~~Document-level restructure tools~~ — deliberately skipped: carries the
+      whole Plate insertion-contract cost for marginal value on bulletins.
+- [x] Skip Vertex Agent Engine / ADK / Claude Agent SDK — the AI SDK's own
+      primitives were enough.
 
-**Code shipped on o3** — per-collection Google sources (Drive live folders, Photos
-one-time import), device uploads straight to GCS, and 640px AVIF thumbnails
-(`GalleryItem.thumbnailUrl`, generated by sharp on every upload/import). Local and
-o3-preview DBs are fully migrated (through `20260714180000_gallery_item_thumbnail`)
-and existing photos were backfilled with
-`backend/scripts/backfill-gallery-thumbnails.mjs`.
+**Gotcha — the deep tier must run a Gemini 3.x model.** On 2.5 the function
+tools are silently dropped when the built-in search tool is attached: no error,
+the model just answers without them and invents content. `aiDeepModel()` pins
+this and ignores `AI_MODEL`; `AI_MODEL_DEEP` overrides.
 
-Remaining:
-- [x] Before this merges to **main**: run `prisma migrate deploy` against the prod DB
-      (five gallery migrations: collections/source rework/import-only/drive-live-readonly/
-      item-thumbnail), then run the backfill script against prod
-      (`DATABASE_URL=<prod> node backend/scripts/backfill-gallery-thumbnails.mjs`)
-      so pre-existing photos get thumbnails, and
-      `backend/scripts/backfill-optimized-images.mjs` to convert prod's spotlight
-      portraits + hero images to AVIF renditions (both already run against local
-      and o3-preview).
-      *Done 2026-07-16*: superseded by the wholesale o3-preview → prod DB copy
-      (prod data was test data); prod now carries every migration and the
-      already-backfilled thumbnail/AVIF URLs, which live in the shared gesa-bucket.
+## Shipped
 
-## Editor AI agent harness (smarter than plain generation)
+### Same-origin `/api` proxy (2026-07-28)
 
-**Idea (2026-07-15, not started):** extend `/api/ai/command` from single-shot generation
-into a small tool-loop agent (AI SDK multi-step with `stopWhen`; no separate agent
-platform needed — keep streaming, the Plate UI, and Vertex ADC auth as-is). Two-tier so
-speed isn't lost: quick actions (improve/fix/continue) stay single-call on
-`gemini-3.1-flash-lite` with `thinkingBudget: 0`; "deep" actions run the tool loop,
-optionally on a stronger model with thinking, with progress shown in the UI.
+The browser now calls the relative `/api` on its own origin, which
+`next.config` rewrites to the backend, instead of calling `api.gesauenr.com`
+directly. The `access_token` cookie carries no Domain attribute, so it was
+host-only to `api.` and the `/api/ai/*` route handlers on `www` never received
+it — the AI session gate would have 401'd every request in production.
 
-Ordered by value-for-effort:
-- [ ] **Google Search grounding** — Vertex Gemini's built-in `google_search` tool (one
-      provider option, no infra) so research-style prompts cite real, current info.
-- [ ] **App-data tools** — read tools against our own backend (events, announcements,
-      executives, dues stats) so "draft this week's bulletin" writes around real data.
-- [ ] **Document-level tools** — read-whole-doc + apply-structured-edit pair for
-      multi-step restructuring ("split into sections with a TOC", "make formatting
-      consistent").
-- [ ] Skip Vertex Agent Engine / ADK / Claude Agent SDK for now — overkill for an
-      in-editor assistant; revisit only for long-running multi-session agents.
+Two traps worth remembering:
 
-## Backend gaps behind the public-site redesign (2026-07-16)
+- `rewrites()` is resolved during `next build` and baked into the routes
+  manifest, so the destination **must** be a Docker build arg. A runtime-only
+  env var leaves the localhost dev default in place and every proxied call
+  fails with `ECONNREFUSED 127.0.0.1:3001`. It is passed at runtime too, for
+  server code that reads it per request (`public-api.ts`, `ai-auth.ts`).
+- Local dev cannot catch this: the dev server re-evaluates the config per
+  request, and on localhost the frontend and backend share a host anyway.
+  Validate topology changes on the o3 preview.
 
-The redesigned public pages (o3 branch) render from `frontend/lib/mock-content.ts`
-instead of the backend. Each item closes one gap; the final item swaps the pages
-back onto the real API.
+Browser traffic is first-party now, so the backend's `COOKIE_SAMESITE=lax` is
+genuine CSRF protection rather than a formality.
 
-**2026-07-16**: the local DB (schema + data, incl. all nine new migrations below and
-the mock backfills) was copied wholesale onto the o3-preview Neon DB, and later the
-same day the preview DB was copied onto the **prod** Neon DB (test data, user-approved)
-before o3 merged to main. All environments now carry all migrations — the per-item
-"deploy out-of-band" reminders below are fully satisfied.
+### Editor AI hardening (2026-07-28)
 
-Missing endpoints / modules:
-- [x] **Newsletter subscribe** — new module: `@Public() POST /newsletter/subscribe`,
-      a subscriber table, optionally push to a Brevo list via the mail module. Wire
-      `NewsletterForm` (homepage + blog) to it.
-      *Done 2026-07-16*: `newsletter` module — `NewsletterSubscriber` table (migration
-      `20260716190000_newsletter_subscriber`, local DB only), `@Public()` +
-      rate-limited `POST /newsletter/subscribe` (idempotent upsert), admin
-      `GET /newsletter/subscribers`; `NewsletterForm` posts live with
-      sending/subscribed/error states. Brevo list push not done (still optional).
-- [x] **Public events stats** — `/events` hero shows "this year" / "upcoming" counts.
-      *Done 2026-07-16*: `@Public() GET /events/stats/public` returns
-      `{ thisYear, upcoming }`; the public `/events` page + homepage event strips
-      are now live-wired (mock fallback kept), joining the blog section.
-- [x] **Patron's message** — the spotlight's "Read the patron's message →" link has
-      nothing behind it. Add a message field (Spotlight or SystemSetting) plus a
-      public page/section.
-      *Done 2026-07-16*: `Spotlight.message` (migration `20260716200000_spotlight_message`,
-      local DB only); patron textarea in SpotlightsPanel (empty hides the link);
-      public `/patrons-message` page (sitemap + canonical); the homepage patron
-      spotlight links to it whenever a message exists; dev patron message backfilled.
+Session gate on `/api/ai/*` requiring the same `blog.manage` permission the
+blog write routes carry — they were previously reachable anonymously. Provider
+errors are surfaced instead of the SDK's masked "An error occurred.". Six
+editor defects fixed (phantom "Unsaved" from selection-only changes, editor
+remount on first save, stale-draft handling, in-flight save state, AI preview
+marks reaching the database).
 
-Missing model fields:
-- [x] **BlogPost**: `tag`/category, `author`, read-time (field or computed). Public
-      blog pages also need a renderer for the Plate editor JSON in `content`.
-      *Done 2026-07-16*: migration `20260716120000_blog_post_meta` (applied to the
-      local DB only — run `prisma migrate deploy` on o3-preview/prod before those
-      deploys); `readMins` is recomputed server-side whenever content changes;
-      BlogPanel has tag/author inputs + cover-photo upload (via `POST /blog/media`);
-      `components/BlogContent.tsx` renders Plate JSON via PlateStatic and the
-      public `/blog/[slug]` page already uses it.
-- [x] **BlogPost**: `featured` flag (admin toggle in dashboard BlogPanel); `/blog`
-      hero uses it, falling back to the latest published post.
-      *Done 2026-07-16*: migration `20260716210000_blog_post_featured` (local DB only);
-      toggle in the BlogPanel settings modal + "★ Featured" chip on list cards;
-      `/blog` hero picks the flagged post, latest otherwise; one dev post flagged.
-- [x] **Event**: `category` (Symposium/Workshop/Social/…) and an excerpt (field or
-      truncated `description`). "Completed" stays derivable from dates.
-      *Done 2026-07-16*: migration `20260716140000_event_category_excerpt` (local
-      DB only — deploy to o3-preview/prod out-of-band); EventsTab has a predefined
-      category select + card-excerpt input, list rows show a category chip; the 4
-      existing dev events were backfilled. Public /events stays on mock until #18.
-- [x] **GalleryCollection**: `category` (Events/Outreach/Socials/Ceremonies) for the
-      filter tabs; return `photoCount` for Drive-sourced collections too.
-      *Done 2026-07-16*: photoCount for Drive collections already worked (live
-      folder listing in collectionSummary). Added `category` — migration
-      `20260716160000_gallery_collection_category` (local DB only); admin panel has
-      category selects (create + edit); public /gallery, /gallery/[slug], and the
-      homepage strip are live-wired with mock fallback; dev collections backfilled.
-- [x] **Opportunity**: `org` field; extend `OpportunityCategory` enum with `GRANT`.
-      *Done 2026-07-16*: migration `20260716150000_opportunity_org_grant` (local DB
-      only — deploy to o3-preview/prod out-of-band; note: enum ADD VALUE); admin
-      panel has an org input + Grant option; the 6 mock opportunities were seeded
-      into the dev DB; public /opportunities + homepage section are live-wired.
-- [x] **Executive**: optional LinkedIn/X URL fields (program already derivable from
-      `Member.programme`).
-      *Done 2026-07-16*: migration `20260716170000_executive_social_links` (local DB
-      only — deploy to o3-preview/prod out-of-band); `linkedinUrl`/`xUrl` in the
-      create/update DTO + service; admin appoint form has the two optional URL
-      inputs; public executives cards show the social pips only when URLs exist.
+### Google OAuth2 sign-in
 
-Data / wiring:
-- [x] **Past executive rosters** — `GET /executives?year=` works, but past years only
-      render when `Executive.academicYearId` is populated. Backfill year links and
-      enter the 2024/25 and 2023/24 rosters.
-      *Done 2026-07-16*: seeded AcademicYear 2024/2025 + 2023/2024 with 12 alumni
-      members (MOCK-EX-…) as archived Executive rows in the dev DB; linked the stray
-      null-year exec to the active year; /executives and the homepage leadership
-      section are live-wired with mock fallback.
-- [x] **Reconnect public pages** (last, per section as gaps close) — swap imports from
-      `lib/mock-content` back to `lib/public-api`, restore the sitemap's live gallery
-      listing, and delete the corresponding mock blocks.
-      *Done 2026-07-16*: every public page/section is now live-wired — homepage
-      (hero carousel, both spotlights, announcements, events, blog, opportunities,
-      leadership, gallery), /announcements, /events, /blog(+slug), /opportunities,
-      /gallery(+slug), /executives, /patrons-message — and the sitemap lists live
-      blog + gallery slugs. Mock content was intentionally KEPT as the fallback
-      when the backend is unreachable or a table is empty (rather than deleted).
+GIS ID-token flow: `/login` posts the signed token to `@Public()
+POST /auth/google`, the backend verifies it and sets the normal `access_token`
+cookie. Matching is by stored `User.googleId`, linked on first sign-in via
+verified email. No account → `signup_required` → `/register` pre-filled, which
+keeps every anti-takeover check. Reuses the existing Drive OAuth client
+(`_GOOGLE_SIGNIN_CLIENT_ID`, kept as a separate substitution so a dedicated
+client can be swapped in).
+
+### Staff invite emails (MailService / Brevo)
+
+`POST /users` without a password emails a 7-day set-password invite instead of
+returning a generated one. Consuming any reset link sets `User.emailVerifiedAt`,
+and Google sign-in only auto-links staff accounts once that is set — so a
+typo'd email at Add Staff cannot hand a staff session to a stranger.
+Unconfigured mail is a logged no-op. Note the Cloud Run deploy env string uses
+`^~^` as its delimiter: `@` broke once `MAIL_FROM` contained an address.
+
+### Gallery rework, public-site backend gaps, DB state
+
+Per-collection Google sources (Drive live folders, Photos one-time import),
+device uploads straight to GCS, 640px AVIF thumbnails. Every public page is
+live-wired — homepage, announcements, events, blog, opportunities, gallery,
+executives, patron's message — with `lib/mock-content` intentionally **kept**
+as the fallback when the backend is unreachable or a table is empty.
+
+All environments carry all migrations. On 2026-07-16 the local DB was copied to
+the o3-preview Neon DB and then onto prod (test data, user-approved), so the
+per-item "deploy out-of-band" reminders are satisfied; verified again on
+2026-07-28 that no migration exists on a branch but not in prod.
