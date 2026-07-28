@@ -21,7 +21,7 @@ import { aiChatPlugin } from '@/components/editor/plugins/ai-kit';
 import { discussionPlugin } from './plugins/discussion-kit';
 import { withAIBatch } from '@platejs/ai';
 
-export type ToolName = 'comment' | 'edit' | 'generate';
+export type ToolName = 'comment' | 'edit' | 'generate' | 'research';
 
 export type TComment = {
   comment: {
@@ -109,7 +109,14 @@ export const useChat = () => {
     },
     onData(data) {
       if (data.type === 'data-toolName') {
-        editor.setOption(AIChatPlugin, 'toolName', data.data as ToolName);
+        // Only the classifier emits this, and it never picks 'research' (the
+        // deep tier is chosen explicitly in the menu), so the narrower plugin
+        // union still holds for everything that arrives here.
+        editor.setOption(
+          AIChatPlugin,
+          'toolName',
+          data.data as Exclude<ToolName, 'research'>
+        );
       }
 
       if (data.type === 'data-table' && data.data) {

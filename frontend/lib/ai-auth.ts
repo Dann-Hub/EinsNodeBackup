@@ -141,7 +141,14 @@ function withinRateLimit(userId: string, route: string, limit: number): boolean 
 }
 
 export type AIGateResult =
-    | { ok: true; userId: string }
+    | {
+          ok: true;
+          userId: string;
+          /** Forwarded by app-data tools so the backend authorizes as the caller. */
+          token: string;
+          /** Absolute base URL this server should use to reach the backend. */
+          backendUrl: string;
+      }
     | { ok: false; response: NextResponse };
 
 /**
@@ -214,5 +221,5 @@ export async function guardAIRoute(
         };
     }
 
-    return { ok: true, userId };
+    return { ok: true, userId, token, backendUrl };
 }

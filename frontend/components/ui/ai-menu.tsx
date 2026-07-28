@@ -2,6 +2,10 @@
 
 import * as React from 'react';
 
+import type { AIToolName } from '@platejs/ai';
+
+import { replacePlaceholders } from '@platejs/ai';
+
 import {
   AIChatPlugin,
   AIPlugin,
@@ -19,6 +23,7 @@ import {
   Check,
   CornerUpLeft,
   FeatherIcon,
+  Globe,
   ListEnd,
   ListMinus,
   ListPlus,
@@ -325,13 +330,54 @@ const aiChatItems = {
 
       void editor.getApi(AIChatPlugin).aiChat.submit(input, {
         mode: 'insert',
-        prompt: isEmpty
-          ? `<Document>
+        // Both branches shipped without any context reaching the model:
+        // getEditorPrompt returns a string prompt verbatim, so the literal
+        // "{editor}" went out unsubstituted, and the non-empty branch cited
+        // <Block> without ever including it. With only a cursor the server
+        // takes getGeneratePrompt's freeform path, which reads the messages
+        // and never the document — so the model was continuing nothing.
+        prompt: ({ editor: currentEditor }) =>
+          replacePlaceholders(
+            currentEditor,
+            isEmpty
+              ? `<Document>
 {editor}
 </Document>
 Start writing a new paragraph AFTER <Document> ONLY ONE SENTENCE`
-          : 'Continue writing AFTER <Block> ONLY ONE SENTENCE. DONT REPEAT THE TEXT.',
+              : `<Block>
+{block}
+</Block>
+Continue writing AFTER <Block> ONLY ONE SENTENCE. DONT REPEAT THE TEXT.`
+          ),
         toolName: 'generate',
+      });
+    },
+  },
+  research: {
+    icon: <Globe />,
+    label: 'Research & write',
+    value: 'research',
+    onSelect: ({ editor, input }) => {
+      void editor.getApi(AIChatPlugin).aiChat.submit(input, {
+        mode: 'insert',
+        // Must be a *function*: getEditorPrompt returns a plain-string prompt
+        // verbatim and only runs placeholder substitution for functions, so a
+        // literal "{editor}" would reach the model as the topic. The document
+        // has to be inlined because with only a cursor (no selection)
+        // getGeneratePrompt takes the freeform branch, which builds solely
+        // from the chat messages and never looks at the document.
+        prompt: ({ editor: currentEditor }) =>
+          replacePlaceholders(
+            currentEditor,
+            `<Document>
+{editor}
+</Document>
+Research the subject of <Document> and write a short, factual passage to follow it. Use the tools available: the association's own events, announcements, executives and dues for anything about GESA, and web search for outside facts. Prefer specifics — names, dates, figures — over generalities, and say so plainly if the facts are unclear. Output only the new passage — never repeat any text that already appears in <Document>.`
+          ),
+        // Our own deep tier. @platejs/ai's union predates it, and the value is
+        // only ever compared (never switched on), so widening it is safe: the
+        // plugin's `toolName === 'edit'` checks simply stay false.
+        toolName: 'research' as AIToolName,
       });
     },
   },
@@ -531,6 +577,7 @@ const menuStateItems: Record<
         aiChatItems.generateMdxSample,
         aiChatItems.generateMarkdownSample,
         aiChatItems.continueWrite,
+        aiChatItems.research,
         aiChatItems.summarize,
         aiChatItems.explain,
       ],

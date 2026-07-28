@@ -11,6 +11,7 @@ import {
   createUIMessageStreamResponse,
   generateText,
   Output,
+  stepCountIs,
   streamText,
   tool,
   toUIMessageStream,
@@ -21,7 +22,13 @@ import { z } from 'zod';
 
 import { BaseEditorKit } from '@/components/editor/editor-base-kit';
 import { guardAIRoute } from '@/lib/ai-auth';
-import { aiModel, hasAIKey } from '@/lib/ai-models';
+import {
+  aiDeepModel,
+  aiModel,
+  hasAIKey,
+  vertexSearchTool,
+} from '@/lib/ai-models';
+import { appDataTools } from '@/lib/ai-tools';
 import { markdownJoinerTransform } from '@/lib/markdown-joiner-transform';
 
 import {
@@ -84,6 +91,42 @@ export async function POST(req: NextRequest) {
       onError: streamError,
       execute: async ({ writer }) => {
         let toolName = toolNameParam;
+
+        // Deep tier: grounded generation over a real tool loop. Web search is
+        // provider-executed (Gemini runs it inside the call); the app-data
+        // tools run here and feed their results back for another step, which
+        // is why this needs stopWhen. Thinking is deliberately left on —
+        // research is the one editor action worth the latency.
+        if (toolName === 'research') {
+          const searchTool = vertexSearchTool();
+
+          const result = streamText({
+            experimental_transform: markdownJoinerTransform(),
+            model: aiDeepModel(),
+            prompt: getGeneratePrompt(editor, {
+              isSelecting,
+              messages: messagesRaw,
+            }),
+            stopWhen: stepCountIs(6),
+            tools: {
+              ...appDataTools({
+                backendUrl: gate.backendUrl,
+                token: gate.token,
+              }),
+              ...(searchTool ? { google_search: searchTool } : {}),
+            },
+          });
+
+          writer.merge(
+            toUIMessageStream({
+              onError: streamError,
+              sendFinish: false,
+              stream: result.stream,
+            })
+          );
+
+          return;
+        }
 
         if (!toolName) {
           const prompt = getChooseToolPrompt({

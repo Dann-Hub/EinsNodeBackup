@@ -25,6 +25,16 @@ import { type LanguageModel, createGateway } from 'ai';
 
 const vertexProject = () => process.env.GOOGLE_VERTEX_PROJECT;
 
+/** The Vertex provider instance, or null when Vertex isn't configured. */
+function vertexClient() {
+    const project = vertexProject();
+    if (!project) return null;
+    return createVertex({
+        project,
+        location: process.env.GOOGLE_VERTEX_LOCATION || 'global',
+    });
+}
+
 function defaultModel(): string {
     if (process.env.AI_MODEL) return process.env.AI_MODEL;
     if (process.env.ANTHROPIC_API_KEY) return 'claude-opus-4-8';
@@ -58,16 +68,33 @@ export function aiModel(requested?: string, requestApiKey?: string): LanguageMod
     if (!/^(claude|gemini)/.test(id)) id = defaultModel().split('/').pop()!;
 
     if (id.startsWith('gemini')) {
-        const project = vertexProject();
-        if (project) {
-            const vertex = createVertex({
-                project,
-                location: process.env.GOOGLE_VERTEX_LOCATION || 'global',
-            });
-            return vertex(id);
-        }
+        const vertex = vertexClient();
+        if (vertex) return vertex(id);
         return google(id);
     }
 
     return anthropic(id);
+}
+
+/**
+ * The "deep" tier used by grounded/research actions: a model that may think,
+ * optionally a stronger one than the quick tier. Set AI_MODEL_DEEP to upgrade
+ * (e.g. a pro model); unset it stays on the everyday model, which still gets
+ * the benefit of search grounding.
+ */
+export function aiDeepModel(): LanguageModel {
+    return aiModel(process.env.AI_MODEL_DEEP);
+}
+
+/**
+ * Vertex's built-in Google Search tool. It is *provider-executed* — Gemini
+ * runs the search inside the call and returns grounded prose — so it adds no
+ * client-visible tool steps and the editor's streaming/insertion path is
+ * untouched. Null unless Vertex is the active provider; AI Studio and
+ * Anthropic don't offer an equivalent here.
+ */
+export function vertexSearchTool() {
+    const vertex = vertexClient();
+    if (!vertex) return null;
+    return vertex.tools.googleSearch({});
 }
