@@ -24,9 +24,19 @@ import { NextResponse } from 'next/server';
  * back to the internal target that the rewrite itself forwards to.
  */
 function backendBase(): string | null {
+    // Same precedence and default as next.config's rewrite and public-api.ts:
+    // these three have to agree, or the session check would target a
+    // different backend than the proxy the request came through.
+    if (process.env.BACKEND_INTERNAL_API_URL) {
+        return process.env.BACKEND_INTERNAL_API_URL;
+    }
     const publicUrl = process.env.NEXT_PUBLIC_BACKEND_API_URL;
     if (publicUrl && /^https?:\/\//i.test(publicUrl)) return publicUrl;
-    return process.env.BACKEND_INTERNAL_API_URL || null;
+    // publicUrl is relative ('/api', the same-origin proxy) and no internal
+    // target was given — the rewrite is defaulting to local dev, so match it.
+    return process.env.NODE_ENV === 'production'
+        ? null
+        : 'http://localhost:3001/api';
 }
 
 /** Matches the permission gating the blog controller's write routes. */
