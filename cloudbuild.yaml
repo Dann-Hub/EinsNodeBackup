@@ -20,8 +20,9 @@ substitutions:
   _CORS_ORIGIN: https://gesauenr.com,https://www.gesauenr.com,https://einsnode-frontend-586789243327.europe-west1.run.app
   # Where the frontend *server* reaches the API. The browser no longer uses
   # these: it always calls the relative /api on its own origin, which
-  # next.config rewrites to the value below (deployed as
-  # BACKEND_INTERNAL_API_URL). That keeps the access_token cookie first-party
+  # next.config rewrites to the value below. That rewrite is resolved during
+  # `next build`, so this is passed as a build arg (BACKEND_INTERNAL_API_URL)
+  # as well as a runtime env var. That keeps the access_token cookie first-party
   # to the frontend origin — without it the cookie is host-only to
   # api.gesauenr.com and the /api/ai/* route handlers on www never see it.
   # Each branch must still point at its own stack: aiming the o3 preview at
@@ -131,12 +132,18 @@ steps:
     args:
       - -c
       - |
+        if [ "${BRANCH_NAME}" = "o3" ]; then
+          BACKEND_API_URL='${_NEXT_PUBLIC_BACKEND_API_URL_O3}'
+        else
+          BACKEND_API_URL='${_NEXT_PUBLIC_BACKEND_API_URL}'
+        fi
         docker build \
           -f frontend/Dockerfile \
           --cache-from ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME} \
           --cache-from ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:main \
           --build-arg BUILDKIT_INLINE_CACHE=1 \
           --build-arg NEXT_PUBLIC_BACKEND_API_URL=/api \
+          --build-arg BACKEND_INTERNAL_API_URL=$$BACKEND_API_URL \
           --build-arg NEXT_PUBLIC_GOOGLE_SIGNIN_CLIENT_ID=${_GOOGLE_SIGNIN_CLIENT_ID} \
           --build-arg NEXT_PUBLIC_GOOGLE_PICKER_API_KEY=${_GOOGLE_PICKER_API_KEY} \
           --build-arg NEXT_PUBLIC_GOOGLE_APP_ID=${_GOOGLE_APP_ID} \
@@ -197,9 +204,9 @@ steps:
     args:
       - -c
       - |
-        # BACKEND_INTERNAL_API_URL is the rewrite target for the same-origin
-        # /api proxy — it must land in the same revision as the image, or the
-        # rewrite falls back to its localhost default and every call 502s.
+        # BACKEND_INTERNAL_API_URL again at runtime: the rewrite itself is
+        # baked at build time (see the build step), but public-api.ts and
+        # ai-auth.ts read this per request on the server.
         # --update-env-vars (not --set-) so manually-set vars survive.
         if [ "${BRANCH_NAME}" = "o3" ]; then
           gcloud run deploy ${_FRONTEND_SERVICE}-o3 \

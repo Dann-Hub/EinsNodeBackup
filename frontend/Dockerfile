@@ -37,6 +37,14 @@ ARG NEXT_PUBLIC_GOOGLE_PICKER_API_KEY
 ENV NEXT_PUBLIC_GOOGLE_PICKER_API_KEY=$NEXT_PUBLIC_GOOGLE_PICKER_API_KEY
 ARG NEXT_PUBLIC_GOOGLE_APP_ID
 ENV NEXT_PUBLIC_GOOGLE_APP_ID=$NEXT_PUBLIC_GOOGLE_APP_ID
+# Destination of next.config's same-origin /api rewrite. Next evaluates
+# rewrites() during `next build` and bakes the result into the routes
+# manifest, so a runtime-only env var never reaches it — the proxy silently
+# kept its localhost dev default and every proxied call 500'd with
+# ECONNREFUSED 127.0.0.1:3001. It is still set at runtime as well, for the
+# server code that reads it per request (public-api.ts, ai-auth.ts).
+ARG BACKEND_INTERNAL_API_URL
+ENV BACKEND_INTERNAL_API_URL=$BACKEND_INTERNAL_API_URL
 RUN pnpm --filter frontend build
 
 # next.config.ts sets output: 'standalone'. In a pnpm workspace this places
