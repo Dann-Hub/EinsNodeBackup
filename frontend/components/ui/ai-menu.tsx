@@ -12,6 +12,8 @@ import {
   useEditorChat,
   useLastAssistantMessage,
 } from '@platejs/ai/react';
+import { getToolName, isToolUIPart } from 'ai';
+
 import { getTransientCommentKey } from '@platejs/comment';
 import { BlockSelectionPlugin, useIsSelecting } from '@platejs/selection/react';
 import { getTransientSuggestionKey } from '@platejs/suggestion';
@@ -696,6 +698,46 @@ export const AIMenuItems = ({
   );
 };
 
+/** What the deep tier is doing, keyed by tool name. */
+const TOOL_ACTIVITY: Record<string, string> = {
+  current_executives: 'Looking up the executives',
+  dues_and_bills: 'Checking dues and bills',
+  google_search: 'Searching the web',
+  recent_announcements: 'Reading recent announcements',
+  upcoming_events: 'Checking upcoming events',
+};
+
+/**
+ * The deep tier spends its first several seconds calling tools and emits no
+ * text until the last step, so a flat "Writing..." both lies and looks hung.
+ * The tool calls are already in the assistant message — name them instead.
+ */
+function useActivityLabel(): string {
+  const message = useLastAssistantMessage();
+  const parts = message?.parts ?? [];
+
+  // Once prose starts arriving, that's the honest label regardless of tools.
+  const isWriting = parts.some(
+    (part) => part.type === 'text' && part.text.trim().length > 0
+  );
+  if (isWriting) return 'Writing';
+
+  const toolParts = parts.filter((part) => isToolUIPart(part));
+  // Tools can run in parallel; name one that is still working rather than
+  // whichever happens to be last in the list.
+  const current =
+    toolParts.findLast((part) => part.state !== 'output-available') ??
+    toolParts.at(-1);
+  if (current) {
+    return TOOL_ACTIVITY[getToolName(current)] ?? 'Gathering information';
+  }
+
+  // Deliberately not "Writing": before the first tool call or token there is
+  // nothing being written yet, and claiming otherwise is what made the deep
+  // tier look stuck.
+  return 'Thinking';
+}
+
 export function AILoadingBar() {
   const editor = useEditorRef();
 
@@ -704,6 +746,7 @@ export function AILoadingBar() {
   const mode = usePluginOption(AIChatPlugin, 'mode');
 
   const { status } = chat;
+  const activity = useActivityLabel();
 
   const { api } = useEditorPlugin(AIChatPlugin);
 
@@ -746,7 +789,7 @@ export function AILoadingBar() {
         )}
       >
         <span className="h-4 w-4 animate-spin rounded-full border-2 border-muted-foreground border-t-transparent" />
-        <span>{status === 'submitted' ? 'Thinking...' : 'Writing...'}</span>
+        <span>{activity}...</span>
         <Button
           size="sm"
           variant="ghost"
