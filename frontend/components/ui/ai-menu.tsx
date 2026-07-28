@@ -19,7 +19,6 @@ import { Command as CommandPrimitive } from 'cmdk';
 import {
   Album,
   BadgeHelp,
-  BookOpenCheck,
   Check,
   CornerUpLeft,
   FeatherIcon,
@@ -474,28 +473,6 @@ Research the subject of <Document> and write a short, factual passage to follow 
       });
     },
   },
-  generateMarkdownSample: {
-    icon: <BookOpenCheck />,
-    label: 'Generate Markdown sample',
-    value: 'generateMarkdownSample',
-    onSelect: ({ editor, input }) => {
-      void editor.getApi(AIChatPlugin).aiChat.submit(input, {
-        prompt: 'Generate a markdown sample',
-        toolName: 'generate',
-      });
-    },
-  },
-  generateMdxSample: {
-    icon: <BookOpenCheck />,
-    label: 'Generate MDX sample',
-    value: 'generateMdxSample',
-    onSelect: ({ editor, input }) => {
-      void editor.getApi(AIChatPlugin).aiChat.submit(input, {
-        prompt: 'Generate a mdx sample',
-        toolName: 'generate',
-      });
-    },
-  },
   improveWriting: {
     icon: <Wand />,
     label: 'Improve writing',
@@ -619,8 +596,6 @@ const menuStateItems: Record<
     {
       items: [
         aiChatItems.comment,
-        aiChatItems.generateMdxSample,
-        aiChatItems.generateMarkdownSample,
         aiChatItems.continueWrite,
         aiChatItems.bulletin,
         aiChatItems.research,
