@@ -25,6 +25,7 @@ import {
   FeatherIcon,
   Globe,
   ListEnd,
+  Newspaper,
   ListMinus,
   ListPlus,
   Loader2Icon,
@@ -353,6 +354,50 @@ Continue writing AFTER <Block> ONLY ONE SENTENCE. DONT REPEAT THE TEXT.`
       });
     },
   },
+  bulletin: {
+    icon: <Newspaper />,
+    label: "Draft this week's bulletin",
+    value: 'bulletin',
+    onSelect: ({ editor, input }) => {
+      // Today's date is passed in rather than left to the model: it can reach
+      // it through search, but that costs a round-trip to learn something the
+      // browser already knows for certain.
+      const today = new Date().toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      });
+
+      void editor.getApi(AIChatPlugin).aiChat.submit(input, {
+        mode: 'insert',
+        prompt: ({ editor: currentEditor }) =>
+          replacePlaceholders(
+            currentEditor,
+            `<Document>
+{editor}
+</Document>
+Today is ${today}.
+
+Draft this week's GESA bulletin for members. Gather the facts first using the tools available — upcoming events, recent announcements, dues and bills, and the current executives — and write only from what they return.
+
+Use short markdown headings in this order, leaving out any section whose tool returns nothing:
+## What's coming up
+The upcoming events, each with its date and venue.
+## Announcements
+A one-line recap of each recent announcement.
+## Dues
+The configured amounts, exactly as given.
+
+Rules:
+- Never invent an event, figure, name or date. A section with no data is left out entirely, not filled in.
+- Write amounts in the currency the tool reports; never convert or assume one.
+- Keep it short enough to read in under a minute.
+- Output only the bulletin, and never repeat text that already appears in <Document>.`
+          ),
+        toolName: 'research' as AIToolName,
+      });
+    },
+  },
   research: {
     icon: <Globe />,
     label: 'Research & write',
@@ -577,6 +622,7 @@ const menuStateItems: Record<
         aiChatItems.generateMdxSample,
         aiChatItems.generateMarkdownSample,
         aiChatItems.continueWrite,
+        aiChatItems.bulletin,
         aiChatItems.research,
         aiChatItems.summarize,
         aiChatItems.explain,
