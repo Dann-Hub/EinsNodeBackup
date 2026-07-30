@@ -437,6 +437,7 @@ export class MembersService {
       ...(search && {
         OR: [
           { firstName: { contains: search, mode: 'insensitive' } },
+          { otherNames: { contains: search, mode: 'insensitive' } },
           { lastName: { contains: search, mode: 'insensitive' } },
           { indexNumber: { contains: search, mode: 'insensitive' } },
           { referenceNumber: { contains: search, mode: 'insensitive' } },

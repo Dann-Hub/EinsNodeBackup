@@ -2,6 +2,23 @@ import { Injectable } from '@nestjs/common';
 import { MembershipStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
+export interface GroupItem {
+  [key: string]: unknown;
+  memberCategory?: string;
+  _count?: {
+    _all?: number;
+    id?: number;
+    [key: string]: number | undefined;
+  };
+}
+
+export interface NestedGroupResult {
+  total: number;
+  FRESHER: number;
+  CONTINUING: number;
+  ALUMNI: number;
+}
+
 @Injectable()
 export class DashboardService {
   constructor(private readonly prisma: PrismaService) {}
@@ -24,10 +41,11 @@ export class DashboardService {
       fullPaidMembers,
       partialPaidMembers,
       unpaidMembers,
+      // MODIFIED: Group by both the primary field AND memberCategory
       membersByLevel,
       membersByDepartment,
       membersByProgramme,
-      membersByCategoryAgg, // NEW: Added variable to extract the category grouping
+      membersByCategoryAgg,
       topContributors,
       recentTransactions,
     ] = await Promise.all([
@@ -71,21 +89,24 @@ export class DashboardService {
         where: { payments: { none: { paymentType: 'DUES' } } },
       }),
 
-      this.prisma.member.groupBy({ by: ['level'], _count: { level: true } }),
+      // --- MODIFIED PRISMA QUERIES ---
       this.prisma.member.groupBy({
-        by: ['department'],
-        _count: { department: true },
+        by: ['level', 'memberCategory'],
+        _count: { _all: true },
       }),
       this.prisma.member.groupBy({
-        by: ['programme'],
-        _count: { programme: true },
+        by: ['department', 'memberCategory'],
+        _count: { _all: true },
       }),
-
-      // NEW: Added the Prisma query to group by your new memberCategory enum
+      this.prisma.member.groupBy({
+        by: ['programme', 'memberCategory'],
+        _count: { _all: true },
+      }),
       this.prisma.member.groupBy({
         by: ['memberCategory'],
         _count: { memberCategory: true },
       }),
+      // --------------------------------
 
       this.prisma.payment.groupBy({
         by: ['memberId'],
@@ -127,6 +148,7 @@ export class DashboardService {
       if (agg.paymentType === 'DONATION') donationRevenue = amount;
     });
 
+    // Original single-level grouper (used for top-level memberCategory)
     const formatGrouping = (
       grouping: Array<
         Record<string, unknown> & { _count: Record<string, number> }
@@ -135,11 +157,62 @@ export class DashboardService {
     ) => {
       return grouping.reduce<Record<string, number>>((acc, item) => {
         const rawValue = item[key];
-        const name = typeof rawValue === 'string' ? rawValue : 'Unknown';
+        const name =
+          typeof rawValue === 'string' && rawValue.trim() !== ''
+            ? rawValue
+            : 'Unknown';
         acc[name] = Number(item._count[key] ?? 0);
         return acc;
       }, {});
     };
+
+    // --- NEW: Nested cross-reference grouper ---
+    // --- ROBUST: Nested cross-reference grouper with case-normalization ---
+    const formatNestedGrouping = (
+      grouping: GroupItem[],
+      primaryKey: string,
+    ): Record<string, NestedGroupResult> => {
+      return grouping.reduce<Record<string, NestedGroupResult>>((acc, item) => {
+        const rawValue = item[primaryKey];
+        const mainCategoryName =
+          typeof rawValue === 'string' && rawValue.trim() !== ''
+            ? rawValue
+            : 'Unknown';
+
+        const subCategory = String(
+          item.memberCategory || 'UNKNOWN',
+        ).toUpperCase();
+
+        const countField = item._count
+          ? (item._count._all ??
+            item._count.id ??
+            Object.values(item._count)[0])
+          : 0;
+        const count = Number(countField) || 0;
+
+        if (!acc[mainCategoryName]) {
+          acc[mainCategoryName] = {
+            total: 0,
+            FRESHER: 0,
+            CONTINUING: 0,
+            ALUMNI: 0,
+          };
+        }
+
+        acc[mainCategoryName].total += count;
+
+        if (subCategory === 'FRESHER') {
+          acc[mainCategoryName].FRESHER += count;
+        } else if (subCategory === 'CONTINUING') {
+          acc[mainCategoryName].CONTINUING += count;
+        } else if (subCategory === 'ALUMNI') {
+          acc[mainCategoryName].ALUMNI += count;
+        }
+
+        return acc;
+      }, {});
+    };
+    // -------------------------------------------
 
     const topDonorIds = topContributors.map((c) => c.memberId);
     const topDonorProfiles = await this.prisma.member.findMany({
@@ -167,7 +240,6 @@ export class DashboardService {
         active: activeMembers,
         alumni: alumniMembers,
         inactive: inactiveMembers,
-        // NEW: Formatted the category payload and attached it to the members object
         byCategory: formatGrouping(membersByCategoryAgg, 'memberCategory'),
       },
       payments: {
@@ -177,9 +249,10 @@ export class DashboardService {
         donationRevenue,
       },
       academics: {
-        byLevel: formatGrouping(membersByLevel, 'level'),
-        byDepartment: formatGrouping(membersByDepartment, 'department'),
-        byProgramme: formatGrouping(membersByProgramme, 'programme'),
+        // MODIFIED: Utilize the new nested formatting
+        byLevel: formatNestedGrouping(membersByLevel, 'level'),
+        byDepartment: formatNestedGrouping(membersByDepartment, 'department'),
+        byProgramme: formatNestedGrouping(membersByProgramme, 'programme'),
       },
       dues: {
         fullPaidMembers,
