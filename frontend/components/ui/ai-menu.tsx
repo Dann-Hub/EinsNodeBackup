@@ -698,6 +698,37 @@ export const AIMenuItems = ({
   );
 };
 
+/**
+ * Where a grounded answer came from, so a writer can check a claim before it
+ * goes out to members. Only the search path emits these — the app-data tools
+ * read the association's own records, which need no citing.
+ *
+ * Note the url is Google's grounding redirect rather than the publisher's own
+ * link; the title carries the real hostname, which is what we show.
+ */
+function useGroundingSources() {
+  const message = useLastAssistantMessage();
+
+  return React.useMemo(() => {
+    const seen = new Map<string, { title: string; url: string }>();
+    for (const part of message?.parts ?? []) {
+      if (part.type !== 'source-url' || !part.url) continue;
+      if (seen.has(part.url)) continue;
+      let label = part.title?.trim() ?? '';
+      if (!label) {
+        // Bare hostname reads better in a narrow menu than a full URL.
+        try {
+          label = new URL(part.url).hostname.replace(/^www\./, '');
+        } catch {
+          label = part.url;
+        }
+      }
+      seen.set(part.url, { title: label, url: part.url });
+    }
+    return [...seen.values()];
+  }, [message]);
+}
+
 /** What the deep tier is doing, keyed by tool name. */
 const TOOL_ACTIVITY: Record<string, string> = {
   current_executives: 'Looking up the executives',
@@ -747,6 +778,7 @@ export function AILoadingBar() {
 
   const { status } = chat;
   const activity = useActivityLabel();
+  const sources = useGroundingSources();
 
   const { api } = useEditorPlugin(AIChatPlugin);
 
@@ -802,6 +834,29 @@ export function AILoadingBar() {
             Esc
           </kbd>
         </Button>
+      </div>
+    );
+  }
+
+  // Citations for a finished grounded generation. This bar, not the AI menu:
+  // for an insert-mode action the menu never reopens — the text is accepted
+  // by clicking away — so anything rendered there is never seen.
+  if (!isLoading && sources.length > 0) {
+    return (
+      <div className="-translate-x-1/2 absolute bottom-4 left-1/2 z-20 flex max-w-[min(90vw,44rem)] flex-wrap items-center gap-1.5 rounded-md border border-border bg-muted px-3 py-1.5 text-muted-foreground text-xs shadow-md">
+        <span className="font-medium">Sources</span>
+        {sources.map((source) => (
+          <a
+            key={source.url}
+            href={source.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={source.url}
+            className="max-w-[16rem] truncate rounded bg-background px-1.5 py-0.5 hover:text-foreground hover:underline"
+          >
+            {source.title}
+          </a>
+        ))}
       </div>
     );
   }

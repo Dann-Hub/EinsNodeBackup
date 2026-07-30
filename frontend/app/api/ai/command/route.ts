@@ -121,6 +121,10 @@ export async function POST(req: NextRequest) {
             toUIMessageStream({
               onError: streamError,
               sendFinish: false,
+              // Grounded claims should be checkable: the menu lists these
+              // next to Accept so a writer can verify before publishing.
+              // Only the search path produces them; app-data tools don't.
+              sendSources: true,
               stream: result.stream,
             })
           );
