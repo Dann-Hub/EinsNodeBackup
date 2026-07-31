@@ -8,7 +8,7 @@ import {
   IsEnum,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
-import { MemberCategory } from '@prisma/client';
+import { Gender, MemberCategory } from '@prisma/client';
 
 export class CreateMemberDto {
   @Transform(
@@ -34,6 +34,10 @@ export class CreateMemberDto {
   )
   @IsString()
   otherNames?: string;
+
+  @IsOptional()
+  @IsEnum(Gender, { message: 'Gender must be a valid enum value' })
+  gender?: Gender;
 
   @IsOptional()
   @IsEmail()

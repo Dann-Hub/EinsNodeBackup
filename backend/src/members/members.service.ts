@@ -11,7 +11,7 @@ import { StorageService } from '../storage/storage.service';
 import { CreateMemberDto } from './dto/create-member.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
 import { MemberQueryDto } from './dto/member-query.dto';
-import { Member, Prisma, UserRole } from '@prisma/client';
+import { Gender, Member, Prisma, UserRole } from '@prisma/client';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { PermissionsService } from '../auth/permissions.service';
 import { Workbook } from 'exceljs';
@@ -23,6 +23,7 @@ interface ExcelMemberRow {
   firstName?: string;
   lastName?: string;
   otherNames?: string;
+  gender?: string;
   email?: string;
   phone?: string | number;
   indexNumber?: string | number;
@@ -216,6 +217,7 @@ export class MembersService {
       firstName: member.firstName,
       lastName: member.lastName,
       otherNames: member.otherNames,
+      gender: member.gender,
       indexNumber: member.indexNumber,
       referenceNumber: member.referenceNumber,
       programme: member.programme,
@@ -397,6 +399,7 @@ export class MembersService {
       member: {
         id: member.id,
         firstName: member.firstName,
+        otherNames: member.otherNames,
         lastName: member.lastName,
         indexNumber: member.indexNumber,
         referenceNumber: member.referenceNumber,
@@ -426,6 +429,7 @@ export class MembersService {
       programme,
       department,
       level,
+      gender,
       membershipStatus,
     } = query;
 
@@ -433,6 +437,7 @@ export class MembersService {
       ...(programme && { programme }),
       ...(department && { department }),
       ...(level && { level }),
+      ...(gender && { gender }),
       ...(membershipStatus && { membershipStatus }),
       ...(search && {
         OR: [
@@ -489,6 +494,7 @@ export class MembersService {
         'firstName',
         'lastName',
         'otherNames',
+        'gender',
         'email',
         'phone',
         'indexNumber',
@@ -561,6 +567,9 @@ export class MembersService {
             firstName: String(row.firstName).trim(),
             lastName: String(row.lastName).trim(),
             otherNames: row.otherNames ? String(row.otherNames).trim() : null,
+            gender: (row.gender
+              ? String(row.gender).trim().toUpperCase()
+              : undefined) as Gender,
             email: row.email ? String(row.email).trim().toLowerCase() : null,
             phone: row.phone ? String(row.phone).trim() : null,
             indexNumber: row.indexNumber
