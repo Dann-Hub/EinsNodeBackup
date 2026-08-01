@@ -37,6 +37,17 @@ interface FilterInputProps extends Omit<ComponentProps<'input'>, 'onChange'> {
     onChange: (value: string) => void;
 }
 
+// Reusable helper to build URLSearchParams from any filter object
+const buildQueryParams = (filterObj: Record<string, unknown>) => {
+    const params = new URLSearchParams();
+    Object.entries(filterObj).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== '' && value !== 'undefined') {
+            params.append(key, String(value));
+        }
+    });
+    return params;
+};
+
 export default function PaymentListPage() {
     const [payments, setPayments] = useState<PaymentsData[]>([]);
     const [loading, setLoading] = useState(true);
@@ -100,14 +111,8 @@ export default function PaymentListPage() {
     }, [fetchList]);
 
     const handleExport = () => {
-        const params = new URLSearchParams();
-
-        // 1. Map all active filters to the query string
-        Object.entries(filters).forEach(([key, value]) => {
-            if (value !== undefined && value !== null && value !== '' && value !== 'undefined') {
-                params.append(key, value.toString());
-            }
-        });
+        // 1. Map all active filters to the query string using the helper
+        const params = buildQueryParams(filters);
 
         // 2. Specify the export type (using 'all' to get everything matching filters)
         params.append('exportType', 'all');

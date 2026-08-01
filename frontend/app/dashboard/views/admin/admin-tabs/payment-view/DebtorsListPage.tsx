@@ -47,7 +47,7 @@ interface ProgrammeLike {
     name?: string;
 }
 
-// Safe helper to extract programme name string from any programme option shape without `any`
+// Safe helper to extract program name string from any program option shape without `any`
 const getProgrammeName = (p: unknown): string => {
     if (typeof p === 'string') return p;
     if (p && typeof p === 'object') {
@@ -82,7 +82,7 @@ export default function DebtorsListPage() {
         limit: 50
     });
 
-    // Filter available programmes dynamically based on selected department
+    // Filter available programs dynamically based on selected department
     const availableProgrammes = useMemo(() => {
         const allNames = PROGRAMMES.map(getProgrammeName).filter(Boolean);
         if (!filters.department) {
@@ -111,7 +111,6 @@ export default function DebtorsListPage() {
                 setDynamicPaymentTypes(sortedTypes);
                 setDynamicAcademicYear(sortedYears);
 
-                // eslint-disable-next-line react-hooks/set-state-in-effect
                 setFilters((prev) => ({
                     ...prev,
                     paymentType: prev.paymentType || sortedTypes[0] || '',
@@ -123,7 +122,7 @@ export default function DebtorsListPage() {
             }
         };
 
-        fetchConfigs();
+        void fetchConfigs();
     }, []);
 
     // 2. Fetch Debtors list when filters or tabs change
@@ -160,7 +159,11 @@ export default function DebtorsListPage() {
     }, [filters]);
 
     useEffect(() => {
-        fetchList();
+        const timer = setTimeout(() => {
+            void fetchList();
+        }, 0);
+
+        return () => clearTimeout(timer);
     }, [fetchList]);
 
     const handleExport = () => {
@@ -413,12 +416,25 @@ export default function DebtorsListPage() {
 }
 
 // Helpers
-function FilterInput({ label, value, type = "text", ...props }: FilterInputProps) {
+interface FilterFieldWrapperProps {
+    label: string;
+    children: React.ReactNode;
+}
+
+function FilterFieldWrapper({ label, children }: FilterFieldWrapperProps) {
     return (
         <div className="space-y-1.5">
             <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-0.5">
                 {label}
             </label>
+            {children}
+        </div>
+    );
+}
+
+function FilterInput({ label, value, type = "text", ...props }: FilterInputProps) {
+    return (
+        <FilterFieldWrapper label={label}>
             <div className="relative">
                 <input
                     {...props}
@@ -428,22 +444,25 @@ function FilterInput({ label, value, type = "text", ...props }: FilterInputProps
                     onChange={(e) => props.onChange(e.target.value)}
                 />
             </div>
-        </div>
+        </FilterFieldWrapper>
     );
 }
 
 function FilterSelect({ label, value, options, onChange }: FilterSelectProps) {
     return (
-        <div className="space-y-1.5">
-            <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-0.5">{label}</label>
+        <FilterFieldWrapper label={label}>
             <select
                 value={value}
                 className="w-full bg-card border border-line rounded-md px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 transition-all appearance-none cursor-pointer"
                 onChange={(e) => onChange(e.target.value)}
             >
                 <option value="">All {label}s</option>
-                {options.map((o) => <option key={o} value={o}>{o}</option>)}
+                {options.map((o) => (
+                    <option key={o} value={o}>
+                        {o}
+                    </option>
+                ))}
             </select>
-        </div>
+        </FilterFieldWrapper>
     );
 }
