@@ -162,15 +162,20 @@ export class PaymentsController {
   @Get('debtors')
   @Can('payments.view')
   async getDebtors(
-    @Query('academicYear') academicYear: string,
-    @Query('paymentType') paymentType: string,
-    @Query('debtType') debtType: 'ALL' | 'PARTIAL' | 'NONE',
+    @Query()
+    query: {
+      academicYear: string;
+      paymentType: string;
+      debtType?: 'ALL' | 'PARTIAL' | 'NONE';
+      search?: string;
+      level?: string;
+      department?: string;
+      programme?: string;
+      page?: string;
+      limit?: string;
+    },
   ) {
-    return this.paymentsService.findDebtors({
-      academicYear,
-      paymentType,
-      debtType,
-    });
+    return this.paymentsService.findDebtors(query);
   }
 
   // Any authenticated caller; the service restricts plain members (no

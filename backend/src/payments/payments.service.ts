@@ -1415,27 +1415,62 @@ export class PaymentsService {
   async findDebtors(filters: {
     academicYear: string;
     paymentType: string;
-    debtType: 'NONE' | 'PARTIAL' | 'ALL';
+    debtType?: 'NONE' | 'PARTIAL' | 'ALL';
+    search?: string;
+    level?: string;
+    department?: string;
+    programme?: string;
+    page?: string | number;
+    limit?: string | number;
   }) {
-    const { academicYear, paymentType, debtType } = filters;
+    const {
+      academicYear,
+      paymentType,
+      debtType = 'ALL',
+      search,
+      level,
+      department,
+      programme,
+    } = filters;
 
-    // 1. Get the configuration for the expected amount. Case-insensitive on
-    // itemName to match how payments are recorded/aggregated elsewhere — an
-    // exact match here silently 404s when the stored casing differs.
+    const page = Number(filters.page) || 1;
+    const limit = Number(filters.limit) || 50;
+    const skip = (page - 1) * limit;
+
+    // 1. Get configuration (if missing, return empty instead of throwing 404)
     const config = await this.prisma.billConfiguration.findFirst({
       where: {
         year: academicYear,
         itemName: { equals: paymentType, mode: 'insensitive' },
       },
     });
-    if (!config)
-      throw new NotFoundException(
-        'Configuration not found for selected year/item',
-      );
 
-    // 2. Fetch members and their payments for this specific item/year
-    // (case-insensitive on paymentType, consistent with the config lookup).
+    if (!config) {
+      return {
+        data: [],
+        meta: { total: 0, page, limit, totalPages: 1 },
+      };
+    }
+
+    // 2. Build Prisma where clause for member filters
+    const memberWhere: any = {};
+    if (level) memberWhere.level = level;
+    if (department)
+      memberWhere.department = { contains: department, mode: 'insensitive' };
+    if (programme)
+      memberWhere.programme = { contains: programme, mode: 'insensitive' };
+    if (search) {
+      memberWhere.OR = [
+        { firstName: { contains: search, mode: 'insensitive' } },
+        { lastName: { contains: search, mode: 'insensitive' } },
+        { indexNumber: { contains: search, mode: 'insensitive' } },
+        { referenceNumber: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+
+    // 3. Fetch members and their payments for this specific item/year
     const members = await this.prisma.member.findMany({
+      where: memberWhere,
       include: {
         payments: {
           where: {
@@ -1446,31 +1481,55 @@ export class PaymentsService {
       },
     });
 
-    // 3. Map and Filter
+    // 4. Map, Calculate Balances, and Filter Debtors
     const results = members
       .map((m) => {
         const paid = m.payments.reduce((sum, p) => sum + Number(p.amount), 0);
-        const balance = Number(config.amount) - paid;
+        const expected = Number(config.amount);
+        const balance = expected - paid;
+        const status = paid === 0 ? 'NONE' : 'PARTIAL';
+
         return {
-          id: m.id,
-          name: `${m.firstName} ${m.otherNames ?? ''} ${m.lastName}`.trim(),
-          identifier: m.indexNumber || m.referenceNumber,
-          level: m.level,
-          programme: m.programme,
-          expected: Number(config.amount),
-          paid,
-          balance,
-          status: paid === 0 ? 'NONE' : 'PARTIAL',
+          id: `${m.id}-${config.id}`,
+          academicYear: config.year,
+          itemName: config.itemName,
+          totalAmount: expected.toString(),
+          amountPaid: paid.toString(),
+          balance: balance.toString(),
+          status,
+          member: {
+            id: m.id,
+            firstName: m.firstName,
+            lastName: m.lastName,
+            otherNames: m.otherNames,
+            indexNumber: m.indexNumber,
+            referenceNumber: m.referenceNumber,
+            level: m.level,
+            programme: m.programme,
+            department: m.department,
+          },
         };
       })
       .filter((d) => {
-        if (d.balance <= 0) return false; // Not a debtor
-        if (debtType === 'NONE') return d.paid === 0;
-        if (debtType === 'PARTIAL') return d.paid > 0;
+        if (Number(d.balance) <= 0) return false; // Fully paid, exclude from debtors
+        if (debtType === 'NONE' && d.status !== 'NONE') return false;
+        if (debtType === 'PARTIAL' && d.status !== 'PARTIAL') return false;
         return true; // 'ALL' debtors
       });
 
-    return results;
+    // 5. Paginate results
+    const total = results.length;
+    const paginatedData = results.slice(skip, skip + limit);
+
+    return {
+      data: paginatedData,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit) || 1,
+      },
+    };
   }
 
   async findMemberHistoryByIdentifier(identifier: string, user: AuthUser) {

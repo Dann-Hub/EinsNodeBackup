@@ -101,7 +101,11 @@ describe('PaymentsController', () => {
     it('bundles the query params into a filter object', async () => {
       service.findDebtors.mockResolvedValue([]);
 
-      await controller.getDebtors('2025/2026', 'DUES', 'PARTIAL');
+      await controller.getDebtors({
+        academicYear: '2025/2026',
+        paymentType: 'DUES',
+        debtType: 'PARTIAL',
+      });
 
       expect(service.findDebtors).toHaveBeenCalledWith({
         academicYear: '2025/2026',
