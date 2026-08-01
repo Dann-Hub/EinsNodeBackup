@@ -1437,7 +1437,7 @@ export class PaymentsService {
     const limit = Number(filters.limit) || 50;
     const skip = (page - 1) * limit;
 
-    // 1. Get configuration (if missing, return empty instead of throwing 404)
+    // 1. Get bill configuration
     const config = await this.prisma.billConfiguration.findFirst({
       where: {
         year: academicYear,
@@ -1454,11 +1454,42 @@ export class PaymentsService {
 
     // 2. Build Prisma where clause for member filters
     const memberWhere: any = {};
-    if (level) memberWhere.level = level;
+
+    // Enforce bill-level applicability: restrict members to the levels targeted by this bill configuration
+    if (
+      config.levels &&
+      Array.isArray(config.levels) &&
+      config.levels.length > 0
+    ) {
+      memberWhere.level = { in: config.levels };
+    }
+
+    // Apply user-selected level filter from frontend while respecting bill scope
+    if (level) {
+      if (
+        config.levels &&
+        Array.isArray(config.levels) &&
+        config.levels.length > 0
+      ) {
+        if (config.levels.includes(level)) {
+          memberWhere.level = level;
+        } else {
+          // If the filtered level is outside the bill configuration's target levels, return empty
+          return {
+            data: [],
+            meta: { total: 0, page, limit, totalPages: 1 },
+          };
+        }
+      } else {
+        memberWhere.level = level;
+      }
+    }
+
     if (department)
       memberWhere.department = { contains: department, mode: 'insensitive' };
     if (programme)
       memberWhere.programme = { contains: programme, mode: 'insensitive' };
+
     if (search) {
       memberWhere.OR = [
         { firstName: { contains: search, mode: 'insensitive' } },
@@ -1468,7 +1499,7 @@ export class PaymentsService {
       ];
     }
 
-    // 3. Fetch members and their payments for this specific item/year
+    // 3. Fetch only members matching the bill's target scope and their payments
     const members = await this.prisma.member.findMany({
       where: memberWhere,
       include: {

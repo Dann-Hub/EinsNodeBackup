@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, ComponentProps } from 'react';
+import React, { useState, useEffect, useCallback, ComponentProps, useMemo } from 'react';
 import { toast } from 'sonner';
-import { Search, Download, FileText, User, Loader2, AlertCircle } from 'lucide-react';
+import { Download, FileText, User, Loader2, AlertCircle } from 'lucide-react';
 import { logger } from '@/utils/logger';
+import { PROGRAMMES, departmentForProgramme } from '@/utils/programmes';
 
 interface DebtorData {
     id: string;
@@ -38,6 +39,31 @@ interface FilterInputProps extends Omit<ComponentProps<'input'>, 'onChange'> {
     onChange: (value: string) => void;
 }
 
+interface ProgrammeLike {
+    department?: string;
+    programme?: string;
+    title?: string;
+    label?: string;
+    name?: string;
+}
+
+// Safe helper to extract programme name string from any programme option shape without `any`
+const getProgrammeName = (p: unknown): string => {
+    if (typeof p === 'string') return p;
+    if (p && typeof p === 'object') {
+        const item = p as ProgrammeLike;
+        return item.programme || item.title || item.label || item.name || '';
+    }
+    return '';
+};
+
+// Derived outside component to avoid redundant recalculations on renders
+const DEPARTMENTS = Array.from(
+    new Set(
+        PROGRAMMES.map(p => (p as ProgrammeLike).department).filter(Boolean) as string[]
+    )
+);
+
 export default function DebtorsListPage() {
     const [debtors, setDebtors] = useState<DebtorData[]>([]);
     const [loading, setLoading] = useState(true);
@@ -56,6 +82,18 @@ export default function DebtorsListPage() {
         limit: 50
     });
 
+    // Filter available programmes dynamically based on selected department
+    const availableProgrammes = useMemo(() => {
+        const allNames = PROGRAMMES.map(getProgrammeName).filter(Boolean);
+        if (!filters.department) {
+            return allNames;
+        }
+        return PROGRAMMES
+            .filter(p => (p as ProgrammeLike).department === filters.department)
+            .map(getProgrammeName)
+            .filter(Boolean);
+    }, [filters.department]);
+
     // 1. Fetch configs (payment types and academic years) first
     useEffect(() => {
         const fetchConfigs = async () => {
@@ -63,11 +101,9 @@ export default function DebtorsListPage() {
                 const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/dues-config`, {
                     credentials: 'include'
                 });
-                const data = await res.json();
-                const types = Array.from(new Set(data.map((item: any) => item.itemName))) as string[];
-                const years = Array.from(new Set(data.map((item: any) => item.year))) as string[];
-
-                if (!types.includes("DONATION")) types.push("DONATION");
+                const data = (await res.json()) as Array<{ itemName: string; year: string }>;
+                const types = Array.from(new Set(data.map((item) => item.itemName))) as string[];
+                const years = Array.from(new Set(data.map((item) => item.year))) as string[];
 
                 const sortedTypes = types.sort();
                 const sortedYears = years.sort((a, b) => b.localeCompare(a));
@@ -75,7 +111,7 @@ export default function DebtorsListPage() {
                 setDynamicPaymentTypes(sortedTypes);
                 setDynamicAcademicYear(sortedYears);
 
-                // Default initial selections if not set
+                // eslint-disable-next-line react-hooks/set-state-in-effect
                 setFilters((prev) => ({
                     ...prev,
                     paymentType: prev.paymentType || sortedTypes[0] || '',
@@ -107,14 +143,7 @@ export default function DebtorsListPage() {
             const queryString = params.toString();
             const url = `${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payments/debtors${queryString ? `?${queryString}` : ''}`;
 
-            console.log("Fetching Debtors URL:", url); // <--- Check this in F12 Console
-
             const res = await fetch(url, { credentials: 'include' });
-
-            if (!res.ok) {
-                throw new Error(`Server returned status ${res.status}`);
-            }
-
             const result = await res.json();
 
             setDebtors(result.data || []);
@@ -192,7 +221,7 @@ export default function DebtorsListPage() {
 
             {/* Expanded Filter Bar */}
             <div className="bg-card border border-line rounded-md p-6 space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
                     <FilterInput
                         label="Global Search"
                         value={filters.search}
@@ -211,17 +240,38 @@ export default function DebtorsListPage() {
                         options={['100', '200', '300', '400']}
                         onChange={(v: string) => setFilters({...filters, level: v, page: 1})}
                     />
-                    <FilterInput
-                        label="Programme"
-                        value={filters.programme}
-                        placeholder="e.g. BSc Computer Engineering"
-                        onChange={(v: string) => setFilters({...filters, programme: v, page: 1})}
-                    />
-                    <FilterInput
+                    <FilterSelect
                         label="Department"
                         value={filters.department}
-                        placeholder="e.g. Computer and Electrical"
-                        onChange={(v: string) => setFilters({...filters, department: v, page: 1})}
+                        options={DEPARTMENTS}
+                        onChange={(v: string) => {
+                            const newDept = v;
+                            const isProgrammeValid = !filters.programme || PROGRAMMES.some(p => {
+                                const pName = getProgrammeName(p);
+                                const pDept = (p as ProgrammeLike).department;
+                                return pName === filters.programme && (!newDept || pDept === newDept);
+                            });
+                            setFilters({
+                                ...filters,
+                                department: newDept,
+                                programme: isProgrammeValid ? filters.programme : '',
+                                page: 1
+                            });
+                        }}
+                    />
+                    <FilterSelect
+                        label="Programme"
+                        value={filters.programme}
+                        options={availableProgrammes}
+                        onChange={(v: string) => {
+                            const inferredDept = v ? departmentForProgramme(v) || filters.department : filters.department;
+                            setFilters({
+                                ...filters,
+                                programme: v,
+                                department: inferredDept,
+                                page: 1
+                            });
+                        }}
                     />
                 </div>
 
