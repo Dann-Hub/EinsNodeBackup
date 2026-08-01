@@ -19,7 +19,8 @@ interface GroupSummary {
     alumni: number;
 }
 
-type TabKey = 'department' | 'programme' | 'level';
+// Added 'gender' to TabKey
+type TabKey = 'department' | 'programme' | 'level' | 'gender';
 
 // New interface structure reflecting the nested backend data
 interface NestedGroupData {
@@ -41,6 +42,7 @@ interface BackendStatisticsResponse {
         byLevel: Record<string, NestedGroupData>;
         byDepartment: Record<string, NestedGroupData>;
         byProgramme: Record<string, NestedGroupData>;
+        byGender: Record<string, NestedGroupData>; // Added to backend schema
     };
 }
 
@@ -90,29 +92,44 @@ export default function MembersSummaryPage() {
         fetchSummaryData();
     }, [fetchSummaryData]);
 
-    // --- DERIVED DATA (Replaces groupedStats state & effect) ---
+    // --- DERIVED DATA ---
     const groupedStats = useMemo(() => {
         if (!academicsData) return [];
 
         let activeDataRecord: Record<string, NestedGroupData> = {};
 
+        // Added gender routing and fallback empty objects for safety
         if (activeTab === 'department') {
-            activeDataRecord = academicsData.byDepartment;
+            activeDataRecord = academicsData.byDepartment || {};
         } else if (activeTab === 'programme') {
-            activeDataRecord = academicsData.byProgramme;
+            activeDataRecord = academicsData.byProgramme || {};
         } else if (activeTab === 'level') {
-            activeDataRecord = academicsData.byLevel;
+            activeDataRecord = academicsData.byLevel || {};
+        } else if (activeTab === 'gender') {
+            activeDataRecord = academicsData.byGender || {};
         }
 
         const mappedArray: GroupSummary[] = Object.entries(activeDataRecord).map(([name, stats]) => ({
             name,
-            total: stats.total,
-            freshers: stats.FRESHER,
-            continuing: stats.CONTINUING,
-            alumni: stats.ALUMNI
+            total: stats.total || 0,
+            freshers: stats.FRESHER || 0,
+            continuing: stats.CONTINUING || 0,
+            alumni: stats.ALUMNI || 0
         }));
 
-        mappedArray.sort((a, b) => b.total - a.total);
+        // 🔥 THE FIX: Conditional Sorting
+        if (activeTab === 'level') {
+            // Sort ascending by the level name (100 to 400)
+            mappedArray.sort((a, b) => {
+                const numA = parseInt(a.name.replace(/\D/g, ''), 10) || 0;
+                const numB = parseInt(b.name.replace(/\D/g, ''), 10) || 0;
+                return numA - numB;
+            });
+        } else {
+            // Sort descending by highest member count for all other tabs
+            mappedArray.sort((a, b) => b.total - a.total);
+        }
+
         return mappedArray;
     }, [activeTab, academicsData]);
 
@@ -169,7 +186,8 @@ export default function MembersSummaryPage() {
             <div className="bg-card border border-line rounded-md overflow-hidden">
                 <div className="border-b border-line px-4 py-3 bg-panel-alt/50">
                     <div className="flex space-x-2">
-                        {(['department', 'programme', 'level'] as TabKey[]).map((tab) => (
+                        {/* Added 'gender' to mapping array */}
+                        {(['department', 'programme', 'level', 'gender'] as TabKey[]).map((tab) => (
                             <button
                                 key={tab}
                                 onClick={() => setActiveTab(tab)}
@@ -185,7 +203,7 @@ export default function MembersSummaryPage() {
                     </div>
                 </div>
 
-                <div className="overflow-x-auto min-h-[300px] relative">
+                <div className="overflow-x-auto min-h-75 relative">
                     {isLoading ? (
                         <div className="absolute inset-0 flex flex-col items-center justify-center bg-card/50 backdrop-blur-sm z-10 gap-3 text-ink-muted font-semibold">
                             <div className="w-6 h-6 border-2 border-t-amber-accent border-transparent rounded-full animate-spin" />
@@ -197,7 +215,14 @@ export default function MembersSummaryPage() {
                         <thead className="bg-panel-alt">
                         <tr>
                             <th scope="col" className="px-6 py-3.5 text-left text-[11px] font-bold text-ink-faint uppercase tracking-wider">
-                                {activeTab === 'department' ? 'Department Name' : activeTab === 'programme' ? 'Programme of Study' : 'Academic Level'}
+                                {/* Added dynamic label for gender */}
+                                {activeTab === 'department'
+                                    ? 'Department Name'
+                                    : activeTab === 'programme'
+                                        ? 'Programme of Study'
+                                        : activeTab === 'level'
+                                            ? 'Academic Level'
+                                            : 'Gender'}
                             </th>
                             <th scope="col" className="px-6 py-3.5 text-right text-[11px] font-bold text-ink-faint uppercase tracking-wider">Total Members</th>
                             <th scope="col" className="px-6 py-3.5 text-right text-[11px] font-bold text-badge-green-text uppercase tracking-wider">Freshers</th>
@@ -215,7 +240,6 @@ export default function MembersSummaryPage() {
                                     <td className="px-6 py-4 whitespace-nowrap text-right">
                                         <div className="text-sm font-bold text-ink">{group.total.toLocaleString()}</div>
                                     </td>
-                                    {/* Now displaying live nested cross-reference data */}
                                     <td className="px-6 py-4 whitespace-nowrap text-right">
                                         <div className="text-sm font-medium text-ink-muted">{group.freshers.toLocaleString()}</div>
                                     </td>

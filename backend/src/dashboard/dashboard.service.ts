@@ -44,6 +44,7 @@ export class DashboardService {
       // MODIFIED: Group by both the primary field AND memberCategory
       membersByLevel,
       membersByDepartment,
+      membersByGender,
       membersByProgramme,
       membersByCategoryAgg,
       topContributors,
@@ -93,9 +94,16 @@ export class DashboardService {
       this.prisma.member.groupBy({
         by: ['level', 'memberCategory'],
         _count: { _all: true },
+        orderBy: {
+          level: 'asc', // <-- ADD THIS LINE
+        },
       }),
       this.prisma.member.groupBy({
         by: ['department', 'memberCategory'],
+        _count: { _all: true },
+      }),
+      this.prisma.member.groupBy({
+        by: ['gender', 'memberCategory'],
         _count: { _all: true },
       }),
       this.prisma.member.groupBy({
@@ -122,9 +130,11 @@ export class DashboardService {
           member: {
             select: {
               firstName: true,
+              otherNames: true,
               lastName: true,
               department: true,
               level: true,
+              gender: true,
             },
           },
           recordedBy: { select: { email: true, role: true } },
@@ -174,10 +184,14 @@ export class DashboardService {
     ): Record<string, NestedGroupResult> => {
       return grouping.reduce<Record<string, NestedGroupResult>>((acc, item) => {
         const rawValue = item[primaryKey];
-        const mainCategoryName =
-          typeof rawValue === 'string' && rawValue.trim() !== ''
-            ? rawValue
-            : 'Unknown';
+
+        // 🔥 MODIFIED: Safely handle both Strings and Numbers
+        let mainCategoryName = 'Unknown';
+        if (typeof rawValue === 'string' && rawValue.trim() !== '') {
+          mainCategoryName = rawValue.trim();
+        } else if (typeof rawValue === 'number') {
+          mainCategoryName = String(rawValue);
+        }
 
         const subCategory = String(
           item.memberCategory || 'UNKNOWN',
@@ -220,10 +234,12 @@ export class DashboardService {
       select: {
         id: true,
         firstName: true,
+        otherNames: true,
         lastName: true,
         department: true,
         programme: true,
         level: true,
+        gender: true,
       },
     });
 
@@ -233,6 +249,27 @@ export class DashboardService {
     }));
 
     const bills = await this.getBillStatistics(startOfMonth);
+
+    // --- NEW: Force Sort byLevel keys numerically ---
+    const rawByLevel = formatNestedGrouping(membersByLevel, 'level');
+    const sortedByLevel = Object.fromEntries(
+      Object.entries(rawByLevel).sort(([keyA], [keyB]) => {
+        // Extracts the number (e.g., "100" -> 100, "Level 200" -> 200)
+        const numA = parseInt(keyA.replace(/\D/g, ''), 10);
+        const numB = parseInt(keyB.replace(/\D/g, ''), 10);
+
+        // If both are numbers, sort 100 -> 200 -> 300 -> 400
+        if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
+
+        // Put numbers before strings (so "100" comes before "Unknown")
+        if (!isNaN(numA)) return -1;
+        if (!isNaN(numB)) return 1;
+
+        // Alphabetical fallback for strings
+        return keyA.localeCompare(keyB);
+      }),
+    );
+    // ------------------------------------------------
 
     return {
       members: {
@@ -249,10 +286,11 @@ export class DashboardService {
         donationRevenue,
       },
       academics: {
-        // MODIFIED: Utilize the new nested formatting
-        byLevel: formatNestedGrouping(membersByLevel, 'level'),
+        // USE THE NEWLY SORTED OBJECT HERE
+        byLevel: sortedByLevel,
         byDepartment: formatNestedGrouping(membersByDepartment, 'department'),
         byProgramme: formatNestedGrouping(membersByProgramme, 'programme'),
+        byGender: formatNestedGrouping(membersByGender, 'gender'),
       },
       dues: {
         fullPaidMembers,

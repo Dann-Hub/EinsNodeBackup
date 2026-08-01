@@ -64,7 +64,7 @@ export class MembersService {
 
       if (error.code === 'P2003') {
         this.logger.warn(
-          'Member deletion rejected: existing payment records reference this member',
+          'Member deletion rejected: Member has existing payment records',
         );
         throw new ConflictException(
           'This member has existing payment records and cannot be deleted. ' +
@@ -439,15 +439,21 @@ export class MembersService {
       ...(level && { level }),
       ...(gender && { gender }),
       ...(membershipStatus && { membershipStatus }),
+      // 👇 Updated multi-word search logic
       ...(search && {
-        OR: [
-          { firstName: { contains: search, mode: 'insensitive' } },
-          { otherNames: { contains: search, mode: 'insensitive' } },
-          { lastName: { contains: search, mode: 'insensitive' } },
-          { indexNumber: { contains: search, mode: 'insensitive' } },
-          { referenceNumber: { contains: search, mode: 'insensitive' } },
-          { email: { contains: search, mode: 'insensitive' } },
-        ],
+        AND: search
+          .trim()
+          .split(/\s+/)
+          .map((word) => ({
+            OR: [
+              { firstName: { contains: word, mode: 'insensitive' } },
+              { otherNames: { contains: word, mode: 'insensitive' } },
+              { lastName: { contains: word, mode: 'insensitive' } },
+              { indexNumber: { contains: word, mode: 'insensitive' } },
+              { referenceNumber: { contains: word, mode: 'insensitive' } },
+              { email: { contains: word, mode: 'insensitive' } },
+            ],
+          })),
       }),
     };
 

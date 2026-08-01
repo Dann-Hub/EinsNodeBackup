@@ -60,9 +60,15 @@ interface MemberPaymentHistory {
 const DEPARTMENTS = Array.from(new Set(PROGRAMMES.map(p => p.department).filter(Boolean) as string[]));
 
 export default function MembersListPage() {
+    // --- CONSTANTS ---
+    const INITIAL_FORM_STATE = {
+        firstName: '', lastName: '', otherNames: '', gender: '', email: '', phone: '',
+        indexNumber: '', referenceNumber: '', department: '', programme: '', level: ''
+    };
+
     // --- MEMBER DIRECTORY STATES ---
     const [members, setMembers] = useState<Member[]>([]);
-    const [memberMeta, setMemberMeta] = useState({total: 0, page: 1, limit: 10, totalPages: 1});
+    const [memberMeta, setMemberMeta] = useState({ total: 0, page: 1, limit: 10, totalPages: 1 });
     const [memberSearch, setMemberSearch] = useState('');
     const [membersLoading, setMembersLoading] = useState(false);
 
@@ -82,17 +88,17 @@ export default function MembersListPage() {
     const [isBulkUploadOpen, setIsBulkUploadOpen] = useState(false);
     const [editingIdentifier, setEditingIdentifier] = useState<string | null>(null);
     const [uploadFile, setUploadFile] = useState<File | null>(null);
+
+    // Loading States
     const [uploadLoading, setUploadLoading] = useState(false);
     const [formLoading, setFormLoading] = useState(false);
+    const [deleteLoading, setDeleteLoading] = useState(false);
+    const [exportLoading, setExportLoading] = useState(false);
 
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [memberToDelete, setMemberToDelete] = useState<{ identifier: string; userName: string } | null>(null);
-    const [deleteLoading, setDeleteLoading] = useState(false);
 
-    const [memberFormValues, setMemberFormValues] = useState({
-        firstName: '', lastName: '', otherNames: '', gender: '', email: '', phone: '',
-        indexNumber: '', referenceNumber: '', department: '', programme: '', level: ''
-    });
+    const [memberFormValues, setMemberFormValues] = useState(INITIAL_FORM_STATE);
 
     // --- FETCH MEMBERS LIST ---
     const fetchMembers = useCallback(async (pageNumber = 1) => {
@@ -101,13 +107,12 @@ export default function MembersListPage() {
             const queryParams = new URLSearchParams({
                 page: String(pageNumber),
                 limit: '100',
-                search: memberSearch,
+                ...(memberSearch && { search: memberSearch }),
+                ...(filterDepartment && { department: filterDepartment }),
+                ...(filterProgramme && { programme: filterProgramme }),
+                ...(filterLevel && { level: filterLevel }),
+                ...(filterGender && { gender: filterGender }),
             });
-
-            if (filterDepartment) queryParams.append('department', filterDepartment);
-            if (filterProgramme) queryParams.append('programme', filterProgramme);
-            if (filterLevel) queryParams.append('level', filterLevel);
-            if (filterGender) queryParams.append('gender', filterGender);
 
             const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/members?${queryParams.toString()}`, {
                 credentials: 'include'
@@ -128,18 +133,19 @@ export default function MembersListPage() {
     }, [memberSearch, filterDepartment, filterProgramme, filterLevel, filterGender]);
 
     useEffect(() => {
-        const initFetch = async () => {
-            await fetchMembers(1);
-        };
-        initFetch();
+        const timer = setTimeout(() => {
+            fetchMembers(1);
+        }, 0);
+
+        return () => clearTimeout(timer); // cleanup
     }, [fetchMembers]);
 
     // --- OPERATION HANDLERS ---
 
     // 1. Fetch Transactions Separately from Member Object
     const handleViewMemberDetails = async (member: Member) => {
-        setSelectedMember(member); // Instantly set profile details from row data
-        setSelectedMemberPayments([]); // Reset previous payments list
+        setSelectedMember(member);
+        setSelectedMemberPayments([]);
         setPaymentsLoading(true);
 
         const identifier = member.indexNumber || member.referenceNumber || member.id;
@@ -178,7 +184,7 @@ export default function MembersListPage() {
 
             const res = await fetch(url, {
                 method,
-                headers: {'Content-Type': 'application/json'},
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(memberFormValues),
                 credentials: 'include'
             });
@@ -186,10 +192,7 @@ export default function MembersListPage() {
             if (res.ok) {
                 toast.success(editingIdentifier ? 'Member updated successfully.' : 'New member profile established.');
                 setIsMemberFormOpen(false);
-                setMemberFormValues({
-                    firstName: '', lastName: '', otherNames: '', gender: '', email: '', phone: '',
-                    indexNumber: '', referenceNumber: '', department: '', programme: '', level: ''
-                });
+                setMemberFormValues(INITIAL_FORM_STATE); // Used constant to DRY code
                 setEditingIdentifier(null);
                 fetchMembers(memberMeta.page);
             } else {
@@ -205,7 +208,7 @@ export default function MembersListPage() {
 
     // 3. Delete Member Handlers
     const triggerDeleteConfirmation = (identifier: string, userName: string) => {
-        setMemberToDelete({identifier, userName});
+        setMemberToDelete({ identifier, userName });
         setIsDeleteModalOpen(true);
     };
 
@@ -223,7 +226,7 @@ export default function MembersListPage() {
                 setMemberToDelete(null);
                 fetchMembers(1);
             } else {
-                toast.error('Purge sequence rejected by backend.');
+                toast.error('Cannot delete this member because they have associated payment records. Financial history must be preserved.');
             }
         } catch {
             toast.error('Network failure executing removal sequence.');
@@ -269,11 +272,12 @@ export default function MembersListPage() {
 
     // 5. Open Edit Form
     const handleStartEdit = (member: Member) => {
+        // Fallback to empty string for null values to prevent React uncontrolled input warnings
         setMemberFormValues({
-            firstName: member.firstName,
-            lastName: member.lastName,
+            firstName: member.firstName || '',
+            lastName: member.lastName || '',
             otherNames: member.otherNames || '',
-            gender: member.gender,
+            gender: member.gender || '',
             email: member.email || '',
             phone: member.phone || '',
             indexNumber: member.indexNumber || '',
@@ -292,25 +296,25 @@ export default function MembersListPage() {
         setFilterDepartment('');
         setFilterProgramme('');
         setFilterLevel('');
-        setFilterGender('')
-        fetchMembers(1);
+        setFilterGender('');
+        // We don't call fetchMembers(1) here because changing the states above
+        // will automatically trigger the useEffect that depends on fetchMembers!
     };
 
-    // 7. Fixed CSV Export Handler (Matched Headers & Columns)
-    const [exportLoading, setExportLoading] = useState(false);
-
+    // 7. Fixed Excel Export Handler
     const handleDownloadFilteredList = async () => {
         setExportLoading(true);
         try {
+            // Added a massive limit so exports don't truncate at page 1 limits
             const queryParams = new URLSearchParams({
                 page: '1',
-                search: memberSearch,
+                limit: '10000',
+                ...(memberSearch && { search: memberSearch }),
+                ...(filterDepartment && { department: filterDepartment }),
+                ...(filterProgramme && { programme: filterProgramme }),
+                ...(filterLevel && { level: filterLevel }),
+                ...(filterGender && { gender: filterGender }),
             });
-
-            if (filterDepartment) queryParams.append('department', filterDepartment);
-            if (filterProgramme) queryParams.append('programme', filterProgramme);
-            if (filterLevel) queryParams.append('level', filterLevel);
-            if (filterGender) queryParams.append('gender', filterGender);
 
             const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/members?${queryParams.toString()}`, {
                 credentials: 'include'
@@ -329,12 +333,13 @@ export default function MembersListPage() {
                 return;
             }
 
-            // Map data into structured objects with clean column headers
             const formattedData = exportData.map((m) => ({
                 'First Name': m.firstName || '',
                 'Other Names': m.otherNames || '',
                 'Last Name': m.lastName || '',
                 'Gender': m.gender || '',
+                'Email': m.email || '',
+                'Phone': m.phone || '',
                 'Index Number': m.indexNumber || '',
                 'Ref Number': m.referenceNumber || '',
                 'Department': m.department || '',
@@ -343,20 +348,16 @@ export default function MembersListPage() {
                 'Category': m.memberCategory || ''
             }));
 
-            // Create a new worksheet from the formatted JSON data
             const worksheet = XLSX.utils.json_to_sheet(formattedData);
 
-            // Optional: Auto-adjust column widths for better visual presentation
             const colWidths = Object.keys(formattedData[0] || {}).map((key) => ({
                 wch: Math.max(key.length, ...formattedData.map(row => String(row[key as keyof typeof row] || '').length)) + 3
             }));
             worksheet['!cols'] = colWidths;
 
-            // Create a workbook and append the worksheet
             const workbook = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(workbook, worksheet, 'Members Directory');
 
-            // Trigger browser download for the .xlsx file
             const fileName = `members_directory_${new Date().toISOString().slice(0, 10)}.xlsx`;
             XLSX.writeFile(workbook, fileName);
 
@@ -419,16 +420,16 @@ export default function MembersListPage() {
                 style={{animationDelay: '75ms'}}>
                 <div className="flex flex-col md:flex-row gap-3">
                     <div className="relative flex-1">
-                    <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-ink-faint">
-                        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"
-                                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                        </svg>
-                    </span>
-                        <input type="text" value={memberSearch} onChange={(e) => setMemberSearch(e.target.value)}
-                               onKeyDown={(e) => e.key === 'Enter' && fetchMembers(1)}
-                               placeholder="Search by name, student index, reference number, or email..."
-                               className="w-full pl-10 pr-4 py-2.5 bg-panel border border-line rounded-md outline-none text-sm text-ink focus:border-navy-900"/>
+                        <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-ink-faint">
+                            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"
+                                      d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                        </span>
+                            <input type="text" value={memberSearch} onChange={(e) => setMemberSearch(e.target.value)}
+                                   onKeyDown={(e) => e.key === 'Enter' && fetchMembers(1)}
+                                   placeholder="Search by name, student index, reference number, or email..."
+                                   className="w-full pl-10 pr-4 py-2.5 bg-panel border border-line rounded-md outline-none text-sm text-ink focus:border-navy-900"/>
                     </div>
 
                     <div className="flex gap-2">

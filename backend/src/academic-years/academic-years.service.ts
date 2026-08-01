@@ -81,7 +81,7 @@ export class AcademicYearsService {
       },
       {
         // Bulk updating hundreds of students might take a moment, so we extend the transaction timeout
-        timeout: 30000,
+        timeout: 300000,
       },
     );
   }

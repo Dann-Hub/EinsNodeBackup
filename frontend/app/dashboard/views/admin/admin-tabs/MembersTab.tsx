@@ -15,9 +15,9 @@ export default function MembersTab() {
                 <div className="flex bg-panel border border-line rounded-lg p-1 space-x-1 shadow-sm inline-flex">
                     <button
                         onClick={() => setActiveView('summary')}
-                        className={`flex items-center gap-2 px-5 py-2.5 rounded-md text-sm font-bold transition-all duration-200 ${
+                        className={`flex items-center gap-2 px-5 py-2.5 rounded-md text-sm font-bold transition-all duration-200 shadow-sm border border-line-soft ${
                             activeView === 'summary'
-                                ? 'bg-card text-ink shadow-sm border border-line-soft'
+                                ? 'shadow-sm border border-line-soft text-white bg-blue-950'
                                 : 'text-ink-muted hover:text-ink hover:bg-panel-alt'
                         }`}
                     >
@@ -29,9 +29,9 @@ export default function MembersTab() {
 
                     <button
                         onClick={() => setActiveView('list')}
-                        className={`flex items-center gap-2 px-5 py-2.5 rounded-md text-sm font-bold transition-all duration-200 ${
+                        className={`flex items-center gap-2 px-5 py-2.5 rounded-md text-sm font-bold transition-all duration-200 shadow-sm border border-line-soft ${
                             activeView === 'list'
-                                ? 'bg-card text-ink shadow-sm border border-line-soft'
+                                ? 'shadow-sm border border-line-soft text-white bg-blue-950'
                                 : 'text-ink-muted hover:text-ink hover:bg-panel-alt'
                         }`}
                     >

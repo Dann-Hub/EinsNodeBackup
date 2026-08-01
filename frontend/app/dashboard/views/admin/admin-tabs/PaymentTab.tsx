@@ -16,7 +16,7 @@ import PaymentListPage from "./payment-view/PaymentListPage";
 import RecordPaymentPage from "./payment-view/RecordPaymentPage";
 import VerifyReceiptPage from "@/app/verify/VerifyReceiptPage";
 
-type PaymentSubView = 'summary' | 'ledger' | 'record' | 'verify';
+type PaymentSubView = 'summary' | 'ledger' | 'record' | 'debtors';
 
 export default function PaymentTab() {
     const [activeSubView, setActiveSubView] = useState<PaymentSubView>('summary');
@@ -24,17 +24,17 @@ export default function PaymentTab() {
     // Navigation configuration
     const navItems = [
         { id: 'summary', label: 'Financial Insights', icon: <LayoutDashboard size={16}/> },
-        { id: 'record', label: 'Post Transaction', icon: <PlusCircle size={16}/> },
-        { id: 'ledger', label: 'Payment Ledger', icon: <ClipboardList size={16}/> },
-        { id: 'verify', label: 'Receipt Trust', icon: <ShieldCheck size={16}/> },
+        // { id: 'record', label: 'Post Transaction', icon: <PlusCircle size={16}/> },
+        // { id: 'ledger', label: 'Payment Ledger', icon: <ClipboardList size={16}/> },
+        // { id: 'verify', label: 'Receipt Trust', icon: <ShieldCheck size={16}/> },
     ];
 
     const renderContent = () => {
         switch (activeSubView) {
             case 'summary': return <PaymentSummaryPage />;
-            case 'ledger': return <PaymentListPage />;
-            case 'record': return <RecordPaymentPage />;
-            case 'verify': return <VerifyReceiptPage />;
+            // case 'ledger': return <PaymentListPage />;
+            // case 'record': return <RecordPaymentPage />;
+            // case 'verify': return <VerifyReceiptPage />;
             default: return <PaymentSummaryPage />;
         }
     };
