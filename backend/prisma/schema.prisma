@@ -37,6 +37,11 @@ enum PaymentStatus {
   PENDING
 }
 
+enum BillType {
+  GLOBAL     // Default: Applies to all members (or those matching the 'levels' array)
+  SELECTIVE  // Custom: Applies to no one by default until manually assigned by an admin
+}
+
 // Who covers the online-payment charges (platform commission + Paystack's
 // network fee) for a bill. ASSOCIATION = current behavior, fees come out of
 // the configured amount; MEMBER = the payer's total is grossed up so the
@@ -450,6 +455,7 @@ model BillConfiguration {
   paymentAccountId String?
   paymentAccount   PaymentAccount? @relation(fields: [paymentAccountId], references: [id], onDelete: SetNull)
 
+  type  BillType @default(GLOBAL)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   // academicYearId String?

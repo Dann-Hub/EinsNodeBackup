@@ -13,13 +13,14 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AcademicYearsService } from '../academic-years/academic-years.service';
 import { ActiveUserPayload } from '../common/types/active-user.type';
 import { grossUpForMemberFees, weightedCommissionRate } from '../common/fees';
-import { FeeBearer, Prisma } from '@prisma/client';
+import { BillType, FeeBearer, Prisma } from '@prisma/client';
 import { BillSplitAccountDto } from './dto/create-dues-config.dto';
 
 interface QueryWhere {
   itemName?: { contains: string; mode: 'insensitive' | 'default' };
   year?: string;
   isActive?: boolean;
+  type?: BillType;
 }
 
 // Shape returned alongside each bill so the UI can label the collection
@@ -318,6 +319,7 @@ export class DuesConfigService {
         amount: dto.amount,
         itemName: dto.itemName?.trim(),
         levels: dto.levels,
+        type: dto.type,
         feeBearer: dto.feeBearer,
         // Bills always keep a collection account: omitted/null leaves the
         // existing one unchanged (PartialType lets null through validation).
@@ -429,6 +431,7 @@ export class DuesConfigService {
     search?: string;
     year?: string;
     isActive?: boolean;
+    type?: BillType;
   }) {
     const activeYearRecord = await this.academicYearsService.getActive();
     const currentActiveYearLabel = activeYearRecord?.name;
@@ -439,7 +442,7 @@ export class DuesConfigService {
       await this.syncDatabaseActiveStatus(currentActiveYearLabel);
     }
 
-    const { search, year, isActive } = filters;
+    const { search, year, isActive, type } = filters;
     const where: QueryWhere = {};
 
     if (search) {
@@ -450,6 +453,9 @@ export class DuesConfigService {
     }
     if (isActive !== undefined) {
       where.isActive = isActive;
+    }
+    if (type) {
+      where.type = type;
     }
 
     const configs = await this.prisma.billConfiguration.findMany({

@@ -15,7 +15,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { FeeBearer } from '@prisma/client';
+import { FeeBearer, BillType } from '@prisma/client';
 
 // One account's slice of a multi-account bill. sharePercent is the
 // account's percentage of the association's net — shares must sum to 100
@@ -50,6 +50,12 @@ export class CreateDuesConfigDto {
   @ArrayUnique()
   @IsIn(BILL_LEVEL_OPTIONS, { each: true })
   levels?: string[];
+
+  // --- NEW FIELD ADDED HERE ---
+  // If omitted, Prisma will default this to BillType.GLOBAL
+  @IsOptional()
+  @IsEnum(BillType)
+  type?: BillType;
 
   // PaymentAccount (Paystack subaccount) the collections settle into.
   // Required on create — unless a multi-account split is given, in which

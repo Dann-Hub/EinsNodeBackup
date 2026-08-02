@@ -16,7 +16,8 @@ import { CreateDuesConfigDto } from './dto/create-dues-config.dto';
 import { UpdateDuesConfigDto } from './dto/update-dues-config.dto';
 import { Can } from '../auth/can.decorator';
 import { Public } from '../auth/public.decorator';
-import type { AuthRequest } from '../users/users.controller'; // <-- 2. Imported AuthRequest type
+import type { AuthRequest } from '../users/users.controller';
+import { BillType } from '@prisma/client'; // <-- 2. Imported AuthRequest type
 
 @Controller('dues-config')
 export class DuesConfigController {
@@ -45,10 +46,12 @@ export class DuesConfigController {
     @Query('search') search?: string,
     @Query('year') year?: string,
     @Query('isActive') isActive?: string,
+    @Query('type') type?: BillType,
   ) {
     return this.duesConfigService.findAll({
       search,
       year,
+      type,
       isActive:
         isActive === 'true' ? true : isActive === 'false' ? false : undefined,
     });
