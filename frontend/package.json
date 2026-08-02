@@ -64,6 +64,7 @@
     "date-fns": "^4.4.0",
     "dedent": "1.0.0",
     "framer-motion": "^12.42.0",
+    "hooks": "link:@/hooks",
     "html2canvas-pro": "^2.2.4",
     "jsqr": "^1.4.0",
     "jwt-decode": "^4.0.0",

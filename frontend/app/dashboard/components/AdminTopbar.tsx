@@ -1,24 +1,50 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { isAdmin } from '@/utils/permissions';
-import { User, Settings, LogOut, ChevronDown } from 'lucide-react';
+import { User, Settings, LogOut, ChevronDown, Calendar } from 'lucide-react';
+
+interface AcademicYear {
+    id: string;
+    name?: string;
+    isActive: boolean;
+}
 
 export default function AdminTopbar() {
     const { user, logout } = useAuth();
     const router = useRouter();
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
+    // State for the active academic year
+    const [activeYear, setActiveYear] = useState<AcademicYear | null>(null);
+    const [loading, setLoading] = useState(true);
+
+    // Fetch active academic year directly inside the component
+    useEffect(() => {
+        async function fetchActiveYear() {
+            try {
+                // If you use an Axios api instance, change this to: await api.get('/academic-years/active')
+                const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/academic-years/active`);
+
+                if (response.ok) {
+                    const data = await response.json();
+                    setActiveYear(data);
+                }
+            } catch (error) {
+                console.error('Failed to fetch active academic year:', error);
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        fetchActiveYear();
+    }, []);
+
     const name = user?.name || user?.email || 'User';
     const email = user?.email;
 
-    // Where "Settings" actually lives per role: /dashboard/settings (exact)
-    // is the member's user-settings page and bounces staff, while the admin
-    // pages sit below /dashboard/settings/. Patrons can reach neither, so
-    // they get no Settings item. Profile is member-record-backed, so it's
-    // MEMBER-role only too (executives keep it; staff have no member row).
     const isMemberRole = user?.role?.toUpperCase() === 'MEMBER';
     const settingsPath = isAdmin(user)
         ? '/dashboard/settings/association-info'
@@ -37,7 +63,24 @@ export default function AdminTopbar() {
     };
 
     return (
-        <header className="h-[72px] shrink-0 flex items-center justify-end px-6 md:px-10 bg-panel border-b border-line-soft">
+        <header className="h-[72px] shrink-0 flex items-center justify-between px-6 md:px-10 bg-panel border-b border-line-soft">
+
+            {/* Left Side: Active Academic Year */}
+            <div className="flex items-center">
+                {loading ? (
+                    <div className="h-8 w-36 bg-line-soft/50 rounded-lg animate-pulse" />
+                ) : activeYear ? (
+                    <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-panel-alt border border-line-soft rounded-lg">
+                        <Calendar size={14} className="text-ink-muted" />
+                        <span className="text-sm font-medium text-ink-muted">
+                            Academic Year: <strong className="text-ink">{activeYear.name}</strong>
+                        </span>
+                        <div className="w-2 h-2 ml-1 rounded-full bg-green-500 animate-pulse" title="Active"></div>
+                    </div>
+                ) : null}
+            </div>
+
+            {/* Right Side: User Profile Dropdown */}
             <div className="relative">
                 <button
                     onClick={() => setIsDropdownOpen(!isDropdownOpen)}
