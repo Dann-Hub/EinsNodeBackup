@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, ComponentProps, useMemo } from 'react';
 import { toast } from 'sonner';
-import { Download, FileText, User, Loader2, AlertCircle } from 'lucide-react';
+import { Download, FileText, User, Loader2, AlertCircle, Calendar } from 'lucide-react';
 import { logger } from '@/utils/logger';
 import { PROGRAMMES, departmentForProgramme } from '@/utils/programmes';
 
@@ -47,7 +47,6 @@ interface ProgrammeLike {
     name?: string;
 }
 
-// Safe helper to extract program name string from any program option shape without `any`
 const getProgrammeName = (p: unknown): string => {
     if (typeof p === 'string') return p;
     if (p && typeof p === 'object') {
@@ -57,7 +56,6 @@ const getProgrammeName = (p: unknown): string => {
     return '';
 };
 
-// Derived outside component to avoid redundant recalculations on renders
 const DEPARTMENTS = Array.from(
     new Set(
         PROGRAMMES.map(p => (p as ProgrammeLike).department).filter(Boolean) as string[]
@@ -66,14 +64,16 @@ const DEPARTMENTS = Array.from(
 
 export default function DebtorsListPage() {
     const [debtors, setDebtors] = useState<DebtorData[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [dynamicPaymentTypes, setDynamicPaymentTypes] = useState<string[]>([]);
+    const [loading, setLoading] = useState(true); // Initial load state
+
+    // Master state to hold all configurations so we can derive tabs dynamically
+    const [allConfigs, setAllConfigs] = useState<{ itemName: string; year: string }[]>([]);
     const [dynamicAcademicYear, setDynamicAcademicYear] = useState<string[]>([]);
     const [meta, setMeta] = useState({ total: 0, page: 1, limit: 50, totalPages: 1 });
 
     const [filters, setFilters] = useState({
         search: '',
-        academicYear: '',
+        academicYear: '', // Defaults to empty string for "Select Academic Year"
         paymentType: '',
         level: '',
         department: '',
@@ -82,7 +82,15 @@ export default function DebtorsListPage() {
         limit: 50
     });
 
-    // Filter available programs dynamically based on selected department
+    // Derive available payment tabs based ONLY on the currently selected academic year
+    const dynamicPaymentTypes = useMemo(() => {
+        if (!filters.academicYear) return [];
+        const typesForYear = allConfigs
+            .filter(c => c.year === filters.academicYear)
+            .map(c => c.itemName);
+        return Array.from(new Set(typesForYear)).sort();
+    }, [filters.academicYear, allConfigs]);
+
     const availableProgrammes = useMemo(() => {
         const allNames = PROGRAMMES.map(getProgrammeName).filter(Boolean);
         if (!filters.department) {
@@ -101,24 +109,35 @@ export default function DebtorsListPage() {
                 const res = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/dues-config`, {
                     credentials: 'include'
                 });
-                const data = (await res.json()) as Array<{ itemName: string; year: string }>;
-                const types = Array.from(new Set(data.map((item) => item.itemName))) as string[];
-                const years = Array.from(new Set(data.map((item) => item.year))) as string[];
 
-                const sortedTypes = types.sort();
-                const sortedYears = years.sort((a, b) => b.localeCompare(a));
+                const rawJson = await res.json();
+                const data = Array.isArray(rawJson) ? rawJson : (rawJson?.data || []);
 
-                setDynamicPaymentTypes(sortedTypes);
+                if (!data || data.length === 0) {
+                    setLoading(false);
+                    return;
+                }
+
+                // Save all configurations to master state
+                setAllConfigs(data);
+
+                // Extract and sort unique academic years
+                // 1. Explicitly type 'years' as string[]
+                const years: string[] = Array.from(
+                    new Set(data.map((item: { year: string }) => item.year))
+                );
+
+                // 2. Explicitly type 'a' and 'b' as strings in the sort function
+                const sortedYears = years.sort((a: string, b: string) => b.localeCompare(a));
+
                 setDynamicAcademicYear(sortedYears);
 
-                setFilters((prev) => ({
-                    ...prev,
-                    paymentType: prev.paymentType || sortedTypes[0] || '',
-                    academicYear: prev.academicYear || sortedYears[0] || ''
-                }));
+                // We stop loading here and wait for the user to select an Academic Year
+                setLoading(false);
             } catch (err) {
                 logger.error("Dues configs load error:", err);
                 toast.error("Failed to load bill configurations.");
+                setLoading(false);
             }
         };
 
@@ -127,7 +146,10 @@ export default function DebtorsListPage() {
 
     // 2. Fetch Debtors list when filters or tabs change
     const fetchList = useCallback(async () => {
-        if (!filters.paymentType || !filters.academicYear) return;
+        // Prevent fetching if the user hasn't selected the required primary filters
+        if (!filters.paymentType || !filters.academicYear) {
+            return;
+        }
 
         setLoading(true);
         try {
@@ -145,7 +167,9 @@ export default function DebtorsListPage() {
             const res = await fetch(url, { credentials: 'include' });
             const result = await res.json();
 
-            setDebtors(result.data || []);
+            const fetchedDebtors = Array.isArray(result?.data) ? result.data : (Array.isArray(result) ? result : []);
+
+            setDebtors(fetchedDebtors);
             setMeta(result.meta || { total: 0, page: 1, limit: filters.limit, totalPages: 1 });
 
         } catch (err) {
@@ -159,50 +183,80 @@ export default function DebtorsListPage() {
     }, [filters]);
 
     useEffect(() => {
-        const timer = setTimeout(() => {
+        queueMicrotask(() => {
             void fetchList();
-        }, 0);
-
-        return () => clearTimeout(timer);
+        });
     }, [fetchList]);
 
     const handleExport = () => {
         const params = new URLSearchParams();
-
         Object.entries(filters).forEach(([key, value]) => {
             if (value !== undefined && value !== null && value !== '' && value !== 'undefined') {
                 params.append(key, value.toString());
             }
         });
-
         params.append('exportType', 'all');
 
         const url = `${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payments/debtors/export?${params.toString()}`;
-
         window.open(url, '_blank');
         toast.success("Preparing your Debtors Excel report...");
     };
 
+    // Handler for when the user selects a new Academic Year
+    const handleAcademicYearChange = (year: string) => {
+        // Find the bills associated with this newly selected year
+        const typesForYear = Array.from(
+            new Set(allConfigs.filter(c => c.year === year).map(c => c.itemName))
+        ).sort();
+
+        // Update the filters, auto-selecting the first bill tab available for that year
+        setFilters(prev => ({
+            ...prev,
+            academicYear: year,
+            paymentType: typesForYear[0] || '',
+            page: 1
+        }));
+    };
+
     return (
-        <div className="space-y-5">
-            {/* Header & Export Action */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="space-y-6">
+
+            {/* Header & Primary Academic Year Filter */}
+            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 bg-card border border-line rounded-xl p-5 shadow-sm">
                 <div>
                     <h1 className="font-display text-xl font-bold text-ink">Debtors Management</h1>
-                    <p className="text-[13px] text-ink-muted">Track outstanding balances across configured bill items.</p>
+                    <p className="text-[13px] text-ink-muted mt-1">Track outstanding balances across configured bill items.</p>
                 </div>
-                <button
-                    onClick={handleExport}
-                    className="flex items-center gap-2 px-5 py-2.5 bg-success text-white rounded-md text-[13px] font-bold hover:opacity-90 transition-all active:scale-95 shrink-0"
-                >
-                    <Download size={14} />
-                    Export Debtors Report
-                </button>
+
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 w-full lg:w-auto">
+                    <div className="flex items-center gap-3 w-full sm:w-auto bg-panel-alt p-1.5 rounded-lg border border-line-soft">
+                        <label className="text-[12px] font-bold uppercase tracking-wider text-ink-faint pl-2 whitespace-nowrap flex items-center gap-1.5">
+                            <Calendar size={14} /> Academic Year:
+                        </label>
+                        <select
+                            value={filters.academicYear}
+                            onChange={(e) => handleAcademicYearChange(e.target.value)}
+                            className="w-full sm:w-48 bg-card border border-line rounded-md px-3 py-2 text-[13px] font-semibold text-ink outline-none focus:border-navy-900 transition-all cursor-pointer shadow-sm"
+                        >
+                            <option value="" disabled>-- Select Academic Year --</option>
+                            {dynamicAcademicYear.map(y => <option key={y} value={y}>{y}</option>)}
+                        </select>
+                    </div>
+
+                    <button
+                        onClick={handleExport}
+                        disabled={!filters.academicYear || debtors.length === 0}
+                        className="flex items-center justify-center gap-2 px-5 py-2.5 w-full sm:w-auto bg-success text-white rounded-md text-[13px] font-bold hover:opacity-90 transition-all active:scale-95 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                    >
+                        <Download size={14} />
+                        Export
+                    </button>
+                </div>
             </div>
 
-            {/* Payment Type Tabs */}
-            {dynamicPaymentTypes.length > 0 && (
-                <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-line-soft">
+            {/* Payment Type Tabs (Only shows if an Academic Year is selected) */}
+            {filters.academicYear && dynamicPaymentTypes.length > 0 && (
+                <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-line-soft animate-in fade-in slide-in-from-top-2 duration-300">
                     {dynamicPaymentTypes.map((type) => {
                         const isActive = filters.paymentType === type;
                         return (
@@ -211,8 +265,8 @@ export default function DebtorsListPage() {
                                 onClick={() => setFilters({ ...filters, paymentType: type, page: 1 })}
                                 className={`px-4 py-2 rounded-md text-[13px] font-bold whitespace-nowrap transition-all ${
                                     isActive
-                                        ? 'bg-navy-950 text-ink-inverse shadow-sm'
-                                        : 'bg-card border border-line text-ink-muted hover:text-ink hover:border-navy-900'
+                                        ? 'bg-navy-950 text-ink-inverse shadow-sm scale-100'
+                                        : 'bg-card border border-line text-ink-muted hover:text-ink hover:border-navy-900 hover:bg-panel'
                                 }`}
                             >
                                 {type}
@@ -223,19 +277,13 @@ export default function DebtorsListPage() {
             )}
 
             {/* Expanded Filter Bar */}
-            <div className="bg-card border border-line rounded-md p-6 space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
+            <div className={`bg-card border border-line rounded-md p-6 space-y-4 transition-opacity duration-300 ${!filters.academicYear ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                     <FilterInput
                         label="Global Search"
                         value={filters.search}
                         placeholder="Name, Index, Ref..."
                         onChange={(v: string) => setFilters({...filters, search: v, page: 1})}
-                    />
-                    <FilterSelect
-                        label="Academic Year"
-                        value={filters.academicYear}
-                        options={dynamicAcademicYear}
-                        onChange={(v: string) => setFilters({...filters, academicYear: v, page: 1})}
                     />
                     <FilterSelect
                         label="Level"
@@ -281,7 +329,7 @@ export default function DebtorsListPage() {
                 <div className="flex justify-between items-center pt-4 border-t border-line-soft">
                     <div className="flex items-center gap-4">
                         <p className="text-[13px] text-ink-muted">
-                            Showing {debtors?.length ?? 0} of {meta.total} outstanding debtors for <span className="font-semibold text-ink">{filters.paymentType || 'Selected Item'}</span>
+                            Showing {debtors?.length ?? 0} of {meta.total} outstanding debtors {filters.paymentType && <span>for <span className="font-semibold text-ink">{filters.paymentType}</span></span>}
                         </p>
                         <button
                             onClick={() => setFilters({
@@ -314,7 +362,17 @@ export default function DebtorsListPage() {
                     </tr>
                     </thead>
                     <tbody>
-                    {loading ? (
+                    {!filters.academicYear ? (
+                        <tr>
+                            <td colSpan={6} className="text-center py-24 text-ink-muted">
+                                <div className="bg-panel-alt w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 border border-line-soft">
+                                    <Calendar size={24} className="text-ink-faint" />
+                                </div>
+                                <p className="font-bold text-sm text-ink">Select an Academic Year</p>
+                                <p className="text-xs max-w-sm mx-auto mt-1">Please select an academic year from the top dropdown to view available bills and track debtors.</p>
+                            </td>
+                        </tr>
+                    ) : loading ? (
                         <tr>
                             <td colSpan={6} className="text-center py-24">
                                 <Loader2 className="animate-spin mx-auto mb-4 text-ink-faint" size={28} />
@@ -376,7 +434,7 @@ export default function DebtorsListPage() {
                                     <AlertCircle size={24} className="text-ink-faint" />
                                 </div>
                                 <p className="font-bold text-sm text-ink">No debtors found.</p>
-                                <p className="text-xs">All members are fully settled or filters match no records for this bill item.</p>
+                                <p className="text-xs mt-1">All members are fully settled or filters match no records for this bill item.</p>
                             </td>
                         </tr>
                     )}
@@ -384,11 +442,11 @@ export default function DebtorsListPage() {
                 </table>
 
                 {/* Pagination */}
-                <div className="flex justify-between items-center px-6 py-4 border-t border-line-soft">
+                <div className={`flex justify-between items-center px-6 py-4 border-t border-line-soft transition-opacity duration-300 ${!filters.academicYear ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
                     <p className="text-[13px] text-ink-muted">
                         {meta.total > 0
                             ? `Showing ${(meta.page - 1) * meta.limit + 1}–${Math.min(meta.page * meta.limit, meta.total)} of ${meta.total} debtors`
-                            : 'Showing 0 of 0 debtors'}
+                            : 'Showing 0 of 0 debt-management'}
                     </p>
                     <div className="flex items-center gap-3">
                         <button

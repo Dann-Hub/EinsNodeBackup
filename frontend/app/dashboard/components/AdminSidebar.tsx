@@ -55,8 +55,18 @@ const menuItems: MenuItem[] = [
         subItems: [
             { id: 'Summary', label: 'Summary', href: '/dashboard/payment/summary', visible: (u) => hasPermission(u, 'payments.view') },
             { id: 'Payment List', label: 'Payment List', href: '/dashboard/payment/list', visible: (u) => hasPermission(u, 'payments.view', 'payments.record') },
-            { id: 'Bill Management', label: 'Bill Management', href: '/dashboard/payment/bill-management', visible: (u) => hasPermission(u, 'bills.manage') },
+            { id: 'Debtors List', label: 'Debtors List', href: '/dashboard/payment/debt-management', visible: (u) => hasPermission(u, 'payments.view') },
             { id: 'Payment Accounts', label: 'Payment Accounts', href: '/dashboard/payment/payment-accounts', visible: (u) => hasPermission(u, 'payment-accounts.view') },
+        ],
+        visible: (u) => hasPermission(u, 'payments.view', 'payments.record', 'bills.manage', 'payment-accounts.view'),
+    },
+    {
+        id: 'Bills Management',
+        label: 'Bills Management',
+        icon: <PaymentIcon />,
+        subItems: [
+           { id: 'Create Bill', label: 'Create Bill', href: '/dashboard/payment/bill-management/create-bill', visible: (u) => hasPermission(u, 'bills.manage') },
+            { id: 'Bill a Member', label: 'Bill a Member', href: '/dashboard/payment/bill-management/bill-member', visible: (u) => hasPermission(u, 'bills.manage') },
         ],
         visible: (u) => hasPermission(u, 'payments.view', 'payments.record', 'bills.manage', 'payment-accounts.view'),
     },
@@ -226,7 +236,7 @@ export default function AdminSidebar() {
 
                                 {/* Sub Items Logic */}
                                 {hasSubItems && isExpanded && (
-                                    <div className="pl-[46px] pr-6 py-1 flex flex-col animate-in slide-in-from-top-2 duration-200">
+                                    <div className="pl-11.5 pr-6 py-1 flex flex-col animate-in slide-in-from-top-2 duration-200">
                                         {item.subItems?.map((sub) => (
                                             <Link
                                                 key={sub.id}

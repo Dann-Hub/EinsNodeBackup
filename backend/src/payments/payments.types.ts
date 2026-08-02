@@ -15,7 +15,7 @@ export interface ExcelValueObject {
   richText?: Array<{ text: string }>;
 }
 
-/** A single row of the exported payments/debtors Excel report. */
+/** A single row of the exported payments/debt-management Excel report. */
 export interface ExcelReportRow {
   receipt: string | null;
   date: string;

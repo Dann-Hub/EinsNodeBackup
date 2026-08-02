@@ -480,4 +480,62 @@ export class DuesConfigService {
 
     return withPayable(activeConfig);
   }
+
+  async assignSelectiveBill(
+    configId: string,
+    memberIds: string[],
+    activeUser: ActiveUserPayload,
+  ) {
+    // 1. Fetch the existing configuration to ensure it's valid
+    const config = await this.findById(configId);
+
+    // 2. Enforce the Selective type rule
+    if (config.type !== BillType.SELECTIVE) {
+      throw new BadRequestException(
+        'Only bills of type SELECTIVE can be manually assigned to specific members.',
+      );
+    }
+
+    // 3. Enforce the active year rule (prevents modifying assignments on past years)
+    await this.validateIsCurrentYear(config.year);
+
+    if (!memberIds || memberIds.length === 0) {
+      throw new BadRequestException('No members provided for assignment.');
+    }
+
+    // 4. Assign the members
+    const assignments = await this.prisma.memberBill.createMany({
+      data: memberIds.map((memberId) => ({
+        billConfigurationId: configId,
+        memberId: memberId,
+        // Add any default status fields here if your schema requires them (e.g., status: 'PENDING')
+      })),
+      skipDuplicates: true, // Prevents throwing errors if a member was already assigned
+    });
+
+    // 5. Log the action
+    void this.auditLogs
+      .createLog(
+        'CREATE',
+        'SELECTIVE_BILL_ASSIGNMENT',
+        activeUser,
+        configId,
+        `Assigned selective bill "${config.itemName}" to ${assignments.count} members`,
+      )
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit log failed for selective bill assignment',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
+
+    this.logger.log(
+      `Assigned selective bill "${config.itemName}" to ${assignments.count} members.`,
+    );
+
+    return {
+      message: `Successfully assigned to ${assignments.count} members.`,
+      assignedCount: assignments.count,
+    };
+  }
 }

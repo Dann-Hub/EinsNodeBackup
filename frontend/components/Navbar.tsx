@@ -32,7 +32,7 @@ export default function Navbar() {
                         {/* Render the Image logo here */}
                         <Image
                             src="/logo.png"
-                            alt="EinsNode Logo"
+                            alt="GEsa Logo"
                             width={32}
                             height={32}
                             className="rounded-md object-contain"

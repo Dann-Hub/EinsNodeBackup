@@ -1411,7 +1411,6 @@ export class PaymentsService {
     };
   }
 
-  // payments.service.ts
   async findDebtors(filters: {
     academicYear: string;
     paymentType: string;
@@ -1437,59 +1436,23 @@ export class PaymentsService {
     const limit = Number(filters.limit) || 50;
     const skip = (page - 1) * limit;
 
-    // 1. Get bill configuration
     const config = await this.prisma.billConfiguration.findFirst({
       where: {
-        year: academicYear,
-        itemName: { equals: paymentType, mode: 'insensitive' },
+        year: academicYear.trim(),
+        itemName: { equals: paymentType.trim(), mode: 'insensitive' },
       },
     });
 
     if (!config) {
-      return {
-        data: [],
-        meta: { total: 0, page, limit, totalPages: 1 },
-      };
+      return { data: [], meta: { total: 0, page, limit, totalPages: 1 } };
     }
 
-    // 2. Build Prisma where clause for member filters
-    const memberWhere: any = {};
-
-    // Enforce bill-level applicability: restrict members to the levels targeted by this bill configuration
-    if (
-      config.levels &&
-      Array.isArray(config.levels) &&
-      config.levels.length > 0
-    ) {
-      memberWhere.level = { in: config.levels };
-    }
-
-    // Apply user-selected level filter from frontend while respecting bill scope
-    if (level) {
-      if (
-        config.levels &&
-        Array.isArray(config.levels) &&
-        config.levels.length > 0
-      ) {
-        if (config.levels.includes(level)) {
-          memberWhere.level = level;
-        } else {
-          // If the filtered level is outside the bill configuration's target levels, return empty
-          return {
-            data: [],
-            meta: { total: 0, page, limit, totalPages: 1 },
-          };
-        }
-      } else {
-        memberWhere.level = level;
-      }
-    }
+    const memberWhere: Prisma.MemberWhereInput = {};
 
     if (department)
       memberWhere.department = { contains: department, mode: 'insensitive' };
     if (programme)
       memberWhere.programme = { contains: programme, mode: 'insensitive' };
-
     if (search) {
       memberWhere.OR = [
         { firstName: { contains: search, mode: 'insensitive' } },
@@ -1499,56 +1462,105 @@ export class PaymentsService {
       ];
     }
 
-    // 3. Fetch only members matching the bill's target scope and their payments
-    const members = await this.prisma.member.findMany({
-      where: memberWhere,
-      include: {
-        payments: {
-          where: {
-            paymentType: { equals: paymentType, mode: 'insensitive' },
-            academicYear,
+    // Type definition for a member that includes their payments
+    type MemberWithPayments = Prisma.MemberGetPayload<{
+      include: { payments: true };
+    }>;
+
+    const expectedAmount = Number(config.amount);
+
+    // Strictly typed helper function to process members into debtors
+    const processDebtor = (m: MemberWithPayments) => {
+      const paid = m.payments.reduce((sum, p) => sum + Number(p.amount), 0);
+      const balance = expectedAmount - paid;
+      const status = paid === 0 ? 'NONE' : 'PARTIAL';
+
+      return {
+        id: `${m.id}-${config.id}`,
+        academicYear: config.year,
+        itemName: config.itemName,
+        totalAmount: expectedAmount.toString(),
+        amountPaid: paid.toString(),
+        balance: balance.toString(),
+        status,
+        member: {
+          id: m.id,
+          firstName: m.firstName,
+          lastName: m.lastName,
+          otherNames: m.otherNames,
+          indexNumber: m.indexNumber,
+          referenceNumber: m.referenceNumber,
+          level: m.level,
+          programme: m.programme,
+          department: m.department,
+        },
+      };
+    };
+
+    // We use a generic array to hold the processed results,
+    // avoiding the complex Prisma nested relation type clashes
+    let rawResults: ReturnType<typeof processDebtor>[] = [];
+
+    if (config.type === 'SELECTIVE') {
+      if (level) memberWhere.level = level;
+
+      const assignments = await this.prisma.memberBill.findMany({
+        where: {
+          billConfigurationId: config.id,
+          member: memberWhere,
+        },
+        include: {
+          member: {
+            include: {
+              payments: {
+                where: {
+                  paymentType: { equals: paymentType, mode: 'insensitive' },
+                  academicYear,
+                },
+              },
+            },
           },
         },
-      },
-    });
-
-    // 4. Map, Calculate Balances, and Filter Debtors
-    const results = members
-      .map((m) => {
-        const paid = m.payments.reduce((sum, p) => sum + Number(p.amount), 0);
-        const expected = Number(config.amount);
-        const balance = expected - paid;
-        const status = paid === 0 ? 'NONE' : 'PARTIAL';
-
-        return {
-          id: `${m.id}-${config.id}`,
-          academicYear: config.year,
-          itemName: config.itemName,
-          totalAmount: expected.toString(),
-          amountPaid: paid.toString(),
-          balance: balance.toString(),
-          status,
-          member: {
-            id: m.id,
-            firstName: m.firstName,
-            lastName: m.lastName,
-            otherNames: m.otherNames,
-            indexNumber: m.indexNumber,
-            referenceNumber: m.referenceNumber,
-            level: m.level,
-            programme: m.programme,
-            department: m.department,
-          },
-        };
-      })
-      .filter((d) => {
-        if (Number(d.balance) <= 0) return false; // Fully paid, exclude from debtors
-        if (debtType === 'NONE' && d.status !== 'NONE') return false;
-        if (debtType === 'PARTIAL' && d.status !== 'PARTIAL') return false;
-        return true; // 'ALL' debtors
       });
 
-    // 5. Paginate results
+      // Map immediately to the final structure
+      rawResults = assignments.map((a) => processDebtor(a.member));
+    } else {
+      if (level) {
+        memberWhere.level = level;
+      } else if (
+        config.isActive &&
+        config.levels &&
+        Array.isArray(config.levels) &&
+        config.levels.length > 0
+      ) {
+        memberWhere.level = { in: config.levels };
+      }
+
+      const members = await this.prisma.member.findMany({
+        where: memberWhere,
+        include: {
+          payments: {
+            where: {
+              paymentType: { equals: paymentType, mode: 'insensitive' },
+              academicYear,
+            },
+          },
+        },
+      });
+
+      // Map immediately to the final structure
+      rawResults = members.map((m) => processDebtor(m));
+    }
+
+    // Filter by Debt Status
+    const results = rawResults.filter((d) => {
+      if (Number(d.balance) <= 0) return false;
+      if (debtType === 'NONE' && d.status !== 'NONE') return false;
+      if (debtType === 'PARTIAL' && d.status !== 'PARTIAL') return false;
+      return true;
+    });
+
     const total = results.length;
     const paginatedData = results.slice(skip, skip + limit);
 

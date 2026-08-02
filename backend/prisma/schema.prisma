@@ -38,8 +38,8 @@ enum PaymentStatus {
 }
 
 enum BillType {
-  GLOBAL     // Default: Applies to all members (or those matching the 'levels' array)
-  SELECTIVE  // Custom: Applies to no one by default until manually assigned by an admin
+  GLOBAL // Default: Applies to all members (or those matching the 'levels' array)
+  SELECTIVE // Custom: Applies to no one by default until manually assigned by an admin
 }
 
 // Who covers the online-payment charges (platform commission + Paystack's
@@ -53,22 +53,22 @@ enum FeeBearer {
 
 // Models
 model User {
-  id               String     @id @default(uuid())
-  email            String     @unique
-  password         String
-  userName         String?
-  role             UserRole   @default(MEMBER)
-  resetToken       String? // Stores the temporary reset code
-  resetTokenExpiry DateTime? // Ensures the link expires (e.g., after 1 hour)
-  googleId         String?   @unique // Google ID-token `sub`, set on first Google sign-in (stable even if the Google email changes)
-  emailVerifiedAt  DateTime? // Set when the user proves mailbox ownership (consumes an emailed invite/reset token, or Google attests the email). Gates Google auto-link for staff.
-  memberId         String?    @unique
-  member           Member?    @relation(fields: [memberId], references: [id])
-  recordedPayments Payment[]  @relation("RecordedPayments")
-  createdAt        DateTime   @default(now())
-  updatedAt        DateTime   @updatedAt
-  auditLogs        AuditLog[]
-  photoUrl         String?
+  id                     String           @id @default(uuid())
+  email                  String           @unique
+  password               String
+  userName               String?
+  role                   UserRole         @default(MEMBER)
+  resetToken             String? // Stores the temporary reset code
+  resetTokenExpiry       DateTime? // Ensures the link expires (e.g., after 1 hour)
+  googleId               String?          @unique // Google ID-token `sub`, set on first Google sign-in (stable even if the Google email changes)
+  emailVerifiedAt        DateTime? // Set when the user proves mailbox ownership (consumes an emailed invite/reset token, or Google attests the email). Gates Google auto-link for staff.
+  memberId               String?          @unique
+  member                 Member?          @relation(fields: [memberId], references: [id])
+  recordedPayments       Payment[]        @relation("RecordedPayments")
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+  auditLogs              AuditLog[]
+  photoUrl               String?
   paymentAccountsCreated PaymentAccount[]
 }
 
@@ -95,6 +95,7 @@ model Member {
   graduationYear     Int?
   membershipStatus   MembershipStatus @default(ACTIVE)
   isAlumni           Boolean          @default(false)
+  selectiveBills     MemberBill[]
   guardianId         String?
   guardian           Guardian?        @relation(fields: [guardianId], references: [id])
   userId             String?          @unique
@@ -175,23 +176,23 @@ model Employment {
 }
 
 model Payment {
-  id                   String        @id @default(uuid())
+  id                   String          @id @default(uuid())
   memberId             String
-  member               Member        @relation(fields: [memberId], references: [id])
-  amount               Decimal       @db.Decimal(10, 2)
+  member               Member          @relation(fields: [memberId], references: [id])
+  amount               Decimal         @db.Decimal(10, 2)
   academicYear         String
   paymentType          String
   paymentMethod        String
-  paymentStatus        PaymentStatus @default(FULL)
+  paymentStatus        PaymentStatus   @default(FULL)
   paymentChannel       String?
   purpose              String?
-  receiptNumber        String?       @unique
+  receiptNumber        String?         @unique
   transactionReference String?
-  transactionId        String?       @unique // Paystack reference — unique so the webhook and the browser-callback confirmation can't both record the same charge
+  transactionId        String?         @unique // Paystack reference — unique so the webhook and the browser-callback confirmation can't both record the same charge
   notes                String?
   metadata             Json?
   recordedById         String?
-  recordedBy           User?         @relation("RecordedPayments", fields: [recordedById], references: [id])
+  recordedBy           User?           @relation("RecordedPayments", fields: [recordedById], references: [id])
   // Which subaccount the charge settled into, captured at record time from
   // Paystack's own payload — bills can be repointed to another account later,
   // so deriving this from BillConfiguration after the fact would misattribute
@@ -199,14 +200,14 @@ model Payment {
   // before this column existed.
   paymentAccountId     String?
   paymentAccount       PaymentAccount? @relation(fields: [paymentAccountId], references: [id], onDelete: SetNull)
-  paymentDate          DateTime      @default(now())
-  createdAt            DateTime      @default(now())
-  updatedAt            DateTime      @updatedAt
+  paymentDate          DateTime        @default(now())
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
 }
 
 model PaymentAccount {
-  id               String   @id @default(uuid())
-  subaccountCode   String   @unique // Paystack's ACCT_xxx — the value actually used when splitting a transaction
+  id               String  @id @default(uuid())
+  subaccountCode   String  @unique // Paystack's ACCT_xxx — the value actually used when splitting a transaction
   businessName     String
   description      String?
   settlementBank   String // Paystack bank code for the Ghana mobile-money network, e.g. "MTN"
@@ -214,9 +215,9 @@ model PaymentAccount {
   accountNumber    String
   accountName      String // name returned by the mobile-money resolve step, stored for audit — confirms the account belongs to who the admin thinks it does
   percentageCharge Float // NOT Decimal — Prisma's Decimal type serializes as a decimal.js object, not a plain number, and silently fails to render in the UI without an extra transform. Percentages don't need Decimal's exact-arithmetic guarantee the way Payment.amount does, so Float avoids the problem entirely.
-  currency         String   @default("GHS") // Ghana mobile-money subaccounts only, for now
-  isVerified       Boolean  @default(false) // mirrors Paystack's is_verified; Paystack sets this on their side, not writable via API — sync on list/fetch, don't let the create form set it
-  isActive         Boolean  @default(true)
+  currency         String  @default("GHS") // Ghana mobile-money subaccounts only, for now
+  isVerified       Boolean @default(false) // mirrors Paystack's is_verified; Paystack sets this on their side, not writable via API — sync on list/fetch, don't let the create form set it
+  isActive         Boolean @default(true)
 
   // First-class copies of the remaining Paystack subaccount fields (nullable:
   // rows created before these columns existed are backfilled from metadata).
@@ -229,11 +230,11 @@ model PaymentAccount {
   managedByIntegration Int?
   migrated             Boolean? // "migrate" in their payload ("migrate" clashes with Prisma CLI wording)
 
-  metadata         Json? // raw Paystack subaccount response, kept for debugging without a second API round-trip
-  createdById      String?
-  createdBy        User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  metadata    Json? // raw Paystack subaccount response, kept for debugging without a second API round-trip
+  createdById String?
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   billConfigurations BillConfiguration[]
   payments           Payment[]
@@ -390,14 +391,14 @@ model Spotlight {
 // A Pixieset-style photo collection (one per event/shoot). The public
 // /gallery page lists published collections; each opens at /gallery/[slug].
 model GalleryCollection {
-  id            String        @id @default(uuid())
-  title         String
-  slug          String        @unique
-  category      String? // public filter tab ("Events", "Outreach", "Socials", "Ceremonies")
-  eventDate     DateTime?
-  coverImageUrl String? // falls back to the collection's first photo
-  published     Boolean       @default(true)
-  sortOrder     Int           @default(0)
+  id                String        @id @default(uuid())
+  title             String
+  slug              String        @unique
+  category          String? // public filter tab ("Events", "Outreach", "Socials", "Ceremonies")
+  eventDate         DateTime?
+  coverImageUrl     String? // falls back to the collection's first photo
+  published         Boolean       @default(true)
+  sortOrder         Int           @default(0)
   // Drive-sourced collections list photos live from one Picker-picked
   // folder using their own drive.readonly refresh token (drive.file can't
   // list a folder's children — tested). The token is NEVER selected into an
@@ -409,9 +410,9 @@ model GalleryCollection {
   driveFolderName   String?
   driveRefreshToken String?
   driveAccountEmail String?
-  items         GalleryItem[]
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  items             GalleryItem[]
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 }
 
 model GalleryItem {
@@ -428,17 +429,33 @@ model GalleryItem {
   createdAt    DateTime           @default(now())
 }
 
+model MemberBill {
+  id                  String @id @default(uuid())
+  memberId            String // Links to your User or Member model
+  billConfigurationId String
+  member              Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  billConfiguration BillConfiguration @relation(fields: [billConfigurationId], references: [id], onDelete: Cascade)
+  // member           Member            @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  // A member should only be assigned a specific bill once
+  @@unique([memberId, billConfigurationId])
+}
+
 model BillConfiguration {
-  id        String   @id @default(uuid())
-  itemName  String
-  year      String
-  amount    Decimal? @db.Decimal(10, 2)
+  id       String   @id @default(uuid())
+  itemName String
+  year     String
+  amount   Decimal? @db.Decimal(10, 2)
   // newMemberDues        Decimal? @db.Decimal(10, 2)
   // continuingMemberDues Decimal? @db.Decimal(10, 2)
   // membershipCardFee    Decimal? @db.Decimal(10, 2)
   // tshirtFee            Decimal? @db.Decimal(10, 2)
-  isActive  Boolean  @default(false)
-  levels    String[] @default([]) // academic levels ("100".."500") the bill applies to; empty = every level
+  isActive Boolean  @default(false)
+  levels   String[] @default([]) // academic levels ("100".."500") the bill applies to; empty = every level
 
   // Who bears the online-payment charges. MEMBER grosses the payer's total
   // up (see common/fees.ts) so the association nets the configured amount.
@@ -455,9 +472,10 @@ model BillConfiguration {
   paymentAccountId String?
   paymentAccount   PaymentAccount? @relation(fields: [paymentAccountId], references: [id], onDelete: SetNull)
 
-  type  BillType @default(GLOBAL)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  memberAssignments MemberBill[]
+  type              BillType     @default(GLOBAL)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
   // academicYearId String?
 
   @@unique([year, itemName])

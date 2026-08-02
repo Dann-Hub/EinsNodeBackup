@@ -17,7 +17,8 @@ import { UpdateDuesConfigDto } from './dto/update-dues-config.dto';
 import { Can } from '../auth/can.decorator';
 import { Public } from '../auth/public.decorator';
 import type { AuthRequest } from '../users/users.controller';
-import { BillType } from '@prisma/client'; // <-- 2. Imported AuthRequest type
+import { BillType } from '@prisma/client';
+import { AssignSelectiveBillDto } from './dto/assign-selective-bill.dto';
 
 @Controller('dues-config')
 export class DuesConfigController {
@@ -98,5 +99,20 @@ export class DuesConfigController {
     @Request() req: AuthRequest,
   ) {
     await this.duesConfigService.remove(year, itemName, req.user);
+  }
+
+  @Post(':id/assign')
+  @Can('bills.manage')
+  @HttpCode(HttpStatus.CREATED)
+  async assignSelective(
+    @Param('id') id: string, // ID of the existing DuesConfig
+    @Body() dto: AssignSelectiveBillDto,
+    @Request() req: AuthRequest,
+  ) {
+    return this.duesConfigService.assignSelectiveBill(
+      id,
+      dto.memberIds,
+      req.user,
+    );
   }
 }

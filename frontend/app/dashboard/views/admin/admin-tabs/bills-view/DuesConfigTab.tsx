@@ -9,30 +9,30 @@ import {
     faPlus, faTrash, faInfoCircle, faEdit,
     faCalendarAlt, faTag, faLock,
     faCoins, faClock, faCircleNotch, faTimes, faSearch,
-    faLayerGroup, faUniversity
+    faLayerGroup, faUniversity, faGlobe, faUserEdit
 } from '@fortawesome/free-solid-svg-icons';
-import {duesApi} from './services/duesApi';
+import {duesApi} from '../services/duesApi';
 import {calculateMemberFeeSplit, NETWORK_RATE} from '@/utils/fees';
 import {IconProp, IconLookup} from '@fortawesome/fontawesome-svg-core';
 import {ReactNode} from 'react';
 
 interface ActionBtnProps {
-    icon: IconProp;      // The official type expected by FontAwesome
-    color?: string;      // Optional string for Tailwind classes (e.g., 'text-red-500')
-    onClick: () => void; // Standard click handler function
-    disabled?: boolean;  // Optional boolean flag
+    icon: IconProp;
+    color?: string;
+    onClick: () => void;
+    disabled?: boolean;
 }
 
 interface DetailItemProps {
     icon: IconProp;
     label: string;
-    value: ReactNode; // ReactNode allows strings, numbers, or even other JSX elements
-    color?: string;   // Optional since you have a fallback 'text-slate-700'
+    value: ReactNode;
+    color?: string;
 }
 
 interface ModalWrapperProps {
-    children: ReactNode; // Standard type for React children
-    onClose: () => void; // Standard click handler function
+    children: ReactNode;
+    onClose: () => void;
 }
 
 // Types
@@ -41,13 +41,12 @@ export interface PaymentAccountOption {
     businessName: string;
     bankName: string;
     accountNumber?: string;
-    percentageCharge?: number; // platform commission %, drives the fee preview
+    percentageCharge?: number;
 }
 
 export type FeeBearer = 'ASSOCIATION' | 'MEMBER';
+export type BillType = 'GLOBAL' | 'SELECTIVE';
 
-// One account's slice of a multi-account bill; sharePercent is its % of the
-// association's net.
 export interface BillSplitEntry {
     id?: string;
     sharePercent: number;
@@ -61,23 +60,19 @@ export interface DuesConfig {
     amount: number;
     isActive: boolean;
     createdAt: string;
-    levels: string[]; // empty = applies to every level
+    levels: string[];
+    type?: BillType;
     paymentAccountId: string | null;
     paymentAccount?: PaymentAccountOption | null;
     feeBearer: FeeBearer;
-    // Backend-computed payer-facing price: equals amount, or the grossed-up
-    // total when the member bears the fees.
     payableAmount?: number | null;
-    // Present (2+ entries) on bills that split across multiple accounts.
     splitAccounts?: BillSplitEntry[];
 }
 
-// A blank row for the split editor.
 const emptySplitRow = () => ({paymentAccountId: '', sharePercent: ''});
 
 export type GroupedConfigs = Record<string, DuesConfig[]>;
 
-// Mirrors the academic-level options on the member forms
 const LEVEL_OPTIONS = ['100', '200', '300', '400', '500'];
 
 const DuesConfigDashboard = () => {
@@ -99,12 +94,11 @@ const DuesConfigDashboard = () => {
         paymentAccountId: '',
         levels: [] as string[],
         feeBearer: 'ASSOCIATION' as FeeBearer,
+        type: 'GLOBAL' as BillType,
     });
-    // Multi-account settlement editor: rows of {account, share %}.
     const [splitMode, setSplitMode] = useState(false);
     const [splitRows, setSplitRows] = useState<{paymentAccountId: string; sharePercent: string}[]>([]);
 
-    // Collection-account choices for the form select
     const [accounts, setAccounts] = useState<PaymentAccountOption[]>([]);
 
     // Filter States
@@ -128,39 +122,39 @@ const DuesConfigDashboard = () => {
     }, [searchQuery, yearFilter]);
 
     useEffect(() => {
-        // Accounts change rarely; one fetch per visit is enough. On failure the
-        // list stays empty and the form points the admin at Payment Accounts.
         duesApi.getPaymentAccountOptions()
             .then((data: PaymentAccountOption[]) => setAccounts(data))
             .catch(() => setAccounts([]));
     }, []);
 
     useEffect(() => {
-        // Wait 300ms before fetching
         const delayTimer = setTimeout(() => {
             void loadData();
         }, 300);
-
-        // If loadData changes (e.g., user types another letter) before 300ms is up,
-        // React runs this cleanup function, cancelling the previous timer.
         return () => clearTimeout(delayTimer);
     }, [loadData]);
 
-    // Handlers
     const openCreateModal = () => {
         if (activeSession === 'None Active') {
             toast.error("Cannot create dues. No active academic year found.");
             return;
         }
         setIsEditMode(false);
-        setFormData({itemName: '', amount: '', paymentAccountId: '', levels: [], feeBearer: 'ASSOCIATION'});
+        setFormData({
+            itemName: '',
+            amount: '',
+            paymentAccountId: '',
+            levels: [],
+            feeBearer: 'ASSOCIATION',
+            type: 'GLOBAL'
+        });
         setSplitMode(false);
         setSplitRows([emptySplitRow(), emptySplitRow()]);
         setIsFormOpen(true);
     };
 
     const openEditModal = (config: DuesConfig) => {
-        if (!config.isActive) return; // Guard
+        if (!config.isActive) return;
         setIsEditMode(true);
         setOriginalItemName(config.itemName);
         setFormData({
@@ -169,6 +163,7 @@ const DuesConfigDashboard = () => {
             paymentAccountId: config.paymentAccountId || '',
             levels: config.levels || [],
             feeBearer: config.feeBearer || 'ASSOCIATION',
+            type: config.type || 'GLOBAL',
         });
         const existingSplit = config.splitAccounts ?? [];
         setSplitMode(existingSplit.length >= 2);
@@ -199,10 +194,8 @@ const DuesConfigDashboard = () => {
             void loadData();
         } catch (err: unknown) {
             if (axios.isAxiosError(err)) {
-                // TypeScript now knows 'err' is an AxiosError
                 toast.error(err.response?.data?.message || 'Delete failed');
             } else {
-                // Fallback for non-Axios errors (e.g., network failures, syntax errors)
                 toast.error('Delete failed');
             }
         }
@@ -233,14 +226,14 @@ const DuesConfigDashboard = () => {
             splitAccounts = rows;
             primaryAccountId = rows[0].paymentAccountId;
         } else if (isEditMode) {
-            // Explicit null clears a previous split back to single-account.
             splitAccounts = null;
         }
 
         const payload = {
             itemName: formData.itemName,
             amount: parseFloat(formData.amount),
-            levels: formData.levels,
+            levels: formData.type === 'SELECTIVE' ? [] : formData.levels,
+            type: formData.type,
             paymentAccountId: primaryAccountId,
             feeBearer: formData.feeBearer,
             splitAccounts,
@@ -261,7 +254,6 @@ const DuesConfigDashboard = () => {
         });
     };
 
-    // Derived State: Filtering & Grouping
     const filteredAndGroupedConfigs = useMemo(() => {
         let filtered = configs;
 
@@ -300,8 +292,7 @@ const DuesConfigDashboard = () => {
                 <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
                     <motion.div initial={{opacity: 0, x: -10}} animate={{opacity: 1, x: 0}}>
                         <h1 className="font-display text-3xl font-bold text-ink tracking-tight">Bill Management</h1>
-                        <div
-                            className="flex items-center gap-2 mt-2 bg-card border border-line py-1 px-3 rounded-full w-fit">
+                        <div className="flex items-center gap-2 mt-2 bg-card border border-line py-1 px-3 rounded-full w-fit">
                             <span className="text-[9px] uppercase font-bold tracking-widest text-ink-faint">Current Session:</span>
                             <span className="text-[11px] font-bold text-ink">{activeSession}</span>
                         </div>
@@ -319,11 +310,9 @@ const DuesConfigDashboard = () => {
                 </header>
 
                 {/* Filters */}
-                <div
-                    className="flex flex-wrap gap-4 mb-5 bg-card p-5 rounded-md border border-line">
+                <div className="flex flex-wrap gap-4 mb-5 bg-card p-5 rounded-md border border-line">
                     <div className="flex-1 min-w-60 relative">
-                        <FontAwesomeIcon icon={faSearch}
-                                         className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint"/>
+                        <FontAwesomeIcon icon={faSearch} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint"/>
                         <input
                             type="text"
                             placeholder="Search bill items (e.g. Dues, Shirt...)"
@@ -346,9 +335,7 @@ const DuesConfigDashboard = () => {
                 </div>
 
                 {/* List View */}
-                <div
-                    className="space-y-6 animate-in fade-in duration-500"
-                    style={{animationDelay: '75ms'}}>
+                <div className="space-y-6 animate-in fade-in duration-500" style={{animationDelay: '75ms'}}>
                     {Object.entries(filteredAndGroupedConfigs).length > 0 ? (
                         Object.entries(filteredAndGroupedConfigs).map(([year, items], index) => (
                             <motion.div
@@ -358,37 +345,29 @@ const DuesConfigDashboard = () => {
                                 transition={{delay: index * 0.05}}
                                 className={`bg-card border border-line rounded-md overflow-hidden ${!items[0].isActive ? 'opacity-80' : ''}`}
                             >
-                                {/* Group Header */}
-                                <div
-                                    className="px-6 py-4 border-b border-line-soft flex justify-between items-center bg-panel-alt">
+                                <div className="px-6 py-4 border-b border-line-soft flex justify-between items-center bg-panel-alt">
                                     <div className="flex items-center gap-3">
-                                        <div
-                                            className={`h-10 w-10 rounded-md flex items-center justify-center ${items[0].isActive ? 'bg-navy-950 text-amber-accent' : 'bg-line-soft text-ink-faint'}`}>
+                                        <div className={`h-10 w-10 rounded-md flex items-center justify-center ${items[0].isActive ? 'bg-navy-950 text-amber-accent' : 'bg-line-soft text-ink-faint'}`}>
                                             <FontAwesomeIcon icon={items[0].isActive ? faCalendarAlt : faLock}/>
                                         </div>
                                         <div>
                                             <h2 className="font-display text-lg font-bold text-ink">{year}</h2>
-                                            {!items[0].isActive &&
-                                                <p className="text-[9px] font-bold text-ink-faint uppercase tracking-tighter">Archived
-                                                    / Read-Only</p>}
+                                            {!items[0].isActive && <p className="text-[9px] font-bold text-ink-faint uppercase tracking-tighter">Archived / Read-Only</p>}
                                         </div>
                                     </div>
 
                                     {items[0].isActive ? (
-                                        <div
-                                            className="px-3 py-1 bg-badge-green-bg text-badge-green-text rounded text-[9px] font-bold tracking-widest flex items-center gap-1.5">
+                                        <div className="px-3 py-1 bg-badge-green-bg text-badge-green-text rounded text-[9px] font-bold tracking-widest flex items-center gap-1.5">
                                             <div className="h-1 w-1 bg-success rounded-full animate-pulse"/>
                                             ACTIVE SESSION
                                         </div>
                                     ) : (
-                                        <div
-                                            className="px-3 py-1 bg-panel-alt text-ink-muted border border-line rounded text-[9px] font-bold tracking-widest">
+                                        <div className="px-3 py-1 bg-panel-alt text-ink-muted border border-line rounded text-[9px] font-bold tracking-widest">
                                             LOCKED
                                         </div>
                                     )}
                                 </div>
 
-                                {/* Table */}
                                 <div className="overflow-x-auto">
                                     <table className="w-full">
                                         <thead>
@@ -399,48 +378,42 @@ const DuesConfigDashboard = () => {
                                         </tr>
                                         </thead>
                                         <tbody className="divide-y divide-line-soft">
-                                            {items.map((item) => (
-                                            <tr key={item.id}
-                                                className={`group transition-colors ${item.isActive ? 'hover:bg-panel-alt/60' : 'bg-panel/40'}`}>
+                                        {items.map((item) => (
+                                            <tr key={item.id} className={`group transition-colors ${item.isActive ? 'hover:bg-panel-alt/60' : 'bg-panel/40'}`}>
                                                 <td className="px-6 py-4">
-                                                        <span
-                                                            className={`text-sm font-semibold ${item.isActive ? 'text-ink' : 'text-ink-muted'}`}>
+                                                        <span className={`text-sm font-semibold ${item.isActive ? 'text-ink' : 'text-ink-muted'}`}>
                                                             {item.itemName}
                                                         </span>
-                                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[10px] font-bold text-ink-faint">
+                                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[10px] font-bold text-ink-faint">
                                                             <span>
-                                                                <FontAwesomeIcon icon={faLayerGroup} className="mr-1"/>
-                                                                {item.levels?.length ? `Level ${item.levels.join(', ')}` : 'All levels'}
+                                                                <FontAwesomeIcon icon={item.type === 'GLOBAL' ? faGlobe : faUserEdit} className="mr-1"/>
+                                                                {item.type === 'GLOBAL'
+                                                                    ? (item.levels?.length ? `Global (Level ${item.levels.join(', ')})` : 'Global (All levels)')
+                                                                    : 'Selective (Assigned manually)'}
                                                             </span>
-                                                            {(item.splitAccounts?.length ?? 0) >= 2 ? (
-                                                                <span>
+                                                        {(item.splitAccounts?.length ?? 0) >= 2 ? (
+                                                            <span>
                                                                     <FontAwesomeIcon icon={faUniversity} className="mr-1"/>
                                                                     Split across {item.splitAccounts!.length} accounts
                                                                 </span>
-                                                            ) : item.paymentAccount && (
-                                                                <span>
+                                                        ) : item.paymentAccount && (
+                                                            <span>
                                                                     <FontAwesomeIcon icon={faUniversity} className="mr-1"/>
-                                                                    {item.paymentAccount.businessName}
+                                                                {item.paymentAccount.businessName}
                                                                 </span>
-                                                            )}
-                                                        </div>
-                                                </td>
-                                                    <td className="px-6 py-4 text-right pr-28">
-                                                        <span className={`font-display text-[15px] font-bold ${item.isActive ? 'text-ink' : 'text-ink-faint'}`}>
-                                                            {new Intl.NumberFormat('en-GH', {
-                                                                minimumFractionDigits: 2,
-                                                                maximumFractionDigits: 2
-                                                            }).format(item.amount)}
-                                                        </span>
-                                                        {item.feeBearer === 'MEMBER' && item.payableAmount != null && item.payableAmount !== item.amount && (
-                                                            <div className="text-[10px] font-bold text-amber-700 mt-0.5">
-                                                                Student pays {new Intl.NumberFormat('en-GH', {
-                                                                    minimumFractionDigits: 2,
-                                                                    maximumFractionDigits: 2
-                                                                }).format(item.payableAmount)} (fees added)
-                                                            </div>
                                                         )}
-                                                    </td>
+                                                    </div>
+                                                </td>
+                                                <td className="px-6 py-4 text-right pr-28">
+                                                        <span className={`font-display text-[15px] font-bold ${item.isActive ? 'text-ink' : 'text-ink-faint'}`}>
+                                                            {new Intl.NumberFormat('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(item.amount)}
+                                                        </span>
+                                                    {item.feeBearer === 'MEMBER' && item.payableAmount != null && item.payableAmount !== item.amount && (
+                                                        <div className="text-[10px] font-bold text-amber-700 mt-0.5">
+                                                            Student pays {new Intl.NumberFormat('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(item.payableAmount)} (fees added)
+                                                        </div>
+                                                    )}
+                                                </td>
                                                 <td className="px-6 py-4">
                                                     <div className="flex justify-end gap-1.5">
                                                         <ActionBtn
@@ -486,28 +459,23 @@ const DuesConfigDashboard = () => {
                 {isFormOpen && (
                     <ModalWrapper onClose={() => setIsFormOpen(false)}>
                         <div className="flex items-center gap-3 mb-6">
-                            <div
-                                className="h-10 w-10 bg-navy-950 text-amber-accent flex items-center justify-center rounded-md">
+                            <div className="h-10 w-10 bg-navy-950 text-amber-accent flex items-center justify-center rounded-md">
                                 <FontAwesomeIcon icon={isEditMode ? faEdit : faPlus} size="sm"/>
                             </div>
                             <div>
                                 <h3 className="font-display text-xl font-bold text-ink">{isEditMode ? 'Modify Bill Item' : 'Create New Bill'}</h3>
-                                <p className="text-[10px] font-bold text-ink-faint uppercase tracking-widest">Financial
-                                    Policy Setup</p>
+                                <p className="text-[10px] font-bold text-ink-faint uppercase tracking-widest">Financial Policy Setup</p>
                             </div>
                         </div>
 
                         {/* Lock Indicator */}
-                        <div
-                            className="mb-6 p-4 bg-panel border border-line rounded-md flex items-center justify-between">
+                        <div className="mb-6 p-4 bg-panel border border-line rounded-md flex items-center justify-between">
                             <div className="flex items-center gap-3">
-                                <div
-                                    className="h-8 w-8 bg-card border border-line rounded-md flex items-center justify-center text-ink-muted">
+                                <div className="h-8 w-8 bg-card border border-line rounded-md flex items-center justify-center text-ink-muted">
                                     <FontAwesomeIcon icon={faCalendarAlt} size="sm"/>
                                 </div>
                                 <div>
-                                    <p className="text-[10px] font-bold uppercase text-ink-faint tracking-widest leading-none mb-1">Target
-                                        Academic Session</p>
+                                    <p className="text-[10px] font-bold uppercase text-ink-faint tracking-widest leading-none mb-1">Target Academic Session</p>
                                     <p className="text-sm font-bold text-ink">
                                         {isEditMode ? selectedConfig?.year : activeSession}
                                     </p>
@@ -517,11 +485,9 @@ const DuesConfigDashboard = () => {
 
                         <form onSubmit={handleSubmit} className="space-y-5">
                             <div className="space-y-1.5">
-                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Item
-                                    Description</label>
+                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Item Description</label>
                                 <div className="relative">
-                                    <FontAwesomeIcon icon={faTag}
-                                                     className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint text-xs"/>
+                                    <FontAwesomeIcon icon={faTag} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint text-xs"/>
                                     <input
                                         required
                                         autoFocus
@@ -534,11 +500,9 @@ const DuesConfigDashboard = () => {
                             </div>
 
                             <div className="space-y-1.5">
-                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Bill Amount
-                                    (GHS)</label>
+                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Bill Amount (GHS)</label>
                                 <div className="relative">
-                                    <FontAwesomeIcon icon={faCoins}
-                                                     className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint text-xs"/>
+                                    <FontAwesomeIcon icon={faCoins} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint text-xs"/>
                                     <input
                                         required
                                         type="number"
@@ -550,6 +514,68 @@ const DuesConfigDashboard = () => {
                                     />
                                 </div>
                             </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Bill Audience</label>
+                                <div className="grid grid-cols-2 gap-2">
+                                    {([
+                                        {value: 'GLOBAL', label: 'Global', hint: 'Applies generally (by level or all)'},
+                                        {value: 'SELECTIVE', label: 'Selective', hint: 'Optional bill, assigned later'},
+                                    ] as const).map(opt => {
+                                        const selected = formData.type === opt.value;
+                                        return (
+                                            <button
+                                                key={opt.value}
+                                                type="button"
+                                                onClick={() => setFormData({...formData, type: opt.value, levels: opt.value === 'SELECTIVE' ? [] : formData.levels})}
+                                                className={`px-4 py-3 rounded-md border text-left transition-all ${
+                                                    selected
+                                                        ? 'bg-navy-950 border-navy-950'
+                                                        : 'bg-panel border-line hover:border-navy-900'
+                                                }`}
+                                            >
+                                                <span className={`block text-xs font-bold ${selected ? 'text-ink-inverse' : 'text-ink'}`}>
+                                                    {opt.label}
+                                                </span>
+                                                <span className={`block text-[10px] mt-0.5 ${selected ? 'text-ink-inverse-muted' : 'text-ink-faint'}`}>
+                                                    {opt.hint}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Conditionally render levels if GLOBAL is chosen */}
+                            {formData.type === 'GLOBAL' && (
+                                <div className="space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-300">
+                                    <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Applies to Levels</label>
+                                    <div className="flex flex-wrap gap-2">
+                                        {LEVEL_OPTIONS.map(level => {
+                                            const selected = formData.levels.includes(level);
+                                            return (
+                                                <button
+                                                    key={level}
+                                                    type="button"
+                                                    onClick={() => toggleLevel(level)}
+                                                    className={`px-4 py-2 rounded-md text-xs font-bold border transition-all ${
+                                                        selected
+                                                            ? 'bg-navy-950 text-ink-inverse border-navy-950'
+                                                            : 'bg-panel text-ink-muted border-line hover:border-navy-900'
+                                                    }`}
+                                                >
+                                                    {level}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                    <p className="text-[10px] text-ink-faint ml-1">
+                                        {formData.levels.length === 0
+                                            ? 'No level selected — this bill applies to all levels by default.'
+                                            : `Billed to Level ${formData.levels.join(', ')} members only.`}
+                                    </p>
+                                </div>
+                            )}
 
                             <div className="space-y-1.5">
                                 <div className="flex items-center justify-between ml-1">
@@ -568,8 +594,7 @@ const DuesConfigDashboard = () => {
                                 {!splitMode ? (
                                     <>
                                         <div className="relative">
-                                            <FontAwesomeIcon icon={faUniversity}
-                                                             className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint text-xs"/>
+                                            <FontAwesomeIcon icon={faUniversity} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint text-xs"/>
                                             <select
                                                 required
                                                 className="w-full bg-panel border border-line rounded-md pl-10 pr-4 py-3.5 focus:border-navy-900 transition-all outline-none text-sm font-semibold appearance-none"
@@ -657,16 +682,14 @@ const DuesConfigDashboard = () => {
                                             })()}
                                         </div>
                                         <p className="text-[10px] text-ink-faint ml-1">
-                                            Each account&apos;s percentage of the association&apos;s share. The
-                                            charge is divided automatically at payment time.
+                                            Each account&apos;s percentage of the association&apos;s share. The charge is divided automatically at payment time.
                                         </p>
                                     </div>
                                 )}
                             </div>
 
                             <div className="space-y-1.5">
-                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Transaction
-                                    Fees Borne By</label>
+                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Transaction Fees Borne By</label>
                                 <div className="grid grid-cols-2 gap-2">
                                     {([
                                         {value: 'ASSOCIATION', label: 'Association', hint: 'Fees deducted from amount'},
@@ -695,10 +718,6 @@ const DuesConfigDashboard = () => {
                                     })}
                                 </div>
                                 {formData.feeBearer === 'MEMBER' && parseFloat(formData.amount) > 0 && (() => {
-                                    // The commission rate lives on the account(s): a single
-                                    // account's percentageCharge, or the share-weighted
-                                    // average across a split. Until the accounts are picked
-                                    // a preview would silently change — ask first.
                                     let commissionRate: number | null = null;
                                     if (splitMode) {
                                         const rows = splitRows.filter(r => r.paymentAccountId && (parseFloat(r.sharePercent) || 0) > 0);
@@ -742,35 +761,6 @@ const DuesConfigDashboard = () => {
                                 })()}
                             </div>
 
-                            <div className="space-y-1.5">
-                                <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-1">Applies
-                                    to Levels</label>
-                                <div className="flex flex-wrap gap-2">
-                                    {LEVEL_OPTIONS.map(level => {
-                                        const selected = formData.levels.includes(level);
-                                        return (
-                                            <button
-                                                key={level}
-                                                type="button"
-                                                onClick={() => toggleLevel(level)}
-                                                className={`px-4 py-2 rounded-md text-xs font-bold border transition-all ${
-                                                    selected
-                                                        ? 'bg-navy-950 text-ink-inverse border-navy-950'
-                                                        : 'bg-panel text-ink-muted border-line hover:border-navy-900'
-                                                }`}
-                                            >
-                                                {level}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                                <p className="text-[10px] text-ink-faint ml-1">
-                                    {formData.levels.length === 0
-                                        ? 'No level selected — this bill applies to every level.'
-                                        : `Billed to Level ${formData.levels.join(', ')} members only.`}
-                                </p>
-                            </div>
-
                             <div className="pt-2">
                                 <button
                                     type="submit"
@@ -792,32 +782,31 @@ const DuesConfigDashboard = () => {
 
                 {isDetailsOpen && selectedConfig && (
                     <ModalWrapper onClose={() => setIsDetailsOpen(false)}>
-                        <h3 className="font-display text-xl font-bold text-ink mb-6 tracking-tight">Configuration
-                            Metadata</h3>
+                        <h3 className="font-display text-xl font-bold text-ink mb-6 tracking-tight">Configuration Metadata</h3>
                         <div className="space-y-3">
                             <DetailItem icon={faTag} label="Description" value={selectedConfig.itemName}/>
-                            <DetailItem icon={faCoins} label="Current Valuation"
-                                        value={`GHS ${selectedConfig.amount.toFixed(2)}`}/>
-                            <DetailItem icon={faCoins} label="Transaction Fees"
-                                        value={selectedConfig.feeBearer === 'MEMBER'
-                                            ? `Borne by student — pays GHS ${(selectedConfig.payableAmount ?? selectedConfig.amount).toFixed(2)}`
-                                            : 'Borne by association'}/>
+                            <DetailItem icon={faCoins} label="Current Valuation" value={`GHS ${selectedConfig.amount.toFixed(2)}`}/>
+                            <DetailItem
+                                icon={selectedConfig.type === 'GLOBAL' ? faGlobe : faUserEdit}
+                                label="Bill Audience"
+                                value={selectedConfig.type === 'GLOBAL'
+                                    ? `Global (${selectedConfig.levels?.length ? `Level ${selectedConfig.levels.join(', ')}` : 'All levels'})`
+                                    : 'Selective (Assigned manually to specific students)'}
+                            />
+                            <DetailItem icon={faCoins} label="Transaction Fees" value={selectedConfig.feeBearer === 'MEMBER'
+                                ? `Borne by student — pays GHS ${(selectedConfig.payableAmount ?? selectedConfig.amount).toFixed(2)}`
+                                : 'Borne by association'}/>
                             <DetailItem icon={faCalendarAlt} label="Assigned Session" value={selectedConfig.year}/>
-                            <DetailItem icon={faLayerGroup} label="Applies to Levels"
-                                        value={selectedConfig.levels?.length ? `Level ${selectedConfig.levels.join(', ')}` : 'All levels'}/>
                             {(selectedConfig.splitAccounts?.length ?? 0) >= 2 ? (
-                                <DetailItem icon={faUniversity} label="Receiving Accounts (Split)"
-                                            value={selectedConfig.splitAccounts!
-                                                .map(s => `${s.paymentAccount.businessName} ${s.sharePercent}%`)
-                                                .join(' · ')}/>
+                                <DetailItem icon={faUniversity} label="Receiving Accounts (Split)" value={selectedConfig.splitAccounts!
+                                    .map(s => `${s.paymentAccount.businessName} ${s.sharePercent}%`)
+                                    .join(' · ')}/>
                             ) : (
-                                <DetailItem icon={faUniversity} label="Collection Account"
-                                            value={selectedConfig.paymentAccount
-                                                ? `${selectedConfig.paymentAccount.businessName} — ${selectedConfig.paymentAccount.bankName}`
-                                                : 'Not set (older bill)'}/>
+                                <DetailItem icon={faUniversity} label="Collection Account" value={selectedConfig.paymentAccount
+                                    ? `${selectedConfig.paymentAccount.businessName} — ${selectedConfig.paymentAccount.bankName}`
+                                    : 'Not set (older bill)'}/>
                             )}
-                            <DetailItem icon={faClock} label="System Timestamp"
-                                        value={new Date(selectedConfig.createdAt).toLocaleString()}/>
+                            <DetailItem icon={faClock} label="System Timestamp" value={new Date(selectedConfig.createdAt).toLocaleString()}/>
                             <DetailItem
                                 icon={selectedConfig.isActive ? faCheckCircle : faLock}
                                 label="Status"
@@ -832,7 +821,6 @@ const DuesConfigDashboard = () => {
     );
 };
 
-// COMPACT HELPER COMPONENTS
 const ActionBtn = ({icon, color = '', onClick, disabled = false}: ActionBtnProps) => (
     <button
         disabled={disabled}
@@ -870,8 +858,7 @@ const ModalWrapper = ({children, onClose}: ModalWrapperProps) => (
             exit={{scale: 0.95, opacity: 0, y: 20}}
             className="bg-card border border-line p-8 rounded-lg w-full max-w-sm shadow-2xl relative"
         >
-            <button onClick={onClose}
-                    className="absolute top-8 right-8 text-ink-faint hover:text-ink transition-colors">
+            <button onClick={onClose} className="absolute top-8 right-8 text-ink-faint hover:text-ink transition-colors">
                 <FontAwesomeIcon icon={faTimes}/>
             </button>
             {children}
@@ -879,7 +866,6 @@ const ModalWrapper = ({children, onClose}: ModalWrapperProps) => (
     </motion.div>
 );
 
-// Fallback Icon
 const faCheckCircle: IconLookup = {prefix: 'fas', iconName: 'check-circle'};
 
 export default DuesConfigDashboard;

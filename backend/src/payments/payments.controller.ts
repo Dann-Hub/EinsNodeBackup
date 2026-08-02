@@ -120,7 +120,7 @@ export class PaymentsController {
 
   /**
    * REFACTORED: Now accepts both filters (to export search results)
-   * and the specific exportType (debtors, none, etc.)
+   * and the specific exportType (debt-management, none, etc.)
    */
   @Get('export')
   @Can('payments.export')
