@@ -9,8 +9,8 @@ import {
     Menu, Newspaper, SettingsIcon, User as UserIcon, UsersIcon, X
 } from 'lucide-react';
 import {
-    AnnouncementIcon, AuditIcon,
-    DashboardIcon, EventsIcon,
+    AnnouncementIcon, AuditIcon, BillManagementIcon,
+    DashboardIcon, EventsIcon, ManagePositionsIcon,
     MembersIcon,
     PaymentIcon,
     ReportIcon
@@ -63,7 +63,7 @@ const menuItems: MenuItem[] = [
     {
         id: 'Bills Management',
         label: 'Bills Management',
-        icon: <PaymentIcon />,
+        icon: <BillManagementIcon />,
         subItems: [
            { id: 'Create Bill', label: 'Create Bill', href: '/dashboard/payment/bill-management/create-bill', visible: (u) => hasPermission(u, 'bills.manage') },
             { id: 'Bill a Member', label: 'Bill a Member', href: '/dashboard/payment/bill-management/bill-member', visible: (u) => hasPermission(u, 'bills.manage') },
@@ -97,17 +97,22 @@ const menuItems: MenuItem[] = [
         visible: (u) => hasPermission(u, 'blog.manage'),
     },
     {
+        // Staff plus positions granted executives.appoint (e.g. President)
+        id: 'Executives', label: 'Executives', icon: <Award size={18} />, href: '/dashboard/executives',
+        visible: (u) => hasPermission(u, 'executives.appoint'),
+    },
+    {
+        // Staff plus positions granted executives.appoint (e.g. President)
+        id: 'Manage Positions', label: 'Manage Positions', icon: <ManagePositionsIcon/>, href: '/dashboard/positions',
+        visible: (u) => hasPermission(u, 'executives.appoint'),
+    },
+    {
         id: 'Report', label: 'Report', icon: <ReportIcon />, href: '/dashboard/report',
         visible: (u) => hasPermission(u, 'reports.view'),
     },
     {
         id: 'Audit', label: 'Audit', icon: <AuditIcon />, href: '/dashboard/audit',
         visible: (u) => hasPermission(u, 'audit.view'),
-    },
-    {
-        // Staff plus positions granted executives.appoint (e.g. President)
-        id: 'Executives', label: 'Executives', icon: <Award size={18} />, href: '/dashboard/executives',
-        visible: (u) => hasPermission(u, 'executives.appoint'),
     },
     { id: 'Users', label: 'Users', icon: <UsersIcon />, href: '/dashboard/users', visible: isAdmin },
     {

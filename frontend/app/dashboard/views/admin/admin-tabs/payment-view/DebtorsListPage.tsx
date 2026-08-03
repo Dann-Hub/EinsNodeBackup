@@ -288,7 +288,7 @@ export default function DebtorsListPage() {
                     <FilterSelect
                         label="Level"
                         value={filters.level}
-                        options={['100', '200', '300', '400']}
+                        options={['100', '200', '300', '400', '500']}
                         onChange={(v: string) => setFilters({...filters, level: v, page: 1})}
                     />
                     <FilterSelect
