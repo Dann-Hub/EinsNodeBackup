@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { Request as ExpressRequest } from 'express';
 import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
+import { PaystackService } from './paystack.service'; // 1. IMPORT PAYSTACK SERVICE
 import { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 
@@ -18,6 +19,13 @@ describe('PaymentsController', () => {
     findMemberHistoryByIdentifier: jest.Mock;
   };
 
+  // 2. DECLARE THE MOCK PAYSTACK SERVICE
+  let paystackService: {
+    syncTransactions: jest.Mock;
+    getTransactions: jest.Mock;
+    getTransactionDetails: jest.Mock;
+  };
+
   const user = { id: 'u1', email: 'admin@example.com' } as AuthUser;
   const req = {} as ExpressRequest;
 
@@ -32,7 +40,19 @@ describe('PaymentsController', () => {
       handleWebhook: jest.fn(),
       findMemberHistoryByIdentifier: jest.fn(),
     };
-    controller = new PaymentsController(service as unknown as PaymentsService);
+
+    // 3. INITIALIZE THE MOCK PAYSTACK SERVICE
+    paystackService = {
+      syncTransactions: jest.fn(),
+      getTransactions: jest.fn(),
+      getTransactionDetails: jest.fn(),
+    };
+
+    // 4. PASS IT AS THE SECOND ARGUMENT HERE
+    controller = new PaymentsController(
+      service as unknown as PaymentsService,
+      paystackService as unknown as PaystackService,
+    );
   });
 
   describe('create', () => {
