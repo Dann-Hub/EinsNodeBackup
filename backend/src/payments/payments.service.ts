@@ -2157,4 +2157,47 @@ export class PaymentsService {
       estimated: true,
     };
   }
+
+  // Get list of all transactions made on paystack
+  async getPaystackTransactionsFromDb(filters: {
+    paymentType?: string;
+    purpose?: string;
+    status?: PaymentStatus;
+    page?: number;
+    perPage?: number;
+  }) {
+    const { paymentType, purpose, status, page = 1, perPage = 50 } = filters;
+
+    const where = {
+      paymentChannel: { not: 'OFFLINE' }, // Only Paystack online transactions
+      ...(paymentType && {
+        paymentType: { contains: paymentType, mode: 'insensitive' as const },
+      }),
+      ...(purpose && {
+        purpose: { contains: purpose, mode: 'insensitive' as const },
+      }),
+      ...(status && { paymentStatus: status }),
+    };
+
+    const [data, total] = await Promise.all([
+      this.prisma.payment.findMany({
+        where,
+        skip: (page - 1) * perPage,
+        take: perPage,
+        include: { member: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.payment.count({ where }),
+    ]);
+
+    return {
+      data,
+      meta: {
+        total,
+        page,
+        perPage,
+        pageCount: Math.ceil(total / perPage),
+      },
+    };
+  }
 }

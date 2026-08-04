@@ -35,6 +35,9 @@ enum PaymentStatus {
   FULL
   PARTIAL
   PENDING
+  SUCCESS
+  FAILED
+  ABANDONED
 }
 
 enum BillType {
@@ -176,33 +179,35 @@ model Employment {
 }
 
 model Payment {
-  id                   String          @id @default(uuid())
+  id                   String               @id @default(uuid())
   memberId             String
-  member               Member          @relation(fields: [memberId], references: [id])
-  amount               Decimal         @db.Decimal(10, 2)
+  member               Member               @relation(fields: [memberId], references: [id])
+  amount               Decimal              @db.Decimal(10, 2)
   academicYear         String
   paymentType          String
   paymentMethod        String
-  paymentStatus        PaymentStatus   @default(FULL)
+  paymentStatus        PaymentStatus        @default(FULL)
   paymentChannel       String?
   purpose              String?
-  receiptNumber        String?         @unique
+  receiptNumber        String?              @unique
   transactionReference String?
-  transactionId        String?         @unique // Paystack reference — unique so the webhook and the browser-callback confirmation can't both record the same charge
+  transactionId        String?              @unique // Paystack reference — unique so the webhook and the browser-callback confirmation can't both record the same charge
   notes                String?
+  // Link to exactly ONE Paystack Transaction
+  paystackTransaction  PaystackTransaction?
   metadata             Json?
   recordedById         String?
-  recordedBy           User?           @relation("RecordedPayments", fields: [recordedById], references: [id])
+  recordedBy           User?                @relation("RecordedPayments", fields: [recordedById], references: [id])
   // Which subaccount the charge settled into, captured at record time from
   // Paystack's own payload — bills can be repointed to another account later,
   // so deriving this from BillConfiguration after the fact would misattribute
   // history. Null for manual/offline payments and for online rows recorded
   // before this column existed.
   paymentAccountId     String?
-  paymentAccount       PaymentAccount? @relation(fields: [paymentAccountId], references: [id], onDelete: SetNull)
-  paymentDate          DateTime        @default(now())
-  createdAt            DateTime        @default(now())
-  updatedAt            DateTime        @updatedAt
+  paymentAccount       PaymentAccount?      @relation(fields: [paymentAccountId], references: [id], onDelete: SetNull)
+  paymentDate          DateTime             @default(now())
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
 }
 
 model PaymentAccount {
@@ -479,4 +484,29 @@ model BillConfiguration {
   // academicYearId String?
 
   @@unique([year, itemName])
+}
+
+model PaystackTransaction {
+  id              String    @id @default(uuid())
+  paymentId       String?   @unique
+  reference       String    @unique
+  paystackTxId    String?   @unique // Stored as String to avoid JSON.stringify BigInt issues
+  status          String // "success", "failed", "abandoned"
+  gatewayResponse String?
+  channel         String? // "card", "mobile_money"
+  currency        String    @default("GHS")
+  amountPaid      Int // In lowest currency unit (pesewas/kobo)
+  fees            Int? // Paystack fee in lowest currency unit
+  paidAt          DateTime?
+
+  // Complete, unedited Paystack API/Webhook payload
+  rawPayload Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([reference])
+  @@index([status])
 }

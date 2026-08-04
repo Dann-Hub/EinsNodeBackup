@@ -30,12 +30,16 @@ import type { ActiveUserPayload } from '../common/types/active-user.type';
 import type { PaystackWebhookEvent } from './payments.types';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentFilterDto } from './dto/payment-filter.dto';
+import { PaystackService } from './paystack.service';
 
 @Controller('payments')
 export class PaymentsController {
   private readonly logger = new Logger(PaymentsController.name);
 
-  constructor(private readonly paymentsService: PaymentsService) {}
+  constructor(
+    private readonly paymentsService: PaymentsService,
+    private readonly paystackService: PaystackService,
+  ) {}
 
   // Recording manual/offline payments is staff work — members pay online
   // through the public /payments/initialize + webhook flow instead.
@@ -239,6 +243,53 @@ export class PaymentsController {
       body,
       signature,
       req.rawBody,
+    );
+  }
+
+  // 1. Sync Route
+  @Post('paystack/sync')
+  @Can('payments.record') // Require admin permissions to trigger sync
+  syncPaystack() {
+    // Note: Assuming PrismaService is injected into PaymentsController as 'prisma'
+    // If not, you must add 'private readonly prisma: PrismaService' to the controller constructor.
+    return this.paystackService.syncTransactions(
+      this.paymentsService['prisma'],
+    );
+  }
+
+  // 2. List & Filter Route
+  @Get('paystack')
+  @Can('payments.view')
+  getPaystackTransactions(
+    @Query('status') status?: string,
+    @Query('paymentType') paymentType?: string,
+    @Query('search') search?: string,
+    @Query('channel') channel?: string,
+    @Query('year') year?: string,
+    @Query('month') month?: string,
+    @Query('day') day?: string,
+  ) {
+    return this.paystackService.getTransactions(
+      this.paymentsService['prisma'],
+      {
+        status,
+        paymentType,
+        search,
+        channel,
+        year,
+        month,
+        day,
+      },
+    );
+  }
+
+  // 3. Detailed View Route
+  @Get('paystack/:id')
+  @Can('payments.view')
+  getPaystackTransactionDetails(@Param('id') id: string) {
+    return this.paystackService.getTransactionDetails(
+      this.paymentsService['prisma'],
+      id,
     );
   }
 }

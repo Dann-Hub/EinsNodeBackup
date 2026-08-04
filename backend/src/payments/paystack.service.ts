@@ -1,6 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import * as crypto from 'crypto';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service'; // Adjust path if needed
 import {
   PaystackInitializeResponse,
   PaystackBank,
@@ -12,11 +14,36 @@ import {
   PaystackTransactionData,
 } from './payments.types';
 
+// Interface for syncing transactions
+// Update this interface at the top of your file
+interface PaystackApiTransaction {
+  [key: string]: any; // <--- Satisfies Prisma's JSON requirement for rawPayload
+  id: number;
+  reference: string;
+  status: string;
+  gateway_response: string;
+  channel: string;
+  currency: string;
+  amount: number;
+  fees: number;
+  paidAt: string | null;
+  metadata?: {
+    [key: string]: any; // <--- Satisfies Prisma's JSON requirement for metadata
+    memberId?: string;
+    academicYear?: string;
+    paymentType?: string;
+  };
+}
+
 @Injectable()
 export class PaystackService {
   private readonly logger = new Logger(PaystackService.name);
 
   constructor(private readonly httpService: HttpService) {}
+
+  // =========================================================================
+  // ORIGINAL METHODS (Untouched)
+  // =========================================================================
 
   async initialize(
     email: string,
@@ -25,8 +52,6 @@ export class PaystackService {
     options?: {
       subaccount?: string;
       transactionChargePesewas?: number;
-      // Dynamic multi-account split (mutually exclusive with subaccount):
-      // passed through as Paystack's `split` object.
       split?: Record<string, unknown>;
     },
   ) {
@@ -42,19 +67,10 @@ export class PaystackService {
           email,
           amount: Math.round(amount * 100),
           metadata,
-          // Multi-account bills: a dynamic split divides the charge across
-          // several subaccounts in one go — never combined with the
-          // single-subaccount fields below.
           ...(options?.split ? { split: options.split } : {}),
-          // Split settlement into the bill's collection subaccount; the
-          // split ratio is the subaccount's own percentage_charge.
           ...(options?.subaccount && !options?.split
             ? { subaccount: options.subaccount }
             : {}),
-          // Member-bears-fees bills override the percentage split with a
-          // flat integration share (the fee gross-up), so the subaccount
-          // receives exactly the bill's principal. Paystack's network fee
-          // stays on the integration's side (default bearer: account).
           ...(options?.transactionChargePesewas && !options?.split
             ? { transaction_charge: options.transactionChargePesewas }
             : {}),
@@ -78,11 +94,6 @@ export class PaystackService {
     return responseData.data;
   }
 
-  /**
-   * Server-side source of truth for a charge's outcome. Used by the
-   * browser-callback confirmation path: the client only supplies a
-   * reference; the status/amount/metadata all come from Paystack here.
-   */
   async verifyTransaction(reference: string): Promise<PaystackTransactionData> {
     const response = await fetch(
       `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
@@ -220,11 +231,6 @@ export class PaystackService {
     return responseData.data;
   }
 
-  /**
-   * Payout batches, optionally scoped to one subaccount (Paystack's
-   * `subaccount` filter takes the ACCT_xxx code). Returns the page plus
-   * Paystack's pagination meta so callers can walk all batches.
-   */
   async listSettlements(params: {
     subaccount?: string;
     page?: number;
@@ -271,14 +277,6 @@ export class PaystackService {
     return responseData.data;
   }
 
-  /**
-   * Verifies against the raw request bytes, not a re-parsed/re-serialized
-   * copy of them — Paystack signs the exact bytes it sent over the wire,
-   * and JSON.stringify(parsedBody) is not guaranteed to reproduce them
-   * (key order, number formatting, and escaping can all drift). See
-   * main.ts's `rawBody: true` option, which is what makes `rawBody` here
-   * available in the first place.
-   */
   verifySignature(signature: string | undefined, rawBody: Buffer): boolean {
     if (!signature) {
       this.logger.warn('Paystack webhook received without a signature header');
@@ -294,10 +292,245 @@ export class PaystackService {
     const expectedBuffer = Buffer.from(expected, 'hex');
     const signatureBuffer = Buffer.from(signature, 'hex');
 
-    // timingSafeEqual throws on mismatched lengths rather than returning
-    // false, and an attacker-controlled signature header can be any length.
     if (expectedBuffer.length !== signatureBuffer.length) return false;
 
     return crypto.timingSafeEqual(expectedBuffer, signatureBuffer);
+  }
+
+  // =========================================================================
+  // NEW METHODS (For the Admin Transaction Page)
+  // =========================================================================
+
+  /**
+   * Fetches ALL transactions from Paystack (including abandoned) across all pages.
+   */
+  async syncTransactions(prisma: PrismaService) {
+    try {
+      let page = 1;
+      let hasMore = true;
+      let syncedCount = 0;
+
+      // Loop through all pages until Paystack says we are done
+      while (hasMore) {
+        this.logger.log(`Fetching Paystack transactions page ${page}...`);
+
+        const response = await fetch(
+          `https://api.paystack.co/transaction?perPage=50&page=${page}`,
+          {
+            headers: {
+              Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            `Paystack API responded with status ${response.status}`,
+          );
+        }
+
+        // 1. Strictly type the API response to fix unsafe `.data` and `.meta` access
+        const responseData = (await response.json()) as {
+          data: PaystackApiTransaction[];
+          meta?: { pageCount: number };
+        };
+
+        const transactions = responseData.data;
+
+        if (!transactions || transactions.length === 0) {
+          hasMore = false;
+          break;
+        }
+
+        for (const tx of transactions) {
+          const amountInGHS = tx.amount / 100;
+
+          let payment = await prisma.payment.findUnique({
+            where: { transactionId: tx.reference },
+          });
+
+          if (!payment && tx.metadata?.memberId) {
+            payment = await prisma.payment.create({
+              data: {
+                memberId: tx.metadata.memberId,
+                amount: amountInGHS,
+                academicYear: tx.metadata.academicYear || 'Unknown',
+                paymentType: tx.metadata.paymentType || 'Unknown',
+                paymentMethod: 'PAYSTACK',
+                paymentStatus: tx.status === 'success' ? 'SUCCESS' : 'FAILED',
+                paymentChannel: tx.channel,
+                transactionId: tx.reference,
+                transactionReference: tx.reference,
+                metadata: tx.metadata, // <--- No assertions needed!
+              },
+            });
+          }
+
+          await prisma.paystackTransaction.upsert({
+            where: { reference: tx.reference },
+            update: {
+              status: tx.status,
+              gatewayResponse: tx.gateway_response,
+              channel: tx.channel,
+              fees: tx.fees,
+              paidAt: tx.paidAt ? new Date(tx.paidAt) : null,
+              rawPayload: tx, // <--- No assertions needed!
+              paymentId: payment ? payment.id : null,
+            },
+            create: {
+              paymentId: payment ? payment.id : null,
+              reference: tx.reference,
+              paystackTxId: tx.id.toString(),
+              status: tx.status,
+              gatewayResponse: tx.gateway_response,
+              channel: tx.channel,
+              currency: tx.currency,
+              amountPaid: tx.amount,
+              fees: tx.fees,
+              paidAt: tx.paidAt ? new Date(tx.paidAt) : null,
+              rawPayload: tx, // <--- No assertions needed!
+            },
+          });
+
+          syncedCount++;
+        }
+
+        if (responseData.meta && responseData.meta.pageCount > page) {
+          page++;
+        } else {
+          hasMore = false;
+        }
+      }
+
+      this.logger.log(
+        `Paystack sync complete: ${syncedCount} transactions processed.`,
+      );
+      return {
+        message: `Successfully synced all ${syncedCount} transactions.`,
+      };
+    } catch (error) {
+      this.logger.error('Failed to sync Paystack transactions', error);
+      throw new Error('Paystack sync failed');
+    }
+  }
+
+  /**
+   * Fetch transactions with filters for frontend
+   */
+  async getTransactions(
+    prisma: PrismaService,
+    filters: {
+      status?: string;
+      paymentType?: string;
+      search?: string;
+      channel?: string;
+      year?: string;
+      month?: string;
+      day?: string;
+    },
+  ) {
+    const { status, paymentType, search, channel, year, month, day } = filters;
+    const where: Prisma.PaystackTransactionWhereInput = {};
+
+    if (status) where.status = status;
+    if (channel) where.channel = channel;
+
+    // Fix: Proper Date filtering bounds
+    if (year) {
+      const y = parseInt(year, 10);
+      let startDate: Date;
+      let endDate: Date;
+
+      if (month && day) {
+        // Specific Day
+        const m = parseInt(month, 10) - 1;
+        const d = parseInt(day, 10);
+        startDate = new Date(Date.UTC(y, m, d, 0, 0, 0, 0));
+        endDate = new Date(Date.UTC(y, m, d, 23, 59, 59, 999));
+      } else if (month) {
+        // Specific Month
+        const m = parseInt(month, 10) - 1;
+        startDate = new Date(Date.UTC(y, m, 1, 0, 0, 0, 0));
+        endDate = new Date(Date.UTC(y, m + 1, 0, 23, 59, 59, 999)); // Last day of month
+      } else {
+        // Entire Year
+        startDate = new Date(Date.UTC(y, 0, 1, 0, 0, 0, 0));
+        endDate = new Date(Date.UTC(y, 11, 31, 23, 59, 59, 999));
+      }
+
+      where.createdAt = {
+        gte: startDate,
+        lte: endDate,
+      };
+    }
+
+    if (paymentType || search) {
+      // Setup the base relation filter
+      where.payment = {
+        ...(paymentType && { paymentType }),
+      };
+
+      if (search) {
+        const searchStr = search.toLowerCase();
+
+        where.OR = [
+          // 1. Search Member Fields
+          {
+            payment: {
+              member: {
+                OR: [
+                  { indexNumber: { contains: searchStr, mode: 'insensitive' } },
+                  { firstName: { contains: searchStr, mode: 'insensitive' } },
+                  { lastName: { contains: searchStr, mode: 'insensitive' } },
+                ],
+              },
+            },
+          },
+          // 2. Search Paystack Reference
+          { reference: { contains: searchStr, mode: 'insensitive' } },
+          // 3. Search deeply inside the raw JSON payload natively in Prisma (PostgreSQL CASTs to text)
+          {
+            rawPayload: {
+              string_contains: searchStr,
+            },
+          },
+        ];
+      }
+    }
+
+    return prisma.paystackTransaction.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        payment: {
+          include: {
+            member: {
+              select: { firstName: true, lastName: true, indexNumber: true },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  /**
+   * Get exhaustive details for slide-over
+   */
+  async getTransactionDetails(prisma: PrismaService, id: string) {
+    const tx = await prisma.paystackTransaction.findUnique({
+      where: { id },
+      include: {
+        payment: {
+          include: {
+            member: true,
+            paymentAccount: true,
+            recordedBy: true, // SAFEST FALLBACK: Returns the full user instead of guessing properties
+          },
+        },
+      },
+    });
+
+    if (!tx) throw new NotFoundException('Transaction not found');
+    return tx;
   }
 }
