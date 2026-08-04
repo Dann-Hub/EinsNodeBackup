@@ -34,6 +34,7 @@ import {
   upcomingEvents,
 } from '@/lib/mock-content';
 import { SITE_URL } from '@/lib/site';
+import GesaAtGlance from "@/components/GesaAtGlance";
 
 export const metadata = {
   alternates: { canonical: '/' },
@@ -155,6 +156,11 @@ export default async function Home() {
 
       {/* PATRON */}
       <SpotlightSection spotlight={patron} reverse />
+
+      {/* GESA AT A GLANCE */}
+      <Section id="glance" >
+        <GesaAtGlance />
+      </Section>
 
       {/* ANNOUNCEMENTS */}
       <Section id="announcements" tinted>
