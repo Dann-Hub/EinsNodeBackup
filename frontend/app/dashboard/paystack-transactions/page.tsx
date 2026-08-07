@@ -183,7 +183,7 @@ export default function TransactionsPage() {
         switch (status?.toLowerCase()) {
             case 'success': return <span className="flex items-center gap-1 text-xs font-bold text-success bg-success/10 px-2.5 py-1 rounded-full w-max"><CheckCircle2 size={12}/> Success</span>;
             case 'failed': return <span className="flex items-center gap-1 text-xs font-bold text-danger bg-danger/10 px-2.5 py-1 rounded-full w-max"><XCircle size={12}/> Failed</span>;
-            default: return <span className="flex items-center gap-1 text-xs font-bold text-amber-600 bg-amber-100 px-2.5 py-1 rounded-full w-max"><Clock size={12}/> {status}</span>;
+            default: return <span className="flex items-center gap-1 text-xs font-bold text-badge-amber-text bg-badge-amber-bg px-2.5 py-1 rounded-full w-max"><Clock size={12}/> {status}</span>;
         }
     };
 
@@ -402,7 +402,7 @@ export default function TransactionsPage() {
 
             {/* SLIDE-OVER MODAL */}
             {selectedTx && (
-                <div className="fixed inset-0 bg-slate-900/40 z-50 flex justify-end animate-in fade-in">
+                <div className="fixed inset-0 bg-navy-950/40 z-50 flex justify-end animate-in fade-in">
                     <div className="w-full max-w-2xl bg-card h-full shadow-2xl overflow-y-auto animate-in slide-in-from-right-8 border-l border-line flex flex-col">
 
                         <div className="sticky top-0 bg-card border-b border-line p-6 flex justify-between items-center z-10">
@@ -497,8 +497,8 @@ export default function TransactionsPage() {
                                 </button>
 
                                 {showRawJson && (
-                                    <div className="mt-2 bg-slate-950 rounded-lg p-4 overflow-x-auto border border-slate-800 shadow-inner animate-in fade-in slide-in-from-top-2">
-                                        <pre className="text-[11px] text-emerald-400 font-mono leading-relaxed">
+                                    <div className="mt-2 bg-navy-950 rounded-lg p-4 overflow-x-auto border border-navy-800 shadow-inner animate-in fade-in slide-in-from-top-2">
+                                        <pre className="text-[11px] text-success font-mono leading-relaxed">
                                             {JSON.stringify(selectedTx.rawPayload, null, 2)}
                                         </pre>
                                     </div>

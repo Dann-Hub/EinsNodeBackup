@@ -289,7 +289,7 @@ export default function SelectiveBillManager() {
 
                 {/* Verification Modal Popup */}
                 {isVerifyModalOpen && verifiedMember && (
-                    <div className="fixed inset-0 bg-slate-900/40 flex items-center justify-center z-50 p-4 backdrop-blur-md animate-in fade-in duration-200">
+                    <div className="fixed inset-0 bg-navy-950/40 flex items-center justify-center z-50 p-4 backdrop-blur-md animate-in fade-in duration-200">
                         <div className="bg-card w-full max-w-md rounded-xl shadow-2xl overflow-hidden border border-line">
                             <div className="p-5 border-b border-line flex justify-between items-center bg-panel-alt">
                                 <h3 className="font-display font-bold text-ink flex items-center gap-2">
@@ -317,9 +317,9 @@ export default function SelectiveBillManager() {
                                     </div>
                                 </div>
 
-                                <div className="bg-amber-50 border border-amber-200 p-4 rounded-md">
-                                    <p className="text-[12px] font-medium text-amber-900 flex items-start gap-2 leading-relaxed">
-                                        <AlertCircle size={16} className="text-amber-600 shrink-0 mt-0.5" />
+                                <div className="bg-badge-amber-bg border border-line p-4 rounded-md">
+                                    <p className="text-[12px] font-medium text-badge-amber-text flex items-start gap-2 leading-relaxed">
+                                        <AlertCircle size={16} className="text-badge-amber-text shrink-0 mt-0.5" />
                                         <span>
                                             You are about to assign <strong>{bills.find(b => b.id === selectedBillId)?.itemName}</strong> to this member. This will instantly generate an outstanding debt record on their account.
                                         </span>

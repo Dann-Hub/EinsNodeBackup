@@ -446,7 +446,7 @@ export default function DebtorsListPage() {
                         <tr>
                             <td colSpan={6} className="text-center py-20 text-ink-muted">
                                 <div className="bg-panel-alt w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                                    <AlertCircle size={24} className={loadError ? 'text-red-500' : 'text-ink-faint'} />
+                                    <AlertCircle size={24} className={loadError ? 'text-danger' : 'text-ink-faint'} />
                                 </div>
                                 {loadError ? (
                                     <>

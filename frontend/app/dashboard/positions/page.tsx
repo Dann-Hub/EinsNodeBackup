@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { toast } from 'sonner';
 import {
     Plus,
     Pencil,
@@ -10,7 +11,6 @@ import {
     Loader2,
     Search,
     AlertCircle,
-    CheckCircle2,
     ChevronRight,
     Key,
     Lock
@@ -92,8 +92,7 @@ export default function PositionsManagement() {
     const [selectedPositionId, setSelectedPositionId] = useState<string | null>(null);
     const [loading, setLoading] = useState<boolean>(true);
     const [searchQuery, setSearchQuery] = useState<string>('');
-    const [error, setError] = useState<string | null>(null);
-    const [successMessage, setSuccessMessage] = useState<string | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
 
     // Modal States
     const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
@@ -110,18 +109,13 @@ export default function PositionsManagement() {
     // with @IsIn against it, so any name not in this list is a 400.
     const [availablePermissions, setAvailablePermissions] = useState<string[]>([]);
 
-    const showSuccess = (msg: string) => {
-        setSuccessMessage(msg);
-        setTimeout(() => setSuccessMessage(null), 4000);
-    };
-
     // Fetch all positions from controller (GET /positions)
     const fetchPositions = useCallback(async (showLoader = true) => {
         try {
             if (showLoader) {
                 setLoading(true);
             }
-            setError(null);
+            setLoadError(null);
 
             const res = await api.get('/positions');
 
@@ -147,7 +141,7 @@ export default function PositionsManagement() {
             }
         } catch (err: unknown) {
             const apiError = err as ApiError;
-            setError(apiError?.response?.data?.message || 'Failed to fetch positions from server');
+            setLoadError(apiError?.response?.data?.message || 'Failed to fetch positions from server.');
         } finally {
             setLoading(false);
         }
@@ -202,11 +196,10 @@ export default function PositionsManagement() {
         // Catch an unknown name here rather than letting the save fail with a
         // bare 400 after the admin has filled in the whole form.
         if (availablePermissions.length > 0 && !availablePermissions.includes(trimmed)) {
-            setError(`"${trimmed}" is not a grantable permission.`);
+            toast.error(`"${trimmed}" is not a grantable permission.`);
             return;
         }
 
-        setError(null);
         setPermissions([...permissions, trimmed]);
         setPermissionInput('');
     };
@@ -222,7 +215,6 @@ export default function PositionsManagement() {
 
         try {
             setIsSubmitting(true);
-            setError(null);
 
             if (editingPosition) {
                 const dto: UpdatePositionDto = {
@@ -233,7 +225,7 @@ export default function PositionsManagement() {
 
                 const targetId = editingPosition.id || encodeURIComponent(editingPosition.title);
                 await api.patch(`/positions/${targetId}`, dto);
-                showSuccess(`Position "${dto.title}" updated successfully.`);
+                toast.success(`Position "${dto.title}" updated successfully.`);
             } else {
                 const dto: CreatePositionDto = {
                     title: title.trim(),
@@ -242,14 +234,14 @@ export default function PositionsManagement() {
                 };
 
                 await api.post('/positions', dto);
-                showSuccess(`Position "${dto.title}" created successfully.`);
+                toast.success(`Position "${dto.title}" created successfully.`);
             }
 
             setIsModalOpen(false);
             fetchPositions();
         } catch (err: unknown) {
             const apiError = err as ApiError;
-            setError(apiError?.response?.data?.message || 'Operation failed. Please try again.');
+            toast.error(apiError?.response?.data?.message || 'Operation failed. Please try again.');
         } finally {
             setIsSubmitting(false);
         }
@@ -261,12 +253,11 @@ export default function PositionsManagement() {
 
         try {
             setIsSubmitting(true);
-            setError(null);
 
             const targetId = deletingPosition.id || encodeURIComponent(deletingPosition.title);
             await api.delete(`/positions/${targetId}`);
 
-            showSuccess(`Position "${deletingPosition.title}" deleted successfully.`);
+            toast.success(`Position "${deletingPosition.title}" deleted successfully.`);
 
             if (selectedPositionId === deletingPosition.id) {
                 setSelectedPositionId(null);
@@ -276,7 +267,7 @@ export default function PositionsManagement() {
             fetchPositions();
         } catch (err: unknown) {
             const apiError = err as ApiError;
-            setError(apiError?.response?.data?.message || 'Failed to delete position.');
+            toast.error(apiError?.response?.data?.message || 'Failed to delete position.');
         } finally {
             setIsSubmitting(false);
         }
@@ -295,74 +286,73 @@ export default function PositionsManagement() {
     return (
         <div className="max-w-6xl mx-auto p-6 space-y-6">
             {/* Top Header */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-gray-200 pb-5">
-                <div>
-                    <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-                        <Shield className="w-6 h-6 text-blue-950" />
-                        Position & Roles Management
-                    </h1>
-                    <p className="text-sm text-gray-500 mt-1">
-                        Select a position on the left to view and manage its explicit permissions.
-                    </p>
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-line pb-5">
+                <div className="flex items-center gap-3">
+                    <div className="h-11 w-11 bg-navy-950 rounded-md flex items-center justify-center text-amber-accent shrink-0">
+                        <Shield size={20} />
+                    </div>
+                    <div>
+                        <h1 className="font-display text-3xl font-bold text-ink tracking-tight">
+                            Positions &amp; Roles
+                        </h1>
+                        <p className="text-[13px] text-ink-muted mt-1">
+                            Select a position on the left to view and manage its explicit permissions.
+                        </p>
+                    </div>
                 </div>
 
                 <button
                     onClick={handleOpenCreateModal}
-                    className="flex items-center gap-2 bg-blue-950 hover:bg-indigo-700 text-white font-semibold px-4 py-2.5 rounded-lg transition shadow-sm"
+                    className="ml-auto flex items-center gap-2 bg-navy-950 border border-navy-950 rounded-md px-5 py-2.5 text-[13px] font-semibold text-ink-inverse hover:bg-navy-900 transition-all active:scale-95"
                 >
                     <Plus size={18} />
                     <span>Add Position</span>
                 </button>
             </div>
 
-            {/* Notifications */}
-            {error && (
-                <div className="flex items-center gap-3 p-4 bg-red-50 border border-red-200 text-red-800 rounded-xl text-sm">
-                    <AlertCircle className="w-5 h-5 text-red-500 shrink-0" />
-                    <p className="flex-1">{error}</p>
-                    <button onClick={() => setError(null)} className="text-red-500 hover:text-red-700">
-                        <X size={16} />
+            {/* A failed list load is a persistent state, so it stays inline;
+                action outcomes are transient and go to sonner like every other
+                dashboard page. */}
+            {loadError && (
+                <div className="flex items-center gap-3 p-4 bg-danger/10 border border-danger/30 text-danger rounded-md text-[13px]">
+                    <AlertCircle className="w-5 h-5 text-danger shrink-0" />
+                    <p className="flex-1">{loadError}</p>
+                    <button onClick={() => void fetchPositions()} className="font-semibold hover:underline">
+                        Retry
                     </button>
-                </div>
-            )}
-
-            {successMessage && (
-                <div className="flex items-center gap-3 p-4 bg-green-50 border border-green-200 text-green-800 rounded-xl text-sm">
-                    <CheckCircle2 className="w-5 h-5 text-green-500 shrink-0" />
-                    <p className="flex-1">{successMessage}</p>
                 </div>
             )}
 
             {/* Loading State */}
             {loading ? (
-                <div className="flex flex-col items-center justify-center py-20 bg-white border border-gray-200 rounded-2xl text-gray-400">
-                    <Loader2 className="w-8 h-8 animate-spin mb-3 text-blue-950" />
+                <div className="flex flex-col items-center justify-center py-20 bg-card border border-line rounded-2xl text-ink-faint">
+                    <Loader2 className="w-8 h-8 animate-spin mb-3 text-ink" />
                     <p className="text-sm">Loading positions from server...</p>
                 </div>
             ) : filteredPositions.length === 0 ? (
                 /* Empty State */
-                <div className="text-center py-16 bg-gray-50 border border-dashed border-gray-300 rounded-xl">
-                    <Shield className="w-10 h-10 mx-auto text-gray-300 mb-3" />
-                    <p className="text-gray-600 font-medium">No positions found</p>
-                    <p className="text-gray-400 text-sm mt-1">
+                <div className="text-center py-16 bg-panel-alt border border-dashed border-line rounded-xl">
+                    <Shield className="w-10 h-10 mx-auto text-ink-faint mb-3" />
+                    <p className="text-ink-muted font-medium">No positions found</p>
+                    <p className="text-ink-faint text-sm mt-1">
                         {searchQuery ? 'Try matching a different search term.' : 'Click "Add Position" to get started.'}
                     </p>
                 </div>
             ) : (
                 /* Master-Detail / Vertical Tabs Container */
-                <div className="grid grid-cols-1 md:grid-cols-12 bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden min-h-130">
+                <div className="grid grid-cols-1 md:grid-cols-12 bg-card border border-line rounded-2xl shadow-sm overflow-hidden min-h-130">
 
                     {/* LEFT COLUMN: Vertical Tabs List */}
-                    <div className="md:col-span-4 border-r border-gray-200 bg-gray-50/50 p-4 space-y-3 flex flex-col">
+                    <div className="md:col-span-4 border-r border-line bg-panel-alt/50 p-4 space-y-3 flex flex-col">
                         {/* Search Input */}
                         <div className="relative">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-faint" />
                             <input
                                 type="text"
                                 placeholder="Search positions..."
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+                                className="w-full pl-9 pr-3 py-2 bg-card border border-line rounded-lg text-sm focus:outline-none focus:border-navy-900 transition"
                             />
                         </div>
 
@@ -378,21 +368,21 @@ export default function PositionsManagement() {
                                         onClick={() => setSelectedPositionId(pos.id)}
                                         className={`w-full text-left p-3.5 rounded-xl transition flex items-center justify-between group ${
                                             isSelected
-                                                ? 'bg-blue-950  text-white shadow-md font-medium'
-                                                : 'hover:bg-gray-100 text-gray-700 hover:text-gray-900'
+                                                ? 'bg-navy-950  text-ink-inverse shadow-md font-medium'
+                                                : 'hover:bg-panel-alt text-ink hover:text-ink'
                                         }`}
                                     >
                                         <div className="truncate pr-2">
-                                            <p className={`text-sm font-semibold truncate ${isSelected ? 'text-white' : 'text-gray-900'}`}>
+                                            <p className={`text-sm font-semibold truncate ${isSelected ? 'text-ink-inverse' : 'text-ink'}`}>
                                                 {pos.title}
                                             </p>
-                                            <p className={`text-xs truncate mt-0.5 ${isSelected ? 'text-indigo-100' : 'text-gray-400'}`}>
+                                            <p className={`text-xs truncate mt-0.5 ${isSelected ? 'text-ink-inverse-muted' : 'text-ink-faint'}`}>
                                                 {permCount} {permCount === 1 ? 'permission' : 'permissions'}
                                             </p>
                                         </div>
                                         <ChevronRight
                                             className={`w-4 h-4 shrink-0 transition-transform ${
-                                                isSelected ? 'text-white translate-x-0.5' : 'text-gray-400 group-hover:text-gray-600'
+                                                isSelected ? 'text-ink-inverse translate-x-0.5' : 'text-ink-faint group-hover:text-ink'
                                             }`}
                                         />
                                     </button>
@@ -406,15 +396,15 @@ export default function PositionsManagement() {
                         {selectedPosition ? (
                             <div className="space-y-6">
                                 {/* Details Header */}
-                                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-gray-100 pb-5">
+                                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-line-soft pb-5">
                                     <div>
                                         <div className="flex items-center gap-2">
-                                            <h2 className="text-xl font-bold text-gray-900">{selectedPosition.title}</h2>
+                                            <h2 className="text-xl font-bold text-ink">{selectedPosition.title}</h2>
                                         </div>
                                         {selectedPosition.description ? (
-                                            <p className="text-sm text-gray-600 mt-1">{selectedPosition.description}</p>
+                                            <p className="text-sm text-ink-muted mt-1">{selectedPosition.description}</p>
                                         ) : (
-                                            <p className="text-sm text-gray-400 italic mt-1">No description attached to this position.</p>
+                                            <p className="text-sm text-ink-faint italic mt-1">No description attached to this position.</p>
                                         )}
                                     </div>
 
@@ -422,14 +412,14 @@ export default function PositionsManagement() {
                                     <div className="flex items-center gap-2 shrink-0">
                                         <button
                                             onClick={() => handleOpenEditModal(selectedPosition)}
-                                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition"
+                                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-ink bg-panel-alt hover:bg-panel-alt rounded-lg transition"
                                         >
                                             <Pencil size={14} />
                                             <span>Edit</span>
                                         </button>
                                         <button
                                             onClick={() => setDeletingPosition(selectedPosition)}
-                                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition"
+                                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-danger bg-danger/10 hover:bg-danger/15 rounded-lg transition"
                                         >
                                             <Trash2 size={14} />
                                             <span>Delete</span>
@@ -440,8 +430,8 @@ export default function PositionsManagement() {
                                 {/* Permissions Grid Section */}
                                 <div>
                                     <div className="flex items-center justify-between mb-4">
-                                        <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 flex items-center gap-2">
-                                            <Key className="w-4 h-4 text-blue-950" />
+                                        <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted flex items-center gap-2">
+                                            <Key className="w-4 h-4 text-ink" />
                                             Assigned Permissions ({selectedPosition.permissions?.length || 0})
                                         </h3>
                                     </div>
@@ -451,18 +441,18 @@ export default function PositionsManagement() {
                                             {selectedPosition.permissions.map((perm) => (
                                                 <div
                                                     key={perm}
-                                                    className="flex items-center gap-2.5 p-3 bg-indigo-50/50 border border-indigo-100/80 rounded-xl text-xs font-semibold text-indigo-950"
+                                                    className="flex items-center gap-2.5 p-3 bg-badge-blue-bg/50 border border-line-soft/80 rounded-xl text-xs font-semibold text-ink"
                                                 >
-                                                    <Lock className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                                                    <Lock className="w-3.5 h-3.5 text-amber-accent shrink-0" />
                                                     <span className="truncate">{perm}</span>
                                                 </div>
                                             ))}
                                         </div>
                                     ) : (
-                                        <div className="p-8 border border-dashed border-gray-200 rounded-2xl text-center bg-gray-50/50">
-                                            <Shield className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                                            <p className="text-sm font-medium text-gray-600">No permissions assigned</p>
-                                            <p className="text-xs text-gray-400 mt-1">
+                                        <div className="p-8 border border-dashed border-line rounded-2xl text-center bg-panel-alt/50">
+                                            <Shield className="w-8 h-8 text-ink-faint mx-auto mb-2" />
+                                            <p className="text-sm font-medium text-ink-muted">No permissions assigned</p>
+                                            <p className="text-xs text-ink-faint mt-1">
                                                 Click &#34;Edit&#34; above to add permissions for this role.
                                             </p>
                                         </div>
@@ -470,8 +460,8 @@ export default function PositionsManagement() {
                                 </div>
                             </div>
                         ) : (
-                            <div className="h-full flex flex-col items-center justify-center text-gray-400 py-16">
-                                <Shield className="w-10 h-10 text-gray-300 mb-2" />
+                            <div className="h-full flex flex-col items-center justify-center text-ink-faint py-16">
+                                <Shield className="w-10 h-10 text-ink-faint mb-2" />
                                 <p className="text-sm font-medium">Select a position from the left tab list to view details</p>
                             </div>
                         )}
@@ -482,14 +472,14 @@ export default function PositionsManagement() {
             {/* CREATE / EDIT MODAL */}
             {isModalOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
-                    <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-gray-100 relative">
-                        <div className="flex justify-between items-center mb-5 border-b border-gray-100 pb-3">
-                            <h2 className="text-lg font-bold text-gray-900">
+                    <div className="bg-card rounded-2xl max-w-lg w-full p-6 shadow-xl border border-line-soft relative">
+                        <div className="flex justify-between items-center mb-5 border-b border-line-soft pb-3">
+                            <h2 className="text-lg font-bold text-ink">
                                 {editingPosition ? 'Edit Position' : 'Create New Position'}
                             </h2>
                             <button
                                 onClick={() => setIsModalOpen(false)}
-                                className="text-gray-400 hover:text-gray-600 p-1 rounded-lg"
+                                className="text-ink-faint hover:text-ink p-1 rounded-lg"
                             >
                                 <X size={18} />
                             </button>
@@ -497,8 +487,8 @@ export default function PositionsManagement() {
 
                         <form onSubmit={handleSubmit} className="space-y-4">
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">
-                                    Position Title <span className="text-red-500">*</span>
+                                <label className="block text-sm font-medium text-ink mb-1">
+                                    Position Title <span className="text-danger">*</span>
                                 </label>
                                 <input
                                     type="text"
@@ -506,23 +496,23 @@ export default function PositionsManagement() {
                                     placeholder="e.g. Women's Commissioner, Treasurer"
                                     value={title}
                                     onChange={(e) => setTitle(e.target.value)}
-                                    className="w-full px-3.5 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                    className="w-full px-3.5 py-2 border border-line rounded-lg text-sm outline-none focus:border-navy-900"
                                 />
                             </div>
 
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                                <label className="block text-sm font-medium text-ink mb-1">Description</label>
                                 <textarea
                                     rows={3}
                                     placeholder="Responsibilities or details for this position..."
                                     value={description}
                                     onChange={(e) => setDescription(e.target.value)}
-                                    className="w-full px-3.5 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                    className="w-full px-3.5 py-2 border border-line rounded-lg text-sm outline-none focus:border-navy-900"
                                 />
                             </div>
 
                             <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">Permissions</label>
+                                <label className="block text-sm font-medium text-ink mb-1">Permissions</label>
                                 <div className="flex gap-2 mb-2">
                                     <input
                                         type="text"
@@ -536,7 +526,7 @@ export default function PositionsManagement() {
                                                 handleAddPermission();
                                             }
                                         }}
-                                        className="flex-1 px-3.5 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                                        className="flex-1 px-3.5 py-2 border border-line rounded-lg text-sm outline-none focus:border-navy-900"
                                     />
                                     <datalist id="grantable-permissions">
                                         {availablePermissions
@@ -546,7 +536,7 @@ export default function PositionsManagement() {
                                     <button
                                         type="button"
                                         onClick={handleAddPermission}
-                                        className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-semibold rounded-lg transition"
+                                        className="px-3 py-2 bg-panel-alt hover:bg-panel-alt text-ink text-sm font-semibold rounded-lg transition"
                                     >
                                         Add
                                     </button>
@@ -556,13 +546,13 @@ export default function PositionsManagement() {
                                     {permissions.map((perm) => (
                                         <span
                                             key={perm}
-                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs bg-indigo-50 text-indigo-700 rounded-md font-medium border border-indigo-200"
+                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs bg-badge-blue-bg text-ink rounded-md font-medium border border-line"
                                         >
                                             {perm}
                                             <button
                                                 type="button"
                                                 onClick={() => handleRemovePermission(perm)}
-                                                className="hover:text-indigo-900"
+                                                className="hover:text-ink"
                                             >
                                                 <X size={12} />
                                             </button>
@@ -571,18 +561,18 @@ export default function PositionsManagement() {
                                 </div>
                             </div>
 
-                            <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
+                            <div className="flex justify-end gap-3 pt-4 border-t border-line-soft">
                                 <button
                                     type="button"
                                     onClick={() => setIsModalOpen(false)}
-                                    className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm font-semibold hover:bg-gray-50"
+                                    className="px-4 py-2 border border-line text-ink rounded-lg text-sm font-semibold hover:bg-panel-alt"
                                 >
                                     Cancel
                                 </button>
                                 <button
                                     type="submit"
                                     disabled={isSubmitting || !title.trim()}
-                                    className="flex items-center gap-2 px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold disabled:opacity-50 transition"
+                                    className="flex items-center gap-2 px-5 py-2 bg-navy-950 border border-navy-950 hover:bg-navy-900 text-ink-inverse rounded-lg text-sm font-semibold disabled:opacity-50 transition"
                                 >
                                     {isSubmitting && <Loader2 size={16} className="animate-spin" />}
                                     {editingPosition ? 'Save Changes' : 'Create Position'}
@@ -596,11 +586,11 @@ export default function PositionsManagement() {
             {/* CONFIRM DELETE MODAL */}
             {deletingPosition && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
-                    <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-gray-100">
-                        <h3 className="text-lg font-bold text-gray-900 mb-2">Delete Position</h3>
-                        <p className="text-sm text-gray-600 mb-6">
+                    <div className="bg-card rounded-2xl max-w-md w-full p-6 shadow-xl border border-line-soft">
+                        <h3 className="text-lg font-bold text-ink mb-2">Delete Position</h3>
+                        <p className="text-sm text-ink-muted mb-6">
                             Are you sure you want to delete the position{' '}
-                            <strong className="text-gray-900">&#34;{deletingPosition.title}&#34;</strong>?
+                            <strong className="text-ink">&#34;{deletingPosition.title}&#34;</strong>?
                             This action cannot be undone.
                         </p>
 
@@ -608,7 +598,7 @@ export default function PositionsManagement() {
                             <button
                                 type="button"
                                 onClick={() => setDeletingPosition(null)}
-                                className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg text-sm font-semibold hover:bg-gray-50"
+                                className="px-4 py-2 border border-line text-ink rounded-lg text-sm font-semibold hover:bg-panel-alt"
                             >
                                 Cancel
                             </button>
@@ -616,7 +606,7 @@ export default function PositionsManagement() {
                                 type="button"
                                 onClick={handleDelete}
                                 disabled={isSubmitting}
-                                className="flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-semibold disabled:opacity-50 transition"
+                                className="flex items-center gap-2 px-4 py-2 bg-danger hover:bg-danger/90 text-ink-inverse rounded-lg text-sm font-semibold disabled:opacity-50 transition"
                             >
                                 {isSubmitting && <Loader2 size={16} className="animate-spin" />}
                                 Delete Position
