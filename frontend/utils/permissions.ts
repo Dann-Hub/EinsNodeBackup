@@ -78,6 +78,7 @@ const ROUTE_RULES: RouteRule[] = [
     // Viewing is grantable (e.g. President); creating/updating stays admin-only
     { prefix: '/dashboard/payment/payment-accounts', allowed: (u) => hasPermission(u, 'payment-accounts.view') },
     { prefix: '/dashboard/payment/', allowed: (u) => hasPermission(u, 'payments.view', 'payments.record', 'bills.manage') },
+    { prefix: '/dashboard/paystack-transactions', allowed: (u) => hasPermission(u, 'payments.view') },
     { prefix: '/dashboard/announcement', allowed: (u) => hasPermission(u, 'announcements.create', 'announcements.publish') },
     { prefix: '/dashboard/events', allowed: (u) => hasPermission(u, 'events.manage') },
     // Public-site content (opportunities/spotlights/gallery; the hero-images
@@ -89,7 +90,10 @@ const ROUTE_RULES: RouteRule[] = [
     { prefix: '/dashboard/audit', allowed: (u) => hasPermission(u, 'audit.view') },
     // Staff (patron/admin) plus positions granted executives.appoint (e.g. President)
     { prefix: '/dashboard/executives', allowed: (u) => hasPermission(u, 'executives.appoint') },
-    // Admin-only forever
+    // Admin-only forever — editing what a position IS (and the rights it
+    // carries) is @Roles(ADMIN) on the backend, so executives.appoint holders
+    // could open this page but get a 403 on every write.
+    { prefix: '/dashboard/positions', allowed: isAdmin },
     { prefix: '/dashboard/users', allowed: isAdmin },
     { prefix: '/dashboard/settings/', allowed: isAdmin },
 ];

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { MembershipStatus } from '@prisma/client';
+import { BillType, MembershipStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface GroupItem {
@@ -331,8 +331,16 @@ export class DashboardService {
           paymentType: { equals: bill.itemName, mode: 'insensitive' as const },
           academicYear: bill.year,
         };
-        const memberScope =
-          bill.levels.length > 0 ? { level: { in: bill.levels } } : {};
+        // A SELECTIVE bill applies only to the members an admin assigned it
+        // to; scoping it by level (empty levels = everyone) would count the
+        // whole membership as owing it and report compliance as 12/2000
+        // instead of 12/12.
+        const memberScope: Prisma.MemberWhereInput =
+          bill.type === BillType.SELECTIVE
+            ? { selectiveBills: { some: { billConfigurationId: bill.id } } }
+            : bill.levels.length > 0
+              ? { level: { in: bill.levels } }
+              : {};
 
         const [
           revenueAgg,

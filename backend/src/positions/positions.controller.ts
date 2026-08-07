@@ -12,6 +12,7 @@ import {
   Request, // <-- 1. Imported Request
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
+import { PERMISSIONS } from '../auth/permissions';
 import { PositionsService } from './positions.service';
 import { CreatePositionDto } from './dto/create-position.dto';
 import { UpdatePositionDto } from './dto/update-position.dto';
@@ -46,23 +47,34 @@ export class PositionsController {
     return this.positionsService.findAll();
   }
 
-  @Get(':title')
+  // The grantable permission catalog, so the admin UI can offer the real
+  // names instead of letting someone type one the DTO's @IsIn will reject.
+  // Must stay above @Get(':identifier') or that route swallows it.
+  @Get('permissions')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
-  findOne(@Param('title') title: string) {
-    return this.positionsService.findOne(title);
+  listPermissions() {
+    return { permissions: [...PERMISSIONS] };
   }
 
-  @Patch(':title')
+  @Get(':identifier')
+  @HttpCode(HttpStatus.OK)
+  findOne(@Param('identifier') identifier: string) {
+    return this.positionsService.findOne(identifier);
+  }
+
+  @Patch(':identifier')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
   async update(
-    @Param('title') title: string,
+    @Param('identifier') identifier: string,
     @Body() dto: UpdatePositionDto,
     @Request() req: AuthRequest, // <-- Extracted req
   ) {
     const updatedPosition = await this.positionsService.update(
-      title,
+      identifier,
       dto,
       req.user,
     );
@@ -70,14 +82,14 @@ export class PositionsController {
     return updatedPosition;
   }
 
-  @Delete(':title')
+  @Delete(':identifier')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
-    @Param('title') title: string,
+    @Param('identifier') identifier: string,
     @Request() req: AuthRequest, // <-- Extracted req
   ) {
-    await this.positionsService.remove(title, req.user);
+    await this.positionsService.remove(identifier, req.user);
   }
 }

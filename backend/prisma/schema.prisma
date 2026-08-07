@@ -444,7 +444,6 @@ model MemberBill {
   updatedAt DateTime @updatedAt
 
   billConfiguration BillConfiguration @relation(fields: [billConfigurationId], references: [id], onDelete: Cascade)
-  // member           Member            @relation(fields: [memberId], references: [id], onDelete: Cascade)
 
   // A member should only be assigned a specific bill once
   @@unique([memberId, billConfigurationId])

@@ -39,7 +39,8 @@ interface PaystackRawPayload {
     };
     ip_address?: string;
     gateway_response?: string;
-    paidAt?: string;
+    // Paystack's payload is snake_case throughout.
+    paid_at?: string;
     [key: string]: unknown;
 }
 
@@ -50,10 +51,22 @@ interface TransactionRecord {
     amountPaid: number;
     fees: number;
     createdAt: string;
+    // Null for abandoned/initialized charges, which this page exists to show.
+    paidAt?: string | null;
     status: string;
-    channel: string;
+    channel: string | null;
     payment?: PaymentData;
+    // The list endpoint sends only this masked summary; the full payload comes
+    // with the single-transaction detail fetch.
+    source?: string | null;
     rawPayload?: PaystackRawPayload;
+}
+
+interface ListMeta {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
 }
 
 const INITIAL_FILTERS = {
@@ -66,8 +79,7 @@ const INITIAL_FILTERS = {
     search: ''
 };
 
-// 2. MOVE HELPER COMPONENT OUTSIDE (Fixes the react-hooks/static-components error)
-const InfoRow = ({ label, value, highlight = false }: { label: string, value: string | number | undefined | null, highlight?: boolean }) => (
+const InfoRow =({ label, value, highlight = false }: { label: string, value: string | number | undefined | null, highlight?: boolean }) => (
     <div className="flex justify-between items-center py-2.5 border-b border-line-soft last:border-0">
         <span className="text-[12px] font-semibold text-ink-faint">{label}</span>
         <span className={`text-[13px] text-right font-medium ${highlight ? 'text-ink font-bold' : 'text-ink-muted'}`}>
@@ -86,6 +98,8 @@ export default function TransactionsPage() {
     const [filters, setFilters] = useState(INITIAL_FILTERS);
     const [availableTypes, setAvailableTypes] = useState<string[]>([]);
     const [fetchTrigger, setFetchTrigger] = useState(0);
+    const [page, setPage] = useState(1);
+    const [meta, setMeta] = useState<ListMeta>({ total: 0, page: 1, limit: 25, totalPages: 1 });
 
     const currentYear = new Date().getFullYear();
     const years = Array.from({ length: 5 }, (_, i) => (currentYear - i).toString());
@@ -105,14 +119,18 @@ export default function TransactionsPage() {
 
                 params.append('_t', new Date().getTime().toString());
 
+                params.set('page', String(page));
+
                 const res = await axios.get(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payments/paystack?${params.toString()}`);
 
                 if (isMounted) {
-                    setTransactions(res.data);
-                    const types = Array.from(new Set(res.data.map((tx: TransactionRecord) => tx.payment?.paymentType).filter(Boolean))) as string[];
+                    const rows: TransactionRecord[] = Array.isArray(res.data?.data) ? res.data.data : [];
+                    setTransactions(rows);
+                    setMeta(res.data?.meta ?? { total: rows.length, page: 1, limit: rows.length, totalPages: 1 });
+                    const types = Array.from(new Set(rows.map((tx) => tx.payment?.paymentType).filter(Boolean))) as string[];
                     setAvailableTypes(prev => types.length > prev.length ? types : prev);
                 }
-            } catch (err) {
+            } catch {
                 if (isMounted) toast.error("Failed to load transactions.");
             } finally {
                 if (isMounted) setLoading(false);
@@ -121,9 +139,16 @@ export default function TransactionsPage() {
 
         void fetchTransactions();
         return () => { isMounted = false; };
-    }, [filters.status, filters.paymentType, filters.channel, filters.year, filters.month, filters.day, fetchTrigger]);
+    }, [filters, page, fetchTrigger]);
 
     const triggerSearch = () => setFetchTrigger(prev => prev + 1);
+
+    // Narrowing the result set has to return to page 1 — otherwise the fetch
+    // asks for a page the new filter no longer has and the table reads empty.
+    const updateFilters = (patch: Partial<typeof INITIAL_FILTERS>) => {
+        setFilters(prev => ({ ...prev, ...patch }));
+        setPage(1);
+    };
 
     const handleSync = async () => {
         setSyncing(true);
@@ -131,7 +156,7 @@ export default function TransactionsPage() {
             const res = await axios.post(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payments/paystack/sync`);
             toast.success(res.data.message);
             triggerSearch();
-        } catch (err) {
+        } catch {
             toast.error("Failed to sync with Paystack.");
         } finally {
             setSyncing(false);
@@ -140,6 +165,7 @@ export default function TransactionsPage() {
 
     const handleResetFilters = () => {
         setFilters(INITIAL_FILTERS);
+        setPage(1);
         triggerSearch();
     };
 
@@ -148,7 +174,7 @@ export default function TransactionsPage() {
             const res = await axios.get(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payments/paystack/${id}`);
             setSelectedTx(res.data);
             setShowRawJson(false); // Reset JSON toggle on new view
-        } catch (err) {
+        } catch {
             toast.error("Could not load transaction details.");
         }
     };
@@ -161,16 +187,16 @@ export default function TransactionsPage() {
         }
     };
 
+    // List rows carry only the masked `source` the API projects for them; the
+    // detail fetch is the only response with the full payload.
     const getPaymentSource = (tx: TransactionRecord) => {
+        if (tx.source) return tx.source;
+
         const auth = tx.rawPayload?.authorization;
         const cust = tx.rawPayload?.customer;
 
-        if (tx.channel === 'card' && auth?.last4) {
-            return `**** ${auth.last4}`;
-        }
-        if (tx.channel === 'mobile_money' && cust?.phone) {
-            return `${cust.phone}`;
-        }
+        if (auth?.last4) return `**** ${auth.last4}`;
+        if (cust?.phone) return `${cust.phone}`;
         return 'N/A';
     };
 
@@ -184,17 +210,17 @@ export default function TransactionsPage() {
 
                 <div className="flex flex-wrap items-center gap-3">
                     <div className="flex items-center bg-panel border border-line rounded-md p-1 gap-1">
-                        <select value={filters.year} onChange={(e) => setFilters({...filters, year: e.target.value})} className="bg-transparent text-[12px] font-semibold text-ink px-2 py-1.5 outline-none cursor-pointer">
+                        <select value={filters.year} onChange={(e) => updateFilters({ year: e.target.value})} className="bg-transparent text-[12px] font-semibold text-ink px-2 py-1.5 outline-none cursor-pointer">
                             <option value="">Year</option>
                             {years.map(y => <option key={y} value={y}>{y}</option>)}
                         </select>
                         <div className="w-px h-4 bg-line-soft"></div>
-                        <select value={filters.month} onChange={(e) => setFilters({...filters, month: e.target.value})} className="bg-transparent text-[12px] font-semibold text-ink px-2 py-1.5 outline-none cursor-pointer">
+                        <select value={filters.month} onChange={(e) => updateFilters({ month: e.target.value})} className="bg-transparent text-[12px] font-semibold text-ink px-2 py-1.5 outline-none cursor-pointer">
                             <option value="">Month</option>
                             {months.map(m => <option key={m} value={m}>{m}</option>)}
                         </select>
                         <div className="w-px h-4 bg-line-soft"></div>
-                        <select value={filters.day} onChange={(e) => setFilters({...filters, day: e.target.value})} className="bg-transparent text-[12px] font-semibold text-ink px-2 py-1.5 outline-none cursor-pointer">
+                        <select value={filters.day} onChange={(e) => updateFilters({ day: e.target.value})} className="bg-transparent text-[12px] font-semibold text-ink px-2 py-1.5 outline-none cursor-pointer">
                             <option value="">Day</option>
                             {days.map(d => <option key={d} value={d}>{d}</option>)}
                         </select>
@@ -216,7 +242,7 @@ export default function TransactionsPage() {
                     <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-0.5">Status</label>
                     <select
                         value={filters.status}
-                        onChange={(e) => setFilters({ ...filters, status: e.target.value })}
+                        onChange={(e) => updateFilters({ status: e.target.value })}
                         className="w-full bg-panel border border-line rounded-md px-3 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 mt-1"
                     >
                         <option value="">All Statuses</option>
@@ -229,7 +255,7 @@ export default function TransactionsPage() {
                     <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-0.5">Payment Purpose</label>
                     <select
                         value={filters.paymentType}
-                        onChange={(e) => setFilters({ ...filters, paymentType: e.target.value })}
+                        onChange={(e) => updateFilters({ paymentType: e.target.value })}
                         className="w-full bg-panel border border-line rounded-md px-3 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 mt-1"
                     >
                         <option value="">All Purposes</option>
@@ -240,7 +266,7 @@ export default function TransactionsPage() {
                     <label className="text-[11px] font-bold uppercase text-ink-faint tracking-wider ml-0.5">Source Channel</label>
                     <select
                         value={filters.channel}
-                        onChange={(e) => setFilters({ ...filters, channel: e.target.value })}
+                        onChange={(e) => updateFilters({ channel: e.target.value })}
                         className="w-full bg-panel border border-line rounded-md px-3 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 mt-1"
                     >
                         <option value="">All Channels</option>
@@ -257,7 +283,7 @@ export default function TransactionsPage() {
                                 type="text"
                                 placeholder="Press Enter to search..."
                                 value={filters.search}
-                                onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                onChange={(e) => updateFilters({ search: e.target.value })}
                                 onKeyDown={(e) => e.key === 'Enter' && triggerSearch()}
                                 className="w-full bg-panel border border-line rounded-md px-3 py-2.5 text-[13px] text-ink outline-none focus:border-navy-900 pr-10"
                             />
@@ -309,7 +335,7 @@ export default function TransactionsPage() {
                                 <td className="px-6 py-4">
                                     <div className="flex items-center gap-2">
                                         <span className="text-[10px] font-bold uppercase tracking-wide bg-panel border border-line px-1.5 py-0.5 rounded text-ink-muted shrink-0">
-                                            {tx.channel.replace('_', ' ')}
+                                            {tx.channel?.replace('_', ' ') ?? '—'}
                                         </span>
                                         <p className="text-[13px] font-semibold text-ink whitespace-nowrap">{getPaymentSource(tx)}</p>
                                     </div>
@@ -346,6 +372,32 @@ export default function TransactionsPage() {
                     )}
                     </tbody>
                 </table>
+
+                {/* Pagination */}
+                <div className="flex items-center justify-between px-6 py-4 border-t border-line">
+                    <p className="text-[12px] text-ink-muted">
+                        {meta.total > 0
+                            ? `Showing ${(meta.page - 1) * meta.limit + 1}–${Math.min(meta.page * meta.limit, meta.total)} of ${meta.total} transactions`
+                            : 'Showing 0 of 0 transactions'}
+                    </p>
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => setPage(p => Math.max(1, p - 1))}
+                            disabled={meta.page <= 1 || loading}
+                            className="px-3 py-1.5 text-[12px] font-semibold rounded-lg border border-line text-ink disabled:opacity-40 disabled:cursor-not-allowed hover:bg-panel-alt"
+                        >
+                            Previous
+                        </button>
+                        <span className="text-[12px] text-ink-muted">Page {meta.page} of {meta.totalPages}</span>
+                        <button
+                            onClick={() => setPage(p => Math.min(meta.totalPages, p + 1))}
+                            disabled={meta.page >= meta.totalPages || loading}
+                            className="px-3 py-1.5 text-[12px] font-semibold rounded-lg border border-line text-ink disabled:opacity-40 disabled:cursor-not-allowed hover:bg-panel-alt"
+                        >
+                            Next
+                        </button>
+                    </div>
+                </div>
             </div>
 
             {/* SLIDE-OVER MODAL */}
@@ -376,7 +428,7 @@ export default function TransactionsPage() {
                                     </div>
                                     <div className="mt-2 flex items-center justify-between">
                                         <span className="text-[13px] text-ink-muted">Channel:</span>
-                                        <span className="text-[13px] font-semibold text-ink capitalize">{selectedTx.channel.replace('_', ' ')}</span>
+                                        <span className="text-[13px] font-semibold text-ink capitalize">{selectedTx.channel?.replace('_', ' ') ?? '—'}</span>
                                     </div>
                                 </div>
                                 <div className="bg-panel border border-line rounded-lg p-4">
@@ -428,7 +480,7 @@ export default function TransactionsPage() {
                                     <InfoRow label="IP Address" value={selectedTx.rawPayload?.ip_address} />
                                     <InfoRow label="Gateway Message" value={selectedTx.rawPayload?.gateway_response} />
                                     <InfoRow label="Total Processing Fees" value={`${selectedTx.currency} ${(selectedTx.fees / 100).toFixed(2)}`} />
-                                    <InfoRow label="Paid At" value={selectedTx.rawPayload?.paidAt ? new Date(selectedTx.rawPayload.paidAt).toLocaleString() : 'N/A'} />
+                                    <InfoRow label="Paid At" value={selectedTx.paidAt ? new Date(selectedTx.paidAt).toLocaleString() : 'N/A'} />
                                 </div>
                             </div>
 

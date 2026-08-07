@@ -9,7 +9,7 @@ import {
     faPlus, faTrash, faInfoCircle, faEdit,
     faCalendarAlt, faTag, faLock,
     faCoins, faClock, faCircleNotch, faTimes, faSearch,
-    faLayerGroup, faUniversity, faGlobe, faUserEdit
+    faUniversity, faGlobe, faUserEdit
 } from '@fortawesome/free-solid-svg-icons';
 import {duesApi} from '../services/duesApi';
 import {calculateMemberFeeSplit, NETWORK_RATE} from '@/utils/fees';

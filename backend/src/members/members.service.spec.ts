@@ -441,9 +441,29 @@ describe('MembersService', () => {
       await service.findAll({ search: 'ama' });
 
       const where = prisma.member.findMany.mock.calls[0][0].where;
-      expect(where.OR).toHaveLength(5);
-      expect(where.OR[0]).toEqual({
+      expect(where.AND).toHaveLength(1);
+      expect(where.AND[0].OR).toHaveLength(6);
+      expect(where.AND[0].OR[0]).toEqual({
         firstName: { contains: 'ama', mode: 'insensitive' },
+      });
+    });
+
+    // Each word has to match some identity field, but not necessarily the
+    // same one — otherwise "ama mensah" only matches when a single column
+    // contains the whole string, which no first/last name split ever does.
+    it('requires every search word to match, across any identity field', async () => {
+      prisma.member.findMany.mockResolvedValue([]);
+      prisma.member.count.mockResolvedValue(0);
+
+      await service.findAll({ search: '  ama   mensah ' });
+
+      const where = prisma.member.findMany.mock.calls[0][0].where;
+      expect(where.AND).toHaveLength(2);
+      expect(where.AND[0].OR[0]).toEqual({
+        firstName: { contains: 'ama', mode: 'insensitive' },
+      });
+      expect(where.AND[1].OR[0]).toEqual({
+        firstName: { contains: 'mensah', mode: 'insensitive' },
       });
     });
   });

@@ -6,7 +6,13 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentFilterDto } from './dto/payment-filter.dto';
-import { FeeBearer, Prisma, PaymentStatus, UserRole } from '@prisma/client';
+import {
+  BillType,
+  FeeBearer,
+  Prisma,
+  PaymentStatus,
+  UserRole,
+} from '@prisma/client';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { PermissionsService } from '../auth/permissions.service';
@@ -43,6 +49,20 @@ import {
   PaystackTransactionData,
   PaystackWebhookEvent,
 } from './payments.types';
+
+// Member-side scope for a bill, as a Prisma where fragment: SELECTIVE bills
+// reach only their assigned members, GLOBAL bills their level list (empty
+// means every level). Returns {} for an unknown bill so the caller's other
+// filters still apply.
+function billScopeWhere(
+  config: { id: string; type: BillType; levels: string[] } | null,
+): Prisma.MemberWhereInput {
+  if (!config) return {};
+  if (config.type === BillType.SELECTIVE) {
+    return { selectiveBills: { some: { billConfigurationId: config.id } } };
+  }
+  return config.levels.length > 0 ? { level: { in: config.levels } } : {};
+}
 
 @Injectable()
 export class PaymentsService {
@@ -145,6 +165,40 @@ export class PaymentsService {
           .trim();
     }
     return '';
+  }
+
+  /**
+   * A SELECTIVE bill applies to nobody until an admin assigns it, so every
+   * path that prices or reports a bill has to ask this before treating the
+   * member as owing it. GLOBAL bills fall back to their `levels` scope (an
+   * empty `levels` means every level).
+   *
+   * Without this, a SELECTIVE bill behaves exactly like a GLOBAL one — which
+   * is what it did everywhere except findDebtors.
+   */
+  private async billAppliesToMember(
+    bill: { id: string; type?: BillType | null; levels?: string[] | null },
+    member: { id: string; level: string | null },
+  ): Promise<boolean> {
+    const levels = bill.levels ?? [];
+
+    if (bill.type === BillType.SELECTIVE) {
+      const assignment = await this.prisma.memberBill.findUnique({
+        where: {
+          memberId_billConfigurationId: {
+            memberId: member.id,
+            billConfigurationId: bill.id,
+          },
+        },
+        select: { id: true },
+      });
+      return assignment !== null;
+    }
+
+    // A member without a recorded level can't be ruled out of any bill.
+    return (
+      levels.length === 0 || !member.level || levels.includes(member.level)
+    );
   }
 
   /**
@@ -623,6 +677,7 @@ export class PaymentsService {
       const members = await this.prisma.member.findMany({
         where: {
           ...memberWhere, // Using the safely extracted member filters
+          ...billScopeWhere(targetConfig),
           payments: {
             none: {
               paymentType: { equals: targetType, mode: 'insensitive' },
@@ -677,8 +732,45 @@ export class PaymentsService {
         include: { payments: true },
       });
 
+      // Who each bill actually applies to. SELECTIVE bills apply only to their
+      // assigned members; GLOBAL bills to their level scope (empty = all).
+      // Resolved up front so the member x bill loop below stays a pure filter
+      // rather than issuing a query per pair.
+      const assignedByConfig = new Map<string, Set<string>>();
+      const selectiveConfigIds = billingConfigs
+        .filter((c) => c.type === BillType.SELECTIVE)
+        .map((c) => c.id);
+
+      if (selectiveConfigIds.length) {
+        const assignments = await this.prisma.memberBill.findMany({
+          where: { billConfigurationId: { in: selectiveConfigIds } },
+          select: { billConfigurationId: true, memberId: true },
+        });
+        for (const a of assignments) {
+          const set = assignedByConfig.get(a.billConfigurationId) ?? new Set();
+          set.add(a.memberId);
+          assignedByConfig.set(a.billConfigurationId, set);
+        }
+      }
+
+      const configApplies = (
+        config: (typeof billingConfigs)[number],
+        member: { id: string; level: string | null },
+      ) => {
+        if (config.type === BillType.SELECTIVE) {
+          return assignedByConfig.get(config.id)?.has(member.id) ?? false;
+        }
+        return (
+          config.levels.length === 0 ||
+          !member.level ||
+          config.levels.includes(member.level)
+        );
+      };
+
       members.forEach((m) => {
         billingConfigs.forEach((config) => {
+          if (!configApplies(config, m)) return;
+
           const totalPaid = m.payments
             .filter(
               (p) =>
@@ -1320,6 +1412,7 @@ export class PaymentsService {
             year: true,
             amount: true,
             levels: true,
+            type: true,
           },
         }),
         this.prisma.payment.findMany({
@@ -1327,13 +1420,10 @@ export class PaymentsService {
           select: { paymentType: true, academicYear: true, amount: true },
         }),
       ]);
-      // A member without a recorded level can't be ruled out of any bill.
-      const applicable = activeBills.filter(
-        (bill) =>
-          bill.levels.length === 0 ||
-          !member.level ||
-          bill.levels.includes(member.level),
+      const applicability = await Promise.all(
+        activeBills.map((bill) => this.billAppliesToMember(bill, member)),
       );
+      const applicable = activeBills.filter((_, i) => applicability[i]);
 
       // Trimmed + case-insensitive like everywhere payments meet bills.
       const paidToward = (itemName: string, year: string) =>
@@ -1350,7 +1440,7 @@ export class PaymentsService {
         found: true as const,
         member: fullName,
         identifier: member.indexNumber || member.referenceNumber,
-        bills: applicable.map(({ levels: _levels, ...bill }) => {
+        bills: applicable.map(({ levels: _levels, type: _type, ...bill }) => {
           const amount = bill.amount === null ? null : Number(bill.amount);
           const totalPaid = paidToward(bill.itemName, bill.year);
           const status: 'FULL' | 'PARTIAL' | 'NONE' =
@@ -1366,12 +1456,20 @@ export class PaymentsService {
 
     // Trimmed + case-insensitive on both fields, matching how payments are
     // validated against BillConfiguration at record time (getExpectedAmount).
-    const bill = await this.prisma.billConfiguration.findFirst({
+    const matchedBill = await this.prisma.billConfiguration.findFirst({
       where: {
         itemName: { equals: paymentType.trim(), mode: 'insensitive' },
         year: { equals: academicYear.trim(), mode: 'insensitive' },
       },
     });
+
+    // This endpoint is public, so a bill the member was never assigned must
+    // not be quoted back as something they owe. Payments already recorded
+    // against it still show — only the bill's price is withheld.
+    const bill =
+      matchedBill && (await this.billAppliesToMember(matchedBill, member))
+        ? matchedBill
+        : null;
 
     const payments = await this.prisma.payment.findMany({
       where: {
@@ -1432,8 +1530,21 @@ export class PaymentsService {
       programme,
     } = filters;
 
-    const page = Number(filters.page) || 1;
-    const limit = Number(filters.limit) || 50;
+    if (typeof academicYear !== 'string' || !academicYear.trim()) {
+      throw new BadRequestException('academicYear is required');
+    }
+    if (typeof paymentType !== 'string' || !paymentType.trim()) {
+      throw new BadRequestException('paymentType is required');
+    }
+
+    // Clamped, not just defaulted: a negative page would otherwise reach
+    // Array.slice as a negative index and silently return a window counted
+    // from the end of the result set.
+    const page = Math.max(1, Math.trunc(Number(filters.page)) || 1);
+    const limit = Math.min(
+      200,
+      Math.max(1, Math.trunc(Number(filters.limit)) || 50),
+    );
     const skip = (page - 1) * limit;
 
     const config = await this.prisma.billConfiguration.findFirst({
@@ -1647,6 +1758,16 @@ export class PaymentsService {
         },
       },
     });
+    // A SELECTIVE bill is only payable by the members an admin assigned it to.
+    // This endpoint is public, so without the check anyone could start a
+    // checkout against a bill that was never theirs — and the payment would
+    // then be graded against it at record time.
+    if (billConfig && !(await this.billAppliesToMember(billConfig, member))) {
+      throw new BadRequestException(
+        `"${billConfig.itemName}" is not billed to this member.`,
+      );
+    }
+
     const collectionAccount =
       billConfig?.paymentAccount && billConfig.paymentAccount.isActive
         ? billConfig.paymentAccount

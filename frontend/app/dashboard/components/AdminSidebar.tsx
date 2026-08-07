@@ -57,6 +57,7 @@ const menuItems: MenuItem[] = [
             { id: 'Payment List', label: 'Payment List', href: '/dashboard/payment/list', visible: (u) => hasPermission(u, 'payments.view', 'payments.record') },
             { id: 'Debtors List', label: 'Debtors List', href: '/dashboard/payment/debt-management', visible: (u) => hasPermission(u, 'payments.view') },
             { id: 'Payment Accounts', label: 'Payment Accounts', href: '/dashboard/payment/payment-accounts', visible: (u) => hasPermission(u, 'payment-accounts.view') },
+            { id: 'Paystack Transactions', label: 'Paystack Transactions', href: '/dashboard/paystack-transactions', visible: (u) => hasPermission(u, 'payments.view') },
         ],
         visible: (u) => hasPermission(u, 'payments.view', 'payments.record', 'bills.manage', 'payment-accounts.view'),
     },
@@ -102,9 +103,10 @@ const menuItems: MenuItem[] = [
         visible: (u) => hasPermission(u, 'executives.appoint'),
     },
     {
-        // Staff plus positions granted executives.appoint (e.g. President)
+        // Admin-only: every write route on /positions is @Roles(ADMIN), so
+        // showing this to executives.appoint holders only leads them to a 403.
         id: 'Manage Positions', label: 'Manage Positions', icon: <ManagePositionsIcon/>, href: '/dashboard/positions',
-        visible: (u) => hasPermission(u, 'executives.appoint'),
+        visible: isAdmin,
     },
     {
         id: 'Report', label: 'Report', icon: <ReportIcon />, href: '/dashboard/report',

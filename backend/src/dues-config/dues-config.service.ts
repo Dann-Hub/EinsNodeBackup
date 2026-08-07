@@ -481,46 +481,74 @@ export class DuesConfigService {
     return withPayable(activeConfig);
   }
 
-  async assignSelectiveBill(
-    configId: string,
-    memberIds: string[],
-    activeUser: ActiveUserPayload,
-  ) {
-    // 1. Fetch the existing configuration to ensure it's valid
+  // Shared guards for both sides of a selective-bill assignment: the bill has
+  // to exist, be SELECTIVE, and belong to the current year (assignments on a
+  // closed year would silently rewrite settled history).
+  private async loadAssignableBill(configId: string, memberIds: string[]) {
     const config = await this.findById(configId);
 
-    // 2. Enforce the Selective type rule
     if (config.type !== BillType.SELECTIVE) {
       throw new BadRequestException(
         'Only bills of type SELECTIVE can be manually assigned to specific members.',
       );
     }
 
-    // 3. Enforce the active year rule (prevents modifying assignments on past years)
     await this.validateIsCurrentYear(config.year);
 
     if (!memberIds || memberIds.length === 0) {
-      throw new BadRequestException('No members provided for assignment.');
+      throw new BadRequestException('No members provided.');
     }
 
-    // 4. Assign the members
-    const assignments = await this.prisma.memberBill.createMany({
-      data: memberIds.map((memberId) => ({
-        billConfigurationId: configId,
-        memberId: memberId,
-        // Add any default status fields here if your schema requires them (e.g., status: 'PENDING')
-      })),
-      skipDuplicates: true, // Prevents throwing errors if a member was already assigned
+    return config;
+  }
+
+  async assignSelectiveBill(
+    configId: string,
+    memberIds: string[],
+    activeUser: ActiveUserPayload,
+  ) {
+    const config = await this.loadAssignableBill(configId, memberIds);
+
+    // Verify the members exist before inserting. createMany would otherwise
+    // happily write rows for ids that match nothing, and those orphans then
+    // break the debtor queries that join through the member relation.
+    const ids = [...new Set(memberIds)];
+    const found = await this.prisma.member.findMany({
+      where: { id: { in: ids } },
+      select: { id: true },
     });
 
-    // 5. Log the action
+    if (found.length !== ids.length) {
+      const known = new Set(found.map((m) => m.id));
+      const unknown = ids.filter((id) => !known.has(id));
+      throw new BadRequestException(
+        `Unknown member ${unknown.length === 1 ? 'id' : 'ids'}: ${unknown.join(', ')}`,
+      );
+    }
+
+    // count is NEWLY inserted rows only (skipDuplicates), so on its own it
+    // reads as "assigned to 0 members" when re-submitting an unchanged list.
+    const assignments = await this.prisma.memberBill.createMany({
+      data: ids.map((memberId) => ({
+        billConfigurationId: configId,
+        memberId,
+      })),
+      skipDuplicates: true,
+    });
+
+    const newlyAssigned = assignments.count;
+    const alreadyAssigned = ids.length - newlyAssigned;
+    const totalAssigned = await this.prisma.memberBill.count({
+      where: { billConfigurationId: configId },
+    });
+
     void this.auditLogs
       .createLog(
         'CREATE',
         'SELECTIVE_BILL_ASSIGNMENT',
         activeUser,
         configId,
-        `Assigned selective bill "${config.itemName}" to ${assignments.count} members`,
+        `Assigned selective bill "${config.itemName}" to ${newlyAssigned} member(s) (${alreadyAssigned} already assigned): ${ids.join(', ')}`,
       )
       .catch((err: unknown) =>
         this.logger.error(
@@ -530,12 +558,59 @@ export class DuesConfigService {
       );
 
     this.logger.log(
-      `Assigned selective bill "${config.itemName}" to ${assignments.count} members.`,
+      `Assigned selective bill "${config.itemName}" to ${newlyAssigned} member(s); ${totalAssigned} now assigned.`,
     );
 
     return {
-      message: `Successfully assigned to ${assignments.count} members.`,
-      assignedCount: assignments.count,
+      message:
+        alreadyAssigned > 0
+          ? `Assigned ${newlyAssigned} new member(s); ${alreadyAssigned} were already assigned.`
+          : `Successfully assigned to ${newlyAssigned} member(s).`,
+      assignedCount: newlyAssigned,
+      alreadyAssigned,
+      totalAssigned,
+    };
+  }
+
+  async unassignSelectiveBill(
+    configId: string,
+    memberIds: string[],
+    activeUser: ActiveUserPayload,
+  ) {
+    const config = await this.loadAssignableBill(configId, memberIds);
+
+    const ids = [...new Set(memberIds)];
+    const removed = await this.prisma.memberBill.deleteMany({
+      where: { billConfigurationId: configId, memberId: { in: ids } },
+    });
+
+    const totalAssigned = await this.prisma.memberBill.count({
+      where: { billConfigurationId: configId },
+    });
+
+    void this.auditLogs
+      .createLog(
+        'DELETE',
+        'SELECTIVE_BILL_ASSIGNMENT',
+        activeUser,
+        configId,
+        `Unassigned selective bill "${config.itemName}" from ${removed.count} member(s): ${ids.join(', ')}`,
+      )
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit log failed for selective bill unassignment',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
+
+    this.logger.log(
+      `Unassigned selective bill "${config.itemName}" from ${removed.count} member(s); ${totalAssigned} still assigned.`,
+    );
+
+    return {
+      message: `Removed ${removed.count} member(s) from this bill.`,
+      removedCount: removed.count,
+      totalAssigned,
     };
   }
 }

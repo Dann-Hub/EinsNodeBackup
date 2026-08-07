@@ -65,6 +65,7 @@ const DEPARTMENTS = Array.from(
 export default function DebtorsListPage() {
     const [debtors, setDebtors] = useState<DebtorData[]>([]);
     const [loading, setLoading] = useState(true); // Initial load state
+    const [loadError, setLoadError] = useState<string | null>(null);
 
     // Master state to hold all configurations so we can derive tabs dynamically
     const [allConfigs, setAllConfigs] = useState<{ itemName: string; year: string }[]>([]);
@@ -165,27 +166,39 @@ export default function DebtorsListPage() {
             const url = `${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payments/debtors${queryString ? `?${queryString}` : ''}`;
 
             const res = await fetch(url, { credentials: 'include' });
+
+            // Without this check a 403/500 error body falls through the
+            // Array.isArray guard below and renders as "all members settled".
+            if (!res.ok) {
+                throw new Error(`Request failed with status ${res.status}`);
+            }
+
             const result = await res.json();
 
             const fetchedDebtors = Array.isArray(result?.data) ? result.data : (Array.isArray(result) ? result : []);
 
             setDebtors(fetchedDebtors);
             setMeta(result.meta || { total: 0, page: 1, limit: filters.limit, totalPages: 1 });
+            setLoadError(null);
 
         } catch (err) {
             logger.error("Debtors List Load Error:", err);
             setDebtors([]);
             setMeta({ total: 0, page: 1, limit: filters.limit, totalPages: 1 });
+            setLoadError("Could not load the debtors list. Please retry.");
             toast.error("Could not sync Debtors List");
         } finally {
             setLoading(false);
         }
     }, [filters]);
 
+    // Debounced: filters.search updates on every keystroke, and an unguarded
+    // effect fires one request per character with no ordering guarantee.
     useEffect(() => {
-        queueMicrotask(() => {
+        const timer = setTimeout(() => {
             void fetchList();
-        });
+        }, 300);
+        return () => clearTimeout(timer);
     }, [fetchList]);
 
     const handleExport = () => {
@@ -195,9 +208,11 @@ export default function DebtorsListPage() {
                 params.append(key, value.toString());
             }
         });
-        params.append('exportType', 'all');
+        // There is no /payments/debtors/export route — the debtors sheet comes
+        // from the shared export endpoint's 'debtors' slice.
+        params.set('exportType', 'debtors');
 
-        const url = `${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payments/debtors/export?${params.toString()}`;
+        const url = `${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payments/export?${params.toString()}`;
         window.open(url, '_blank');
         toast.success("Preparing your Debtors Excel report...");
     };
@@ -431,10 +446,19 @@ export default function DebtorsListPage() {
                         <tr>
                             <td colSpan={6} className="text-center py-20 text-ink-muted">
                                 <div className="bg-panel-alt w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                                    <AlertCircle size={24} className="text-ink-faint" />
+                                    <AlertCircle size={24} className={loadError ? 'text-red-500' : 'text-ink-faint'} />
                                 </div>
-                                <p className="font-bold text-sm text-ink">No debtors found.</p>
-                                <p className="text-xs mt-1">All members are fully settled or filters match no records for this bill item.</p>
+                                {loadError ? (
+                                    <>
+                                        <p className="font-bold text-sm text-ink">Could not load debtors.</p>
+                                        <p className="text-xs mt-1">{loadError}</p>
+                                    </>
+                                ) : (
+                                    <>
+                                        <p className="font-bold text-sm text-ink">No debtors found.</p>
+                                        <p className="text-xs mt-1">All members are fully settled or filters match no records for this bill item.</p>
+                                    </>
+                                )}
                             </td>
                         </tr>
                     )}
@@ -446,7 +470,7 @@ export default function DebtorsListPage() {
                     <p className="text-[13px] text-ink-muted">
                         {meta.total > 0
                             ? `Showing ${(meta.page - 1) * meta.limit + 1}–${Math.min(meta.page * meta.limit, meta.total)} of ${meta.total} debtors`
-                            : 'Showing 0 of 0 debt-management'}
+                            : 'Showing 0 of 0 debtors'}
                     </p>
                     <div className="flex items-center gap-3">
                         <button

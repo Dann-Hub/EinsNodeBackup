@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import { EyeIcon, PencilIcon, TrashIcon } from '../icons';
 import { PROGRAMMES, departmentForProgramme } from '@/utils/programmes';

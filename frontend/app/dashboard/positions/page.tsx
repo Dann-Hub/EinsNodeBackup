@@ -106,6 +106,9 @@ export default function PositionsManagement() {
     const [description, setDescription] = useState<string>('');
     const [permissionInput, setPermissionInput] = useState<string>('');
     const [permissions, setPermissions] = useState<string[]>([]);
+    // The grantable catalog, fetched rather than guessed: the DTO validates
+    // with @IsIn against it, so any name not in this list is a 400.
+    const [availablePermissions, setAvailablePermissions] = useState<string[]>([]);
 
     const showSuccess = (msg: string) => {
         setSuccessMessage(msg);
@@ -156,6 +159,21 @@ export default function PositionsManagement() {
         void fetchPositions(false);
     }, [fetchPositions]);
 
+    useEffect(() => {
+        let cancelled = false;
+        void (async () => {
+            try {
+                const res = await api.get('/positions/permissions');
+                const list = (res.data as { permissions?: string[] })?.permissions;
+                if (!cancelled && Array.isArray(list)) setAvailablePermissions(list);
+            } catch {
+                // Non-fatal: the field falls back to free text, and the
+                // backend still rejects anything outside the catalog.
+            }
+        })();
+        return () => { cancelled = true; };
+    }, []);
+
     // Open modal for Creation
     const handleOpenCreateModal = () => {
         setEditingPosition(null);
@@ -179,10 +197,18 @@ export default function PositionsManagement() {
     // Permission Tag Handlers
     const handleAddPermission = () => {
         const trimmed = permissionInput.trim();
-        if (trimmed && !permissions.includes(trimmed)) {
-            setPermissions([...permissions, trimmed]);
-            setPermissionInput('');
+        if (!trimmed || permissions.includes(trimmed)) return;
+
+        // Catch an unknown name here rather than letting the save fail with a
+        // bare 400 after the admin has filled in the whole form.
+        if (availablePermissions.length > 0 && !availablePermissions.includes(trimmed)) {
+            setError(`"${trimmed}" is not a grantable permission.`);
+            return;
         }
+
+        setError(null);
+        setPermissions([...permissions, trimmed]);
+        setPermissionInput('');
     };
 
     const handleRemovePermission = (permToRemove: string) => {
@@ -500,7 +526,8 @@ export default function PositionsManagement() {
                                 <div className="flex gap-2 mb-2">
                                     <input
                                         type="text"
-                                        placeholder="e.g. READ_MEMBERS, MANAGE_FINANCES"
+                                        list="grantable-permissions"
+                                        placeholder="e.g. members.view, payments.record"
                                         value={permissionInput}
                                         onChange={(e) => setPermissionInput(e.target.value)}
                                         onKeyDown={(e) => {
@@ -511,6 +538,11 @@ export default function PositionsManagement() {
                                         }}
                                         className="flex-1 px-3.5 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                                     />
+                                    <datalist id="grantable-permissions">
+                                        {availablePermissions
+                                            .filter((p) => !permissions.includes(p))
+                                            .map((p) => <option key={p} value={p} />)}
+                                    </datalist>
                                     <button
                                         type="button"
                                         onClick={handleAddPermission}

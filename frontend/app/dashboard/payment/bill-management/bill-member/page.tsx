@@ -42,7 +42,7 @@ export default function SelectiveBillManager() {
                 const res = await axios.get(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/dues-config?type=SELECTIVE`);
                 const data = res.data?.data || res.data;
                 setBills(Array.isArray(data) ? data : []);
-            } catch (err) {
+            } catch {
                 toast.error("Failed to load selective bills");
             }
         };

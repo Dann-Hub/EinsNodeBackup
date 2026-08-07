@@ -70,22 +70,20 @@ export class PositionsService {
     });
   }
 
-  async findOne(title: string): Promise<Position> {
-    const cleanTitle = decodeURIComponent(title).trim();
+  // Accepts either the id or the title. The admin UI holds ids (titles are
+  // editable, so addressing a position by one is fragile mid-rename), while
+  // existing links address positions by title — both have to resolve.
+  async findOne(identifier: string): Promise<Position> {
+    const clean = decodeURIComponent(identifier).trim();
 
     const position = await this.prisma.position.findFirst({
       where: {
-        title: {
-          equals: cleanTitle,
-          mode: 'insensitive',
-        },
+        OR: [{ id: clean }, { title: { equals: clean, mode: 'insensitive' } }],
       },
     });
 
     if (!position) {
-      throw new NotFoundException(
-        `Position with title '${cleanTitle}' not found`,
-      );
+      throw new NotFoundException(`Position '${clean}' not found`);
     }
 
     return position;

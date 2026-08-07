@@ -14,36 +14,48 @@ import {
   PaystackTransactionData,
 } from './payments.types';
 
-// Interface for syncing transactions
-// Update this interface at the top of your file
+// One transaction as Paystack's REST API returns it. Their payload is
+// snake_case throughout (paid_at, gateway_response) — mirroring that exactly
+// matters, since a camelCase typo here reads as undefined rather than failing.
+// The index signature is what lets the whole object satisfy Prisma's Json input
+// when it's stored verbatim in PaystackTransaction.rawPayload.
 interface PaystackApiTransaction {
-  [key: string]: any; // <--- Satisfies Prisma's JSON requirement for rawPayload
+  [key: string]: any;
   id: number;
   reference: string;
   status: string;
   gateway_response: string;
-  channel: string;
+  channel: string | null;
   currency: string;
   amount: number;
   fees: number;
-  paidAt: string | null;
+  paid_at: string | null;
   metadata?: {
-    [key: string]: any; // <--- Satisfies Prisma's JSON requirement for metadata
-    memberId?: string;
+    [key: string]: any;
+    memberIdentifier?: string;
     academicYear?: string;
     paymentType?: string;
   };
 }
 
+// Sync walks Paystack's whole transaction history one page at a time. The cap
+// bounds a single request: Cloud Run kills a long request mid-loop and there's
+// no transaction wrapper, so an unbounded walk would leave a partial import
+// with no signal that it stopped early.
+const SYNC_PER_PAGE = 50;
+const SYNC_MAX_PAGES = 200;
+
+const DEFAULT_PAGE_SIZE = 25;
+const MAX_PAGE_SIZE = 200;
+
 @Injectable()
 export class PaystackService {
   private readonly logger = new Logger(PaystackService.name);
 
-  constructor(private readonly httpService: HttpService) {}
-
-  // =========================================================================
-  // ORIGINAL METHODS (Untouched)
-  // =========================================================================
+  constructor(
+    private readonly httpService: HttpService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   async initialize(
     email: string,
@@ -297,25 +309,33 @@ export class PaystackService {
     return crypto.timingSafeEqual(expectedBuffer, signatureBuffer);
   }
 
-  // =========================================================================
-  // NEW METHODS (For the Admin Transaction Page)
-  // =========================================================================
-
   /**
-   * Fetches ALL transactions from Paystack (including abandoned) across all pages.
+   * Mirrors Paystack's transaction history (including failed and abandoned
+   * charges) into PaystackTransaction so the admin page can show attempts that
+   * never became a Payment.
+   *
+   * This only ever links to Payment rows the normal webhook/confirm path
+   * already created — it never creates one itself. Those paths generate the
+   * receipt number, cap the amount, attribute the subaccount and write the
+   * audit log; a Payment minted here would have none of that.
    */
-  async syncTransactions(prisma: PrismaService) {
+  async syncTransactions() {
     try {
       let page = 1;
       let hasMore = true;
       let syncedCount = 0;
+      let truncated = false;
 
-      // Loop through all pages until Paystack says we are done
       while (hasMore) {
+        if (page > SYNC_MAX_PAGES) {
+          truncated = true;
+          break;
+        }
+
         this.logger.log(`Fetching Paystack transactions page ${page}...`);
 
         const response = await fetch(
-          `https://api.paystack.co/transaction?perPage=50&page=${page}`,
+          `https://api.paystack.co/transaction?perPage=${SYNC_PER_PAGE}&page=${page}`,
           {
             headers: {
               Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
@@ -329,7 +349,6 @@ export class PaystackService {
           );
         }
 
-        // 1. Strictly type the API response to fix unsafe `.data` and `.meta` access
         const responseData = (await response.json()) as {
           data: PaystackApiTransaction[];
           meta?: { pageCount: number };
@@ -343,38 +362,22 @@ export class PaystackService {
         }
 
         for (const tx of transactions) {
-          const amountInGHS = tx.amount / 100;
-
-          let payment = await prisma.payment.findUnique({
+          const payment = await this.prisma.payment.findUnique({
             where: { transactionId: tx.reference },
+            select: { id: true },
           });
 
-          if (!payment && tx.metadata?.memberId) {
-            payment = await prisma.payment.create({
-              data: {
-                memberId: tx.metadata.memberId,
-                amount: amountInGHS,
-                academicYear: tx.metadata.academicYear || 'Unknown',
-                paymentType: tx.metadata.paymentType || 'Unknown',
-                paymentMethod: 'PAYSTACK',
-                paymentStatus: tx.status === 'success' ? 'SUCCESS' : 'FAILED',
-                paymentChannel: tx.channel,
-                transactionId: tx.reference,
-                transactionReference: tx.reference,
-                metadata: tx.metadata, // <--- No assertions needed!
-              },
-            });
-          }
+          const paidAt = tx.paid_at ? new Date(tx.paid_at) : null;
 
-          await prisma.paystackTransaction.upsert({
+          await this.prisma.paystackTransaction.upsert({
             where: { reference: tx.reference },
             update: {
               status: tx.status,
               gatewayResponse: tx.gateway_response,
               channel: tx.channel,
               fees: tx.fees,
-              paidAt: tx.paidAt ? new Date(tx.paidAt) : null,
-              rawPayload: tx, // <--- No assertions needed!
+              paidAt,
+              rawPayload: tx,
               paymentId: payment ? payment.id : null,
             },
             create: {
@@ -387,8 +390,8 @@ export class PaystackService {
               currency: tx.currency,
               amountPaid: tx.amount,
               fees: tx.fees,
-              paidAt: tx.paidAt ? new Date(tx.paidAt) : null,
-              rawPayload: tx, // <--- No assertions needed!
+              paidAt,
+              rawPayload: tx,
             },
           });
 
@@ -402,11 +405,24 @@ export class PaystackService {
         }
       }
 
+      if (truncated) {
+        this.logger.warn(
+          `Paystack sync stopped at the ${SYNC_MAX_PAGES}-page cap after ${syncedCount} transactions — older transactions were NOT imported. Re-run to continue.`,
+        );
+        return {
+          message: `Synced ${syncedCount} transactions, then stopped at the ${SYNC_MAX_PAGES}-page limit. Older transactions were not imported — run the sync again to continue.`,
+          syncedCount,
+          truncated: true,
+        };
+      }
+
       this.logger.log(
         `Paystack sync complete: ${syncedCount} transactions processed.`,
       );
       return {
         message: `Successfully synced all ${syncedCount} transactions.`,
+        syncedCount,
+        truncated: false,
       };
     } catch (error) {
       this.logger.error('Failed to sync Paystack transactions', error);
@@ -415,116 +431,117 @@ export class PaystackService {
   }
 
   /**
-   * Fetch transactions with filters for frontend
+   * Paginated, filtered transaction list for the admin page.
+   *
+   * rawPayload is deliberately NOT returned here: it holds Paystack's full
+   * payload, including the reusable `authorization_code`, the payer's IP and
+   * their whole customer record. The list only needs enough to render the
+   * "payment source" column, so that is projected out and the rest dropped.
+   * The single-transaction view below is where an admin can see everything.
    */
-  async getTransactions(
-    prisma: PrismaService,
-    filters: {
-      status?: string;
-      paymentType?: string;
-      search?: string;
-      channel?: string;
-      year?: string;
-      month?: string;
-      day?: string;
-    },
-  ) {
+  async getTransactions(filters: {
+    status?: string;
+    paymentType?: string;
+    search?: string;
+    channel?: string;
+    year?: string;
+    month?: string;
+    day?: string;
+    page?: number;
+    limit?: number;
+  }) {
     const { status, paymentType, search, channel, year, month, day } = filters;
     const where: Prisma.PaystackTransactionWhereInput = {};
+
+    const page = clampInt(filters.page, 1, 1, Number.MAX_SAFE_INTEGER);
+    const limit = clampInt(filters.limit, DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE);
 
     if (status) where.status = status;
     if (channel) where.channel = channel;
 
-    // Fix: Proper Date filtering bounds
-    if (year) {
-      const y = parseInt(year, 10);
-      let startDate: Date;
-      let endDate: Date;
+    // Filter on paidAt (when Paystack settled the charge), never createdAt —
+    // createdAt is stamped when the sync writes the row, so a history import
+    // would date every transaction to the day it was imported.
+    const paidAtRange = buildPaidAtRange(year, month, day);
+    if (paidAtRange) where.paidAt = paidAtRange;
 
-      if (month && day) {
-        // Specific Day
-        const m = parseInt(month, 10) - 1;
-        const d = parseInt(day, 10);
-        startDate = new Date(Date.UTC(y, m, d, 0, 0, 0, 0));
-        endDate = new Date(Date.UTC(y, m, d, 23, 59, 59, 999));
-      } else if (month) {
-        // Specific Month
-        const m = parseInt(month, 10) - 1;
-        startDate = new Date(Date.UTC(y, m, 1, 0, 0, 0, 0));
-        endDate = new Date(Date.UTC(y, m + 1, 0, 23, 59, 59, 999)); // Last day of month
-      } else {
-        // Entire Year
-        startDate = new Date(Date.UTC(y, 0, 1, 0, 0, 0, 0));
-        endDate = new Date(Date.UTC(y, 11, 31, 23, 59, 59, 999));
-      }
-
-      where.createdAt = {
-        gte: startDate,
-        lte: endDate,
-      };
+    if (paymentType) {
+      where.payment = { paymentType };
     }
 
-    if (paymentType || search) {
-      // Setup the base relation filter
-      where.payment = {
-        ...(paymentType && { paymentType }),
-      };
+    if (search) {
+      const searchStr = search.toLowerCase();
 
-      if (search) {
-        const searchStr = search.toLowerCase();
-
-        where.OR = [
-          // 1. Search Member Fields
-          {
-            payment: {
-              member: {
-                OR: [
-                  { indexNumber: { contains: searchStr, mode: 'insensitive' } },
-                  { firstName: { contains: searchStr, mode: 'insensitive' } },
-                  { lastName: { contains: searchStr, mode: 'insensitive' } },
-                ],
-              },
-            },
-          },
-          // 2. Search Paystack Reference
-          { reference: { contains: searchStr, mode: 'insensitive' } },
-          // 3. Search deeply inside the raw JSON payload natively in Prisma (PostgreSQL CASTs to text)
-          {
-            rawPayload: {
-              string_contains: searchStr,
-            },
-          },
-        ];
-      }
-    }
-
-    return prisma.paystackTransaction.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        payment: {
-          include: {
+      where.OR = [
+        {
+          payment: {
             member: {
-              select: { firstName: true, lastName: true, indexNumber: true },
+              OR: [
+                { indexNumber: { contains: searchStr, mode: 'insensitive' } },
+                { firstName: { contains: searchStr, mode: 'insensitive' } },
+                { lastName: { contains: searchStr, mode: 'insensitive' } },
+              ],
             },
           },
         },
+        { reference: { contains: searchStr, mode: 'insensitive' } },
+        { gatewayResponse: { contains: searchStr, mode: 'insensitive' } },
+      ];
+    }
+
+    const [total, rows] = await Promise.all([
+      this.prisma.paystackTransaction.count({ where }),
+      this.prisma.paystackTransaction.findMany({
+        where,
+        orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        include: {
+          payment: {
+            include: {
+              member: {
+                select: { firstName: true, lastName: true, indexNumber: true },
+              },
+            },
+          },
+        },
+      }),
+    ]);
+
+    const data = rows.map(({ rawPayload, ...tx }) => ({
+      ...tx,
+      // Just enough for the list's "payment source" column — the masked card
+      // digits or the mobile-money number, both of which the table renders.
+      source: summarizePaymentSource(rawPayload),
+    }));
+
+    return {
+      data,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
       },
-    });
+    };
   }
 
   /**
-   * Get exhaustive details for slide-over
+   * Exhaustive detail for the slide-over.
    */
-  async getTransactionDetails(prisma: PrismaService, id: string) {
-    const tx = await prisma.paystackTransaction.findUnique({
+  async getTransactionDetails(id: string) {
+    const tx = await this.prisma.paystackTransaction.findUnique({
       where: { id },
       include: {
         payment: {
           include: {
             member: true,
             paymentAccount: true,
-            recordedBy: true, // SAFEST FALLBACK: Returns the full user instead of guessing properties
+            // Never `recordedBy: true` — User.password holds a bcrypt hash and
+            // nothing in this app strips it on the way out.
+            recordedBy: {
+              select: { id: true, email: true, userName: true, role: true },
+            },
           },
         },
       },
@@ -533,4 +550,70 @@ export class PaystackService {
     if (!tx) throw new NotFoundException('Transaction not found');
     return tx;
   }
+}
+
+function clampInt(
+  value: number | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  if (value === undefined || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(value)));
+}
+
+// Narrows Paystack's payload to the masked identifier the list column shows.
+// Everything else in `authorization`/`customer` stays server-side.
+function summarizePaymentSource(rawPayload: Prisma.JsonValue): string | null {
+  if (
+    !rawPayload ||
+    typeof rawPayload !== 'object' ||
+    Array.isArray(rawPayload)
+  )
+    return null;
+
+  const payload = rawPayload as Record<string, unknown>;
+  const authorization = payload.authorization as
+    Record<string, unknown> | undefined;
+  const customer = payload.customer as Record<string, unknown> | undefined;
+
+  if (typeof authorization?.last4 === 'string') {
+    return `**** ${authorization.last4}`;
+  }
+  if (typeof customer?.phone === 'string') return customer.phone;
+  return null;
+}
+
+// Year/month/day come off the query string, so every part has to survive
+// garbage ("month=abc") without producing an Invalid Date that Prisma rejects
+// with a 500.
+function buildPaidAtRange(
+  year?: string,
+  month?: string,
+  day?: string,
+): { gte: Date; lte: Date } | null {
+  const y = Number.parseInt(year ?? '', 10);
+  if (!Number.isFinite(y)) return null;
+
+  const m = Number.parseInt(month ?? '', 10);
+  const d = Number.parseInt(day ?? '', 10);
+  const hasMonth = Number.isFinite(m) && m >= 1 && m <= 12;
+  const hasDay = hasMonth && Number.isFinite(d) && d >= 1 && d <= 31;
+
+  if (hasDay) {
+    return {
+      gte: new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0)),
+      lte: new Date(Date.UTC(y, m - 1, d, 23, 59, 59, 999)),
+    };
+  }
+  if (hasMonth) {
+    return {
+      gte: new Date(Date.UTC(y, m - 1, 1, 0, 0, 0, 0)),
+      lte: new Date(Date.UTC(y, m, 0, 23, 59, 59, 999)),
+    };
+  }
+  return {
+    gte: new Date(Date.UTC(y, 0, 1, 0, 0, 0, 0)),
+    lte: new Date(Date.UTC(y, 11, 31, 23, 59, 59, 999)),
+  };
 }

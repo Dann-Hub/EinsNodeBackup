@@ -115,4 +115,21 @@ export class DuesConfigController {
       req.user,
     );
   }
+
+  // Assignment has to be reversible — without this a mis-assignment could only
+  // be undone by deleting the whole bill (which cascades) or by hand in SQL.
+  @Post(':id/unassign')
+  @Can('bills.manage')
+  @HttpCode(HttpStatus.OK)
+  async unassignSelective(
+    @Param('id') id: string,
+    @Body() dto: AssignSelectiveBillDto,
+    @Request() req: AuthRequest,
+  ) {
+    return this.duesConfigService.unassignSelectiveBill(
+      id,
+      dto.memberIds,
+      req.user,
+    );
+  }
 }

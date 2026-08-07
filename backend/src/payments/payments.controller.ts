@@ -30,6 +30,8 @@ import type { ActiveUserPayload } from '../common/types/active-user.type';
 import type { PaystackWebhookEvent } from './payments.types';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentFilterDto } from './dto/payment-filter.dto';
+import { DebtorQueryDto } from './dto/debtor-query.dto';
+import { PaystackTransactionQueryDto } from './dto/paystack-transaction-query.dto';
 import { PaystackService } from './paystack.service';
 
 @Controller('payments')
@@ -123,8 +125,8 @@ export class PaymentsController {
   }
 
   /**
-   * REFACTORED: Now accepts both filters (to export search results)
-   * and the specific exportType (debt-management, none, etc.)
+   * Accepts both the list filters (so an export mirrors what the admin is
+   * looking at) and an exportType selecting which slice to write.
    */
   @Get('export')
   @Can('payments.export')
@@ -165,20 +167,7 @@ export class PaymentsController {
 
   @Get('debtors')
   @Can('payments.view')
-  async getDebtors(
-    @Query()
-    query: {
-      academicYear: string;
-      paymentType: string;
-      debtType?: 'ALL' | 'PARTIAL' | 'NONE';
-      search?: string;
-      level?: string;
-      department?: string;
-      programme?: string;
-      page?: string;
-      limit?: string;
-    },
-  ) {
+  async getDebtors(@Query() query: DebtorQueryDto) {
     return this.paymentsService.findDebtors(query);
   }
 
@@ -246,50 +235,25 @@ export class PaymentsController {
     );
   }
 
-  // 1. Sync Route
+  // Throttled like the other routes that reach out to Paystack: one call walks
+  // their whole transaction history, so it's both slow and expensive to repeat.
   @Post('paystack/sync')
-  @Can('payments.record') // Require admin permissions to trigger sync
+  @Can('payments.record')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 2, ttl: 60000 } })
   syncPaystack() {
-    // Note: Assuming PrismaService is injected into PaymentsController as 'prisma'
-    // If not, you must add 'private readonly prisma: PrismaService' to the controller constructor.
-    return this.paystackService.syncTransactions(
-      this.paymentsService['prisma'],
-    );
+    return this.paystackService.syncTransactions();
   }
 
-  // 2. List & Filter Route
   @Get('paystack')
   @Can('payments.view')
-  getPaystackTransactions(
-    @Query('status') status?: string,
-    @Query('paymentType') paymentType?: string,
-    @Query('search') search?: string,
-    @Query('channel') channel?: string,
-    @Query('year') year?: string,
-    @Query('month') month?: string,
-    @Query('day') day?: string,
-  ) {
-    return this.paystackService.getTransactions(
-      this.paymentsService['prisma'],
-      {
-        status,
-        paymentType,
-        search,
-        channel,
-        year,
-        month,
-        day,
-      },
-    );
+  getPaystackTransactions(@Query() query: PaystackTransactionQueryDto) {
+    return this.paystackService.getTransactions(query);
   }
 
-  // 3. Detailed View Route
   @Get('paystack/:id')
   @Can('payments.view')
   getPaystackTransactionDetails(@Param('id') id: string) {
-    return this.paystackService.getTransactionDetails(
-      this.paymentsService['prisma'],
-      id,
-    );
+    return this.paystackService.getTransactionDetails(id);
   }
 }
