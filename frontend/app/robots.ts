@@ -1,7 +1,9 @@
 import type { MetadataRoute } from 'next';
-import { SITE_URL } from '@/lib/site';
+import { getBranding } from '@/lib/branding';
 
-export default function robots(): MetadataRoute.Robots {
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  const brand = await getBranding();
+
   return {
     rules: [
       {
@@ -25,6 +27,6 @@ export default function robots(): MetadataRoute.Robots {
         ],
       },
     ],
-    sitemap: `${SITE_URL}/sitemap.xml`,
+    sitemap: `${brand.siteUrl}/sitemap.xml`,
   };
 }

@@ -4,9 +4,11 @@ import {
   galleryCollections as mockGalleryCollections,
 } from '@/lib/mock-content';
 import { getBlogPosts, getGalleryCollections } from '@/lib/public-api';
-import { SITE_URL } from '@/lib/site';
+import { getBranding } from '@/lib/branding';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const { siteUrl: SITE_URL } = await getBranding();
+
   const staticPages: MetadataRoute.Sitemap = ([
     { path: '', changeFrequency: 'weekly', priority: 1 },
     { path: '/announcements', changeFrequency: 'weekly', priority: 0.8 },

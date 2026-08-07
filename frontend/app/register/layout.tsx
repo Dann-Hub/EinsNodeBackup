@@ -1,9 +1,15 @@
+import type { Metadata } from 'next';
+import { getBranding } from '@/lib/branding';
 // Metadata lives here because the page itself is a client component.
-export const metadata = {
-  title: 'Register',
-  description: 'Create your GESA-UENR member account.',
-  alternates: { canonical: '/register' },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const brand = await getBranding();
+
+  return {
+    title: 'Register',
+    description: `Create your ${brand.name} member account.`,
+    alternates: { canonical: '/register' },
+  };
+}
 
 export default function RegisterLayout({ children }: { children: React.ReactNode }) {
   return children;

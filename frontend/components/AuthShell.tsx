@@ -2,7 +2,8 @@
 
 import { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import Image from 'next/image';
+import BrandLogo from '@/components/BrandLogo';
+import { useBranding } from '@/context/BrandingContext';
 
 // Split-screen shell for the auth flow (login/register/forgot/reset), from
 // the "GESA Auth" Claude Design mock: navy brand panel with hero + stats on
@@ -26,6 +27,7 @@ export default function AuthShell({
     children: ReactNode;
 }) {
     const router = useRouter();
+    const brand = useBranding();
 
     const tabClass = (isActive: boolean) =>
         `border-none px-[18px] py-[7px] rounded-full text-[13px] font-semibold cursor-pointer transition-colors ${
@@ -49,9 +51,9 @@ export default function AuthShell({
                 {/* logo row (+ badge on mobile) */}
                 <div className="relative z-10 flex items-center justify-between">
                     <button onClick={() => router.push('/')} className="flex items-center gap-3" aria-label="Go to homepage">
-                        <Image src="/logo.png" alt="GESA logo" width={38} height={38} className="flex-shrink-0 rounded-[9px] object-cover" />
+                        <BrandLogo src={brand.logoUrl} alt={`${brand.name} logo`} size={38} className="flex-shrink-0 rounded-[9px] object-cover" />
                         <span className="font-display font-semibold text-[19px] tracking-[0.5px]">
-                            GESA<span style={{ color: AMBER }}>Portal</span>
+                            {brand.name}<span style={{ color: AMBER }}> Portal</span>
                         </span>
                     </button>
                     <span className="lg:hidden text-[10px] font-semibold uppercase tracking-[1.5px] px-3 py-1.5 rounded-full border"
@@ -73,7 +75,7 @@ export default function AuthShell({
                         Your membership,<br />all in one place.
                     </h1>
                     <p className="text-base leading-relaxed text-[#aeb8ca] m-0">
-                        Pay your dues, download receipts, and keep up with association events through your GESA account.
+                        Pay your dues, download receipts, and keep up with association events through your {brand.name} account.
                     </p>
                 </div>
 

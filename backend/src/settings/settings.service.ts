@@ -1,9 +1,20 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { SystemSetting } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { UpdateSettingDto } from './dto/update-setting.dto';
 import { ActiveUserPayload } from '../common/types/active-user.type';
+import {
+  BRANDING_KEYS,
+  brandingDefaults,
+  isBrandingKey,
+  validateBrandingValue,
+} from './branding';
 
 @Injectable()
 export class SettingsService {
@@ -45,6 +56,87 @@ export class SettingsService {
     });
 
     return setting?.value ?? null;
+  }
+
+  /**
+   * Resolved branding: catalog defaults overlaid with whatever this
+   * association has configured. Always complete — a missing or blanked row
+   * falls back to its default rather than rendering an empty logo or name.
+   *
+   * Public: the marketing site, login page and receipt verification all render
+   * before anyone authenticates.
+   */
+  async getBranding(): Promise<Record<string, string>> {
+    const rows = await this.prisma.systemSetting.findMany({
+      where: { key: { in: BRANDING_KEYS } },
+    });
+
+    const branding = brandingDefaults();
+    for (const row of rows) {
+      // An empty stored value means "unset" — fall through to the default.
+      if (row.value?.trim()) branding[row.key] = row.value;
+    }
+    return branding;
+  }
+
+  /**
+   * Bulk branding update. Everything is validated before anything is written,
+   * so a single bad colour cannot leave the association half-rebranded.
+   */
+  async updateBranding(
+    values: Record<string, string>,
+    activeUser: ActiveUserPayload,
+  ): Promise<Record<string, string>> {
+    const entries = Object.entries(values);
+
+    const unknown = entries
+      .map(([key]) => key)
+      .filter((key) => !isBrandingKey(key));
+    if (unknown.length) {
+      throw new BadRequestException(
+        `Unknown branding ${unknown.length === 1 ? 'key' : 'keys'}: ${unknown.join(', ')}`,
+      );
+    }
+
+    const clean: [string, string][] = [];
+    for (const [key, value] of entries) {
+      try {
+        clean.push([key, validateBrandingValue(key, String(value ?? ''))]);
+      } catch (err) {
+        throw new BadRequestException(
+          err instanceof Error ? err.message : `Invalid value for ${key}`,
+        );
+      }
+    }
+
+    await this.prisma.$transaction(
+      clean.map(([key, value]) =>
+        this.prisma.systemSetting.upsert({
+          where: { key },
+          update: { value },
+          create: { key, value },
+        }),
+      ),
+    );
+
+    void this.auditLogs
+      .createLog(
+        'UPDATE',
+        'BRANDING',
+        activeUser,
+        'branding',
+        `Updated branding: ${clean.map(([k]) => k).join(', ')}`,
+      )
+      .catch((err: unknown) =>
+        this.logger.error(
+          'Audit log failed for branding update',
+          err instanceof Error ? err.stack : String(err),
+        ),
+      );
+
+    this.logger.log(`Branding updated: ${clean.length} field(s)`);
+
+    return this.getBranding();
   }
 
   // 2. Added activeUser parameter

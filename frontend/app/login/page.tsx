@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { useBranding } from '@/context/BrandingContext';
 import { toast } from 'sonner';
 import AuthShell, { authField, authLabel, authLink, authPrimaryButton } from '@/components/AuthShell';
 
@@ -40,6 +41,7 @@ const getGoogleIdentity = () =>
     (window as unknown as { google?: GoogleIdentityServices }).google;
 
 export default function LoginPage() {
+    const brand = useBranding();
     const router = useRouter();
     const { login, isAuthenticated, isLoading: isAuthLoading } = useAuth();
 
@@ -191,7 +193,7 @@ export default function LoginPage() {
     return (
         <AuthShell active="login">
             <h2 className="font-display font-bold text-3xl tracking-[-0.5px] m-0 mb-1.5">Welcome back</h2>
-            <p className="text-[15px] text-[#6b7488] m-0 mb-[30px]">Sign in to continue to the GESA portal.</p>
+            <p className="text-[15px] text-[#6b7488] m-0 mb-[30px]">Sign in to continue to the {brand.name} portal.</p>
 
             {error && (
                 <div className="mb-5 rounded-[10px] bg-red-50 p-4 text-sm text-red-700 border border-red-200 animate-in fade-in duration-300">

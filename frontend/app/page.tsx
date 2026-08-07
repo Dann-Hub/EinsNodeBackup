@@ -33,7 +33,7 @@ import {
   recentEvents,
   upcomingEvents,
 } from '@/lib/mock-content';
-import { SITE_URL } from '@/lib/site';
+import { getBranding } from '@/lib/branding';
 import GesaAtGlance from "@/components/GesaAtGlance";
 
 export const metadata = {
@@ -41,24 +41,34 @@ export const metadata = {
 };
 
 // Sitewide Organization entity for search engines, rendered once on the
-// homepage as JSON-LD.
-const organizationJsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'Organization',
-  name: 'Ghana Engineering Students’ Association — UENR',
-  alternateName: 'GESA-UENR',
-  url: SITE_URL,
-  logo: `${SITE_URL}/logo.png`,
-  parentOrganization: {
-    '@type': 'CollegeOrUniversity',
-    name: 'University of Energy and Natural Resources',
-    address: {
-      '@type': 'PostalAddress',
-      addressLocality: 'Sunyani',
-      addressCountry: 'GH',
-    },
-  },
-};
+// homepage as JSON-LD. Built from this association's branding — the parent
+// institution is only emitted when one is configured, since not every
+// association sits inside a university.
+function buildOrganizationJsonLd(brand: Awaited<ReturnType<typeof getBranding>>) {
+  const logo = brand.logoUrl.startsWith('http')
+    ? brand.logoUrl
+    : `${brand.siteUrl}${brand.logoUrl}`;
+
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: brand.fullName,
+    alternateName: brand.name,
+    url: brand.siteUrl,
+    logo,
+    ...(brand.description ? { description: brand.description } : {}),
+    ...(brand.email ? { email: brand.email } : {}),
+    ...(brand.phone ? { telephone: brand.phone } : {}),
+    ...(brand.institution
+      ? {
+          parentOrganization: {
+            '@type': 'CollegeOrUniversity',
+            name: brand.institution,
+          },
+        }
+      : {}),
+  };
+}
 
 export default async function Home() {
   // Every section is live-wired, each falling back to mock content while the
@@ -98,11 +108,13 @@ export default async function Home() {
       ? apiHeroUrls.map((url, i) => ({ url, caption: `Hero slide ${i + 1}` }))
       : mockHeroSlides;
 
+  const brand = await getBranding();
+
   return (
     <PublicShell>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(buildOrganizationJsonLd(brand)) }}
       />
 
       {/* HERO */}

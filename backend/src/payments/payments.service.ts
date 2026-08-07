@@ -1079,15 +1079,12 @@ export class PaymentsService {
       }
     }
 
-    const [associationName, address, phone, email, website] = await Promise.all(
-      [
-        this.settingsService.get('ASSOCIATION_NAME'),
-        this.settingsService.get('ADDRESS'),
-        this.settingsService.get('PHONE'),
-        this.settingsService.get('EMAIL'),
-        this.settingsService.get('WEBSITE'),
-      ],
-    );
+    // Receipt letterhead comes from the same branding catalog the site uses,
+    // so an association configures its identity once. getBranding() always
+    // resolves (defaults fill any gap) — the previous per-key get() calls
+    // threw NotFoundException, which would have failed receipt generation
+    // outright on a database where a key had never been set.
+    const branding = await this.settingsService.getBranding();
 
     let currentAcademicYear = 'N/A';
     try {
@@ -1098,11 +1095,11 @@ export class PaymentsService {
         payment.academicYear || new Date().getFullYear().toString();
     }
 
-    const orgName = associationName?.value ?? '';
-    const orgAddress = address?.value ?? '';
-    const orgPhone = phone?.value ?? '';
-    const orgEmail = email?.value ?? '';
-    const orgWebsite = website?.value ?? '';
+    const orgName = branding['brand.fullName'] || branding['brand.name'] || '';
+    const orgAddress = branding['brand.address'] ?? '';
+    const orgPhone = branding['brand.phone'] ?? '';
+    const orgEmail = branding['brand.email'] ?? '';
+    const orgWebsite = branding['brand.siteUrl'] ?? '';
 
     const doc = new PDFDocument({
       size: 'A5',
@@ -1171,7 +1168,15 @@ export class PaymentsService {
     doc.text(orgName, 90, 32);
     doc.fontSize(8).font('Helvetica');
     doc.text(orgAddress, 90, 50);
-    doc.text(`Phone: ${orgPhone} | Email: ${orgEmail}`, 90, 60);
+    // Only render the contact line for details this association actually
+    // filled in — an unconfigured one would otherwise print "Phone:  | Email: ".
+    const contactLine = [
+      orgPhone && `Phone: ${orgPhone}`,
+      orgEmail && `Email: ${orgEmail}`,
+    ]
+      .filter(Boolean)
+      .join(' | ');
+    doc.text(contactLine, 90, 60);
     doc.text(orgWebsite, 90, 70);
 
     doc.moveTo(30, 90).lineTo(390, 90).stroke('black');

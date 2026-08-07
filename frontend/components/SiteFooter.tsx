@@ -1,6 +1,8 @@
 import Image from 'next/image';
+import BrandLogo from '@/components/BrandLogo';
 import Link from 'next/link';
 import { T } from '@/lib/public-theme';
+import { getBranding } from '@/lib/branding';
 
 const exploreLinks = [
   { href: '/events', label: 'Events' },
@@ -26,36 +28,36 @@ const socials = [
   { href: '#', label: 'LinkedIn' },
 ];
 
-export default function SiteFooter() {
+export default async function SiteFooter() {
+  const brand = await getBranding();
   return (
     <footer style={{ background: T.maroonDeep, color: T.onMaroon }}>
       <div className="g-pad g-footer-grid mx-auto grid max-w-[1180px] grid-cols-[1.4fr_1fr_1fr] gap-12 px-10 pb-10 pt-16">
         <div>
           <div className="mb-4 flex items-center gap-3">
             <span className="h-10 w-10 flex-none overflow-hidden rounded-full bg-white">
-              <Image
-                src="/logo.png"
-                alt="GESA crest"
-                width={40}
-                height={40}
-                className="h-full w-full object-cover"
-              />
+              <BrandLogo src={brand.logoUrl} alt={`${brand.name} logo`} size={40} />
             </span>
-            <span className="text-[22px] font-extrabold text-white">GESA-UENR</span>
+            <span className="text-[22px] font-extrabold text-white">{brand.name}</span>
           </div>
           <p className="m-0 mb-5 max-w-[26em] text-[15px] leading-[1.6]">
-            Ghana Engineering Students&#39; Association, University of Energy and Natural Resources
-            — Sunyani.
+            {brand.institution ? `${brand.fullName}, ${brand.institution}.` : `${brand.fullName}.`}
           </p>
-          <div className="text-[15px] leading-[1.7]">
-            <a href="mailto:info@gesauenr.com" className="hover:text-white" style={{ color: 'inherit' }}>
-              info@gesauenr.com
-            </a>
-            <br />
-            <a href="tel:+233200000000" className="hover:text-white" style={{ color: 'inherit' }}>
-              +233 20 000 0000
-            </a>
-          </div>
+          {(brand.email || brand.phone) && (
+            <div className="text-[15px] leading-[1.7]">
+              {brand.email && (
+                <a href={`mailto:${brand.email}`} className="hover:text-white" style={{ color: 'inherit' }}>
+                  {brand.email}
+                </a>
+              )}
+              {brand.email && brand.phone && <br />}
+              {brand.phone && (
+                <a href={`tel:${brand.phone.replace(/\s+/g, '')}`} className="hover:text-white" style={{ color: 'inherit' }}>
+                  {brand.phone}
+                </a>
+              )}
+            </div>
+          )}
           <div className="mt-5 flex gap-5 text-sm font-semibold">
             {socials.map(({ href, label }) => (
               <a key={label} href={href} className="text-white hover:text-white/80">
@@ -101,7 +103,7 @@ export default function SiteFooter() {
           style={{ color: T.onMaroonFaint }}
         >
           <span>
-            © 2026 Ghana Engineering Students&#39; Association · Developed by{' '}
+            © {new Date().getFullYear()} {brand.fullName} · Developed by{' '}
             <a
               href="https://www.zeneins.com/"
               target="_blank"

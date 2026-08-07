@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import Image from 'next/image';
+import BrandLogo from '@/components/BrandLogo';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -16,6 +16,7 @@ import {
     ReportIcon
 } from "@/app/dashboard/views/admin/admin-tabs/icons";
 import { useAuth } from '@/context/AuthContext';
+import { useBranding } from '@/context/BrandingContext';
 import {
     hasPermission, isAdmin, isExecutive,
     type PermissionedUser,
@@ -139,6 +140,7 @@ const personalItems: MenuItem[] = [
 export default function AdminSidebar() {
     const pathname = usePathname();
     const { user } = useAuth();
+    const brand = useBranding();
 
     const visibleItems = user
         ? menuItems.filter((item) => !item.visible || item.visible(user))
@@ -197,9 +199,9 @@ export default function AdminSidebar() {
             >
                 <div className="flex items-center gap-3 px-6 py-6">
                     <span className="w-8 h-8 rounded-full bg-white overflow-hidden shrink-0">
-                        <Image src="/logo.png" alt="GESA-UENR crest" width={32} height={32} className="h-full w-full object-cover" />
+                        <BrandLogo src={brand.logoUrl} alt={`${brand.name} logo`} size={32} />
                     </span>
-                    <span className="font-display font-bold text-lg text-ink-inverse tracking-tight">GESA UENR</span>
+                    <span className="font-display font-bold text-lg text-ink-inverse tracking-tight">{brand.name}</span>
                     {/* Mobile Close Button inside Sidebar */}
                     <button
                         onClick={() => setIsOpen(false)}

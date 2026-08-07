@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import Image from 'next/image';
+import BrandLogo from '@/components/BrandLogo';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { T } from '@/lib/public-theme';
+import { useBranding } from '@/context/BrandingContext';
 
 const navLinks = [
   { href: '/', label: 'Home' },
@@ -18,6 +19,7 @@ const navLinks = [
 ];
 
 export default function GesaNav() {
+  const brand = useBranding();
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   // Session-aware portal button: a logged-in visitor goes straight to their
@@ -43,16 +45,10 @@ export default function GesaNav() {
             className="h-10 w-10 flex-none overflow-hidden rounded-full border"
             style={{ borderColor: T.line }}
           >
-            <Image
-              src="/logo.png"
-              alt="GESA crest"
-              width={40}
-              height={40}
-              className="h-full w-full object-cover"
-            />
+            <BrandLogo src={brand.logoUrl} alt={`${brand.name} logo`} size={40} />
           </span>
           <span className="text-[21px] font-extrabold tracking-[0.01em]" style={{ color: T.inkStrong }}>
-            GESA
+            {brand.name}
           </span>
         </Link>
         <nav className="g-nav-links flex items-center gap-[26px] text-[15px] font-medium">
