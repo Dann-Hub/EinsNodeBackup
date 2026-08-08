@@ -12,7 +12,7 @@ async function main() {
 
       {
         key: 'ADDRESS',
-        value: 'Sunyani, Ghana',
+        value: '',
       },
 
       {

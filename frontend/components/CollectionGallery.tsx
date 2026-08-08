@@ -2,6 +2,7 @@
 
 import { useRef } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { useBranding } from '@/context/BrandingContext';
 import LightGallery from 'lightgallery/react';
 import lgAutoplay from 'lightgallery/plugins/autoplay';
 import lgShare from 'lightgallery/plugins/share';
@@ -38,6 +39,7 @@ export default function CollectionGallery({
   coverImageUrl,
   photos,
 }: CollectionGalleryProps) {
+  const brand = useBranding();
   const gridRef = useRef<HTMLDivElement>(null);
   const cover = coverImageUrl ?? photos[0]?.imageUrl;
 
@@ -55,7 +57,7 @@ export default function CollectionGallery({
         )}
         <div className="absolute inset-0 bg-[oklch(20%_0.02_20)]/40" />
         <div className="relative px-6 text-center">
-          <h1 className="font-[family-name:var(--font-newsreader)] text-[44px] font-medium leading-[1.1] text-white sm:text-[56px]">
+          <h1 className="font-[family-name:var(--font-display-active)] text-[44px] font-medium leading-[1.1] text-white sm:text-[56px]">
             {title}
           </h1>
           {dateLabel && (
@@ -87,7 +89,7 @@ export default function CollectionGallery({
             {title}
           </h2>
           <p className="mt-1.5 text-[10.5px] uppercase tracking-[0.18em] text-[oklch(46%_0.01_80)]">
-            GESA UENR
+            {brand.name}
           </p>
         </div>
         <LightGallery

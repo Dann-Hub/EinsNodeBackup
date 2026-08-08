@@ -3,19 +3,28 @@ import EventsExplorer from '@/components/EventsExplorer';
 import { allEvents as mockEvents, eventStats as mockStats } from '@/lib/mock-content';
 import { getAllEvents, getPublicEventStats } from '@/lib/public-api';
 import { T } from '@/lib/public-theme';
+import { getBranding } from '@/lib/branding';
+import type { Metadata } from 'next';
 
-export const metadata = {
-  title: 'Events',
-  description: 'Upcoming and recent events from the Ghana Engineering Students’ Association.',
-  alternates: { canonical: '/events' },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const brand = await getBranding();
+  return {
+    title: 'Events',
+    description: `Upcoming and recent events from ${brand.fullName || brand.name}.`,
+    alternates: { canonical: '/events' },
+  };
+}
 
 const heroImage =
   'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?q=80&w=2200&auto=format&fit=crop';
 
 export default async function EventsPage() {
   // Live events + hero counts when the backend has them, mock fallback otherwise.
-  const [apiEvents, apiStats] = await Promise.all([getAllEvents(), getPublicEventStats()]);
+  const [apiEvents, apiStats, brand] = await Promise.all([
+    getAllEvents(),
+    getPublicEventStats(),
+    getBranding(),
+  ]);
   const allEvents = apiEvents.length > 0 ? apiEvents : mockEvents;
   const eventStats = apiStats ?? mockStats;
 
@@ -37,7 +46,7 @@ export default async function EventsPage() {
               className="mb-5 text-[12.5px] font-bold uppercase tracking-[0.16em]"
               style={{ color: T.goldLight }}
             >
-              GESA Events
+              {brand.name} Events
             </div>
             <h1 className="f-serif m-0 mb-[18px] text-[58px] font-semibold leading-[1.05] tracking-[-0.015em] text-white max-[860px]:text-[38px]">
               Talks, outreach, competitions &amp; socials
@@ -46,7 +55,7 @@ export default async function EventsPage() {
               className="m-0 mb-8 text-lg leading-[1.6]"
               style={{ color: 'rgba(255,255,255,0.86)' }}
             >
-              Everything happening across UENR&#39;s engineering community — past, present, and
+              Everything happening across the {brand.name} community — past, present, and
               upcoming.
             </p>
             <div className="flex gap-7">

@@ -178,6 +178,12 @@ NEXT_PUBLIC_BACKEND_API_URL=http://localhost:3001/api
 # Google Cloud project *number* of the same project as GOOGLE_CLIENT_ID.
 NEXT_PUBLIC_GOOGLE_PICKER_API_KEY=<picker-api-key>
 NEXT_PUBLIC_GOOGLE_APP_ID=<google-cloud-project-number>
+
+# Optional. Some institutions publish member portraits at a predictable URL
+# keyed by reference number; point this at that directory and members without
+# an uploaded photo fall back to `<base>/<referenceNumber>.jpg`. Leave unset
+# for no fallback portrait. The image host is allow-listed automatically.
+NEXT_PUBLIC_MEMBER_PHOTO_BASE_URL=
 ```
 
 ### 3. Initialize the Database
@@ -204,6 +210,28 @@ cd ..
 > | `testpatron@example.com` | `TestPat1!` | `PATRON` — staff advisor with **no member record** (patrons aren't members; admin creates them via the Users page). Holds the whole permission catalog + appoints/removes executives, but none of the admin-only surface |
 > | `testexec@example.com` | `TestExec1!` | Executive — plain `MEMBER` holding a current **Treasurer** term (`payments.record`, `payments.view`, `reports.view`); end the term and the access disappears |
 > | `testmember@example.com` | `TestMem1!` | `MEMBER` — self-service only (own profile, payments, history) |
+
+### 3b. First-run configuration (per association)
+
+This app is white-label: one deployment serves one association, and its
+identity is configuration in the database rather than constants in the code.
+**Do this before showing the site to anyone**, because the packaged fallbacks
+are the original deployment's values (see
+`backend/src/settings/branding.ts` for why they are kept that way) — an
+unconfigured association renders someone else's name until it is.
+
+Sign in as an admin and work through:
+
+| Where | What to set |
+|---|---|
+| Settings → Association Info | Name (short + full), institution, logo, favicon, social share image, public site URL, tagline, description, contact email/phone/address, the colour palette, and the display/body font pairing |
+| Settings → Programmes | The programme/department picklist offered at registration. Leave it empty if your association doesn't classify members this way — the member forms switch to a free-text field |
+| Settings → Payment Methods | Paystack accounts and how bills settle |
+
+Everything else follows from those: the public site, the dashboard chrome,
+page metadata, `sitemap.xml`, receipt PDFs, and transactional emails all read
+the same catalog, so there is no second place to edit and no rebuild needed
+(the one exception is `NEXT_PUBLIC_*`, which is baked in at build time).
 
 ### 4. Start Development Servers
 From the root workspace directory, run:

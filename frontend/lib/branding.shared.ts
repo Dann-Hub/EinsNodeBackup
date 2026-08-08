@@ -5,10 +5,14 @@
  * the backend's SystemSetting rows rather than a tenant dimension. This module
  * is the single place the frontend reads it.
  *
- * The defaults below mirror `backend/src/settings/branding.ts` exactly. They
- * are what renders when the backend is unreachable or a field was never set,
- * so a new deployment looks complete before anyone opens the settings page —
- * the same degrade-to-placeholder contract `lib/public-api.ts` follows.
+ * The defaults below mirror `backend/src/settings/branding.ts` exactly — keep
+ * the two in step. They are what renders when the backend is unreachable or a
+ * field was never set, following the same degrade-to-placeholder contract as
+ * `lib/public-api.ts`.
+ *
+ * They are the original deployment's values on purpose (see the backend file
+ * for why), which means a new association renders them until it configures its
+ * own in Settings → Association Info.
  */
 
 export interface Branding {

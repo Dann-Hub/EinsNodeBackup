@@ -94,7 +94,7 @@ const menuItems: MenuItem[] = [
         visible: (u) => hasPermission(u, 'opportunities.manage', 'gallery.manage', 'spotlights.manage') || isAdmin(u),
     },
     {
-        // Rich-text bulletins/blog posts authored in the GESA Editor
+        // Rich-text bulletins/blog posts authored in the rich-text editor
         id: 'Blog', label: 'Blog', icon: <Newspaper size={18} />, href: '/dashboard/blog',
         visible: (u) => hasPermission(u, 'blog.manage'),
     },
@@ -124,6 +124,7 @@ const menuItems: MenuItem[] = [
         icon: <SettingsIcon />,
         subItems: [
             { id: 'Association Info', label: 'Association Info', href: '/dashboard/settings/association-info' },
+            { id: 'Programmes', label: 'Programmes', href: '/dashboard/settings/programmes' },
             { id: 'Payment Methods', label: 'Payment Methods', href: '/dashboard/settings/payment-methods' },
         ],
         visible: isAdmin,

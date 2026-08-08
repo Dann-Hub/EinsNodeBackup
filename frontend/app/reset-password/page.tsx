@@ -4,6 +4,7 @@ import { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import AuthShell, { authField, authLabel, authLink, authPrimaryButton } from '@/components/AuthShell';
+import { useBranding } from '@/context/BrandingContext';
 
 // Serves two flows with the same token mechanism: password resets from
 // /forgot-password and staff-invite "set your password" links.
@@ -110,11 +111,12 @@ function ResetPasswordForm() {
 }
 
 export default function ResetPasswordPage() {
+    const brand = useBranding();
     const router = useRouter();
     return (
         <AuthShell active="login">
             <h2 className="font-display font-bold text-3xl tracking-[-0.5px] m-0 mb-1.5">Set your password</h2>
-            <p className="text-[15px] text-[#6b7488] m-0 mb-[30px]">Choose a password for your GESA portal account.</p>
+            <p className="text-[15px] text-[#6b7488] m-0 mb-[30px]">Choose a password for your {brand.name} portal account.</p>
 
             <Suspense fallback={<div className="text-sm text-[#6b7488]">Loading…</div>}>
                 <ResetPasswordForm />

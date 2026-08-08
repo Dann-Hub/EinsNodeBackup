@@ -34,7 +34,7 @@ import {
 // Shared options for the access_token cookie. SameSite is env-tunable:
 // 'none' is required while the frontend is served from a different site
 // than the API (the *.run.app setup), 'lax' once both live under one
-// registrable domain (gesauenr.com / api.gesauenr.com) — set
+// registrable domain (example.org / api.example.org) — set
 // COOKIE_SAMESITE=lax there so the cookie regains CSRF protection.
 // Browsers reject SameSite=None cookies without Secure, hence the ||.
 function accessTokenCookieOptions() {

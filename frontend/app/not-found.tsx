@@ -7,10 +7,10 @@ export default function NotFound() {
   return (
     <PublicShell>
       <div className="g-pad flex min-h-[60vh] flex-col items-center justify-center px-16 py-24 text-center">
-        <div className="mb-6 font-[family-name:var(--font-newsreader)] text-[15px] font-semibold uppercase tracking-[0.14em]" style={{ color: maroon }}>
+        <div className="mb-6 font-[family-name:var(--font-display-active)] text-[15px] font-semibold uppercase tracking-[0.14em]" style={{ color: maroon }}>
           404
         </div>
-        <h1 className="mb-4 font-[family-name:var(--font-newsreader)] text-[42px] font-medium leading-[1.1] tracking-[-0.015em] text-[oklch(18%_0.01_80)]">
+        <h1 className="mb-4 font-[family-name:var(--font-display-active)] text-[42px] font-medium leading-[1.1] tracking-[-0.015em] text-[oklch(18%_0.01_80)]">
           Page not found
         </h1>
         <p className="mb-9 max-w-[30em] text-lg leading-[1.6] text-[oklch(40%_0.01_80)]">

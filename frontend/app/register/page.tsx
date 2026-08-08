@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import AuthShell from '@/components/AuthShell';
 import { useAuth } from '@/context/AuthContext';
 import { validateIdentifier } from '@/utils/validators';
-import { PROGRAMMES, departmentForProgramme } from '@/utils/programmes';
+import { useProgrammes } from '@/utils/programmes';
 import { toast } from 'sonner';
 
 // Import FontAwesome components and icons
@@ -63,6 +63,7 @@ function RegisterForm() {
     useEffect(() => {
         if (!isAuthLoading && isAuthenticated) router.replace('/dashboard');
     }, [isAuthLoading, isAuthenticated, router]);
+    const { programmes, departmentForProgramme, isConfigured: hasProgrammes } = useProgrammes();
     const [step, setStep] = useState(1);
     const [loading, setLoading] = useState(false);
     const [isExistingMember, setIsExistingMember] = useState(false);
@@ -103,7 +104,11 @@ function RegisterForm() {
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
         if (name === 'programme') {
-            setFormData(prev => ({ ...prev, programme: value, department: departmentForProgramme(value) }));
+            // Department is derived from the picklist. When programmes are
+            // free text (none configured), there's nothing to derive from, so
+            // whatever the applicant typed into Department is left alone.
+            const derived = departmentForProgramme(value);
+            setFormData(prev => ({ ...prev, programme: value, department: derived || prev.department }));
             return;
         }
         setFormData(prev => ({ ...prev, [name]: value }));
@@ -470,19 +475,39 @@ function RegisterForm() {
                                 <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-ink-faint">
                                     <FontAwesomeIcon icon={faBook} className="w-4 h-4" />
                                 </span>
-                                <select
-                                    name="programme"
-                                    value={formData.programme || ''}
-                                    required
-                                    onChange={handleChange}
-                                    disabled={!!dbRecord?.programme}
-                                    className="w-full pl-10 pr-4 py-3 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)] disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
-                                >
-                                    <option value="" disabled>Select Programme</option>
-                                    {PROGRAMMES.map(p => (
-                                        <option key={p.programme} value={p.programme}>{p.programme}</option>
-                                    ))}
-                                </select>
+                                {/* Associations that don't keep a programme list get a
+                                    plain text field — an empty dropdown would be a
+                                    dead end on a form the applicant must complete. */}
+                                {hasProgrammes ? (
+                                    <select
+                                        name="programme"
+                                        value={formData.programme || ''}
+                                        required
+                                        onChange={handleChange}
+                                        disabled={!!dbRecord?.programme}
+                                        className="w-full pl-10 pr-4 py-3 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)] disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
+                                    >
+                                        <option value="" disabled>Select Programme</option>
+                                        {/* A member whose stored programme has since been
+                                            retired keeps it as a valid choice. */}
+                                        {formData.programme && !programmes.some(p => p.programme === formData.programme) && (
+                                            <option value={formData.programme}>{formData.programme}</option>
+                                        )}
+                                        {programmes.map(p => (
+                                            <option key={p.programme} value={p.programme}>{p.programme}</option>
+                                        ))}
+                                    </select>
+                                ) : (
+                                    <input
+                                        name="programme"
+                                        value={formData.programme || ''}
+                                        required
+                                        onChange={handleChange}
+                                        disabled={!!dbRecord?.programme}
+                                        placeholder="Your programme of study"
+                                        className="w-full pl-10 pr-4 py-3 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)] disabled:bg-panel-alt disabled:text-ink-faint disabled:cursor-not-allowed transition-all duration-200"
+                                    />
+                                )}
                             </div>
                         </div>
 
@@ -493,12 +518,19 @@ function RegisterForm() {
                                 <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-ink-faint">
                                     <FontAwesomeIcon icon={faBuilding} className="w-4 h-4" />
                                 </span>
+                                {/* Read-only while it can be derived from the picklist;
+                                    editable when there is no picklist to derive from. */}
                                 <input
                                     name="department"
                                     value={formData.department || ''}
-                                    disabled
-                                    placeholder="Auto-filled from Programme"
-                                    className="w-full pl-10 pr-4 py-3 bg-[#eef0f3] border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink-faint placeholder-ink-faint cursor-not-allowed transition-all duration-200"
+                                    onChange={handleChange}
+                                    disabled={hasProgrammes}
+                                    placeholder={hasProgrammes ? 'Auto-filled from Programme' : 'Your department'}
+                                    className={
+                                        hasProgrammes
+                                            ? 'w-full pl-10 pr-4 py-3 bg-[#eef0f3] border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink-faint placeholder-ink-faint cursor-not-allowed transition-all duration-200'
+                                            : 'w-full pl-10 pr-4 py-3 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] outline-none text-sm text-ink focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)] transition-all duration-200'
+                                    }
                                 />
                             </div>
                         </div>

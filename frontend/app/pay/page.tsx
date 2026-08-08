@@ -22,7 +22,7 @@ import type { Member, DuesConfig } from '@/types';
 import { logger } from '@/utils/logger';
 
 const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL;
-const serif = { fontFamily: 'var(--font-spectral), Georgia, serif' };
+const serif = { fontFamily: 'var(--font-display-active), Georgia, serif' };
 
 type Step = 'IDENTIFIER' | 'REGISTER' | 'BILLS' | 'AMOUNT';
 

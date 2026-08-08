@@ -23,7 +23,7 @@ export default function PortraitCard({
         sizes="(max-width: 860px) 50vw, 25vw"
       />
       <div className="mb-[7px] h-[3px] w-7 rounded-full" style={{ background: 'oklch(72% 0.13 85)' }} />
-      <div className="font-[family-name:var(--font-newsreader)] text-[19px] font-medium leading-[1.3] text-[oklch(18%_0.01_80)]">
+      <div className="font-[family-name:var(--font-display-active)] text-[19px] font-medium leading-[1.3] text-[oklch(18%_0.01_80)]">
         {name}
       </div>
       <div className="mt-[4px] text-[11.5px] font-semibold uppercase tracking-[0.1em]" style={{ color: maroon }}>

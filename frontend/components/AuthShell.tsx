@@ -6,7 +6,7 @@ import BrandLogo from '@/components/BrandLogo';
 import { useBranding } from '@/context/BrandingContext';
 
 // Split-screen shell for the auth flow (login/register/forgot/reset), from
-// the "GESA Auth" Claude Design mock: navy brand panel with hero + stats on
+// the "Auth" Claude Design mock: navy brand panel with hero + stats on
 // the left, light form panel with a Login/Register pill toggle on the right.
 // Mobile (the mock left it undesigned): a compact brand strip — logo, badge
 // and one-line tagline — above the form as a rounded sheet, so the brand

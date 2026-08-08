@@ -34,7 +34,7 @@ import {
   upcomingEvents,
 } from '@/lib/mock-content';
 import { getBranding } from '@/lib/branding';
-import GesaAtGlance from "@/components/GesaAtGlance";
+import AtAGlance from "@/components/AtAGlance";
 
 export const metadata = {
   alternates: { canonical: '/' },
@@ -125,7 +125,7 @@ export default async function Home() {
               className="g-hero-eyebrow mb-[22px] text-[12.5px] font-bold uppercase tracking-[0.14em]"
               style={{ color: T.maroon }}
             >
-              Ghana Engineering Students&#39; Association
+              {brand.fullName || brand.name}
             </p>
             <h1
               className="g-h1 f-serif mb-6 text-[58px] font-semibold leading-[1.04] tracking-[-0.015em]"
@@ -169,9 +169,9 @@ export default async function Home() {
       {/* PATRON */}
       <SpotlightSection spotlight={patron} reverse />
 
-      {/* GESA AT A GLANCE */}
+      {/* AT A GLANCE */}
       <Section id="glance" >
-        <GesaAtGlance />
+        <AtAGlance />
       </Section>
 
       {/* ANNOUNCEMENTS */}

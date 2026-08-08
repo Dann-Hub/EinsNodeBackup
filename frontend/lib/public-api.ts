@@ -280,7 +280,7 @@ function toPublicBlogPost(dto: BlogPostDto): PublicBlogPost {
     coverUrl: dto.coverImage,
     coverThumbUrl: dto.coverThumb ?? dto.coverImage,
     tag: dto.tag ?? 'Blog',
-    author: dto.author ?? 'GESA Editorial',
+    author: dto.author ?? 'Editorial',
     readMins: dto.readMins ?? 1,
     featured: dto.featured,
     date: dto.publishedAt
@@ -376,7 +376,7 @@ interface SpotlightDto {
 }
 
 const SPOTLIGHT_BADGES: Record<SpotlightDto['type'], string> = {
-  PATRON: 'GESA Patron',
+  PATRON: 'Patron',
   PERSONALITY: 'Personality of the Week',
 };
 

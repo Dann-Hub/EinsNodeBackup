@@ -4,6 +4,7 @@ import PublicShell from '@/components/PublicShell';
 import CollectionGallery from '@/components/CollectionGallery';
 import { galleryCollections } from '@/lib/mock-content';
 import { getGalleryCollection } from '@/lib/public-api';
+import { getBranding } from '@/lib/branding';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -18,8 +19,8 @@ async function loadCollection(slug: string) {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const collection = await loadCollection(slug);
-  const description = 'Photo collection from GESA-UENR events, outreach, and campus life.';
+  const [collection, brand] = await Promise.all([loadCollection(slug), getBranding()]);
+  const description = `Photo collection from ${brand.name} events, outreach, and community life.`;
   return {
     title: collection?.title ?? 'Gallery',
     description,

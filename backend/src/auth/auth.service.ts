@@ -13,6 +13,7 @@ import { OAuth2Client } from 'google-auth-library';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
+import { passwordResetEmail } from '../mail/templates';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import * as crypto from 'crypto';
@@ -395,13 +396,8 @@ export class AuthService {
 
     const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000';
     const resetUrl = `${frontendUrl}/reset-password?token=${resetToken}`;
-    const sent = await this.mail.send(
-      user.email,
-      'Reset your GESA-UENR password',
-      `<p>Hello${user.userName ? ` ${user.userName}` : ''},</p>
-       <p>We received a request to reset your GESA-UENR password. The link below is valid for 1 hour:</p>
-       <p><a href="${resetUrl}">Reset your password</a></p>
-       <p>If you didn't request this, you can safely ignore this email.</p>`,
+    const sent = await this.mail.sendBranded(user.email, (brand) =>
+      passwordResetEmail(brand, { userName: user.userName, resetUrl }),
     );
     if (!sent && process.env.NODE_ENV !== 'production') {
       // Dev convenience only — never log live reset links in production.

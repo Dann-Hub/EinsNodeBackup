@@ -1,38 +1,29 @@
-import { Public_Sans, Spectral } from 'next/font/google';
-import GesaNav from '@/components/GesaNav';
+import PublicNav from '@/components/PublicNav';
 import SiteFooter from '@/components/SiteFooter';
 import { T } from '@/lib/public-theme';
 
-const spectral = Spectral({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  style: ['normal', 'italic'],
-  variable: '--font-spectral',
-});
-
-const publicSans = Public_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-public-sans',
-});
-
-// Shared chrome for every public page: nav, footer, the Spectral/Public Sans
+// Shared chrome for every public page: nav, footer, the configured type
 // pairing, and the responsive overrides for the g-* layout classes.
+//
+// The families themselves come from the root layout, which resolves this
+// association's `brand.font.*` choice into --font-display-active and
+// --font-body-active (see lib/fonts.ts). This shell only decides which role
+// goes where.
 export default function PublicShell({ children }: { children: React.ReactNode }) {
   return (
     <div
-      className={`${spectral.variable} ${publicSans.variable} flex min-h-screen flex-col`}
+      className="flex min-h-screen flex-col"
       style={{
         background: T.bg,
         color: T.inkStrong,
-        fontFamily: 'var(--font-public-sans), system-ui, sans-serif',
+        fontFamily: 'var(--font-body-active), system-ui, sans-serif',
       }}
     >
-      <GesaNav />
+      <PublicNav />
       <main className="flex-1">{children}</main>
       <SiteFooter />
       <style>{`
-        .f-serif { font-family: var(--font-spectral), Georgia, serif; }
+        .f-serif { font-family: var(--font-display-active), Georgia, serif; }
         ::selection { background: ${T.maroon}; color: #fff; }
         @media (max-width: 860px) {
           .g-pad { padding-left: 22px !important; padding-right: 22px !important; }

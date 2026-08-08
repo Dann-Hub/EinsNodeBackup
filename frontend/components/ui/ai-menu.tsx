@@ -379,7 +379,7 @@ Continue writing AFTER <Block> ONLY ONE SENTENCE. DONT REPEAT THE TEXT.`
 </Document>
 Today is ${today}.
 
-Draft this week's GESA bulletin for members. Gather the facts first using the tools available — upcoming events, recent announcements, dues and bills, and the current executives — and write only from what they return.
+Draft this week's bulletin for members. Gather the facts first using the tools available — upcoming events, recent announcements, dues and bills, and the current executives — and write only from what they return.
 
 Use short markdown headings in this order, leaving out any section whose tool returns nothing:
 ## What's coming up
@@ -418,7 +418,7 @@ Rules:
             `<Document>
 {editor}
 </Document>
-Research the subject of <Document> and write a short, factual passage to follow it. Use the tools available: the association's own events, announcements, executives and dues for anything about GESA, and web search for outside facts. Prefer specifics — names, dates, figures — over generalities, and say so plainly if the facts are unclear. Output only the new passage — never repeat any text that already appears in <Document>.`
+Research the subject of <Document> and write a short, factual passage to follow it. Use the tools available: the association's own events, announcements, executives and dues for anything about the association itself, and web search for outside facts. Prefer specifics — names, dates, figures — over generalities, and say so plainly if the facts are unclear. Output only the new passage — never repeat any text that already appears in <Document>.`
           ),
         // Our own deep tier. @platejs/ai's union predates it, and the value is
         // only ever compared (never switched on), so widening it is safe: the

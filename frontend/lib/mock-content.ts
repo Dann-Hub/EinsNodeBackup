@@ -51,15 +51,15 @@ export const personality: Spotlight = {
 };
 
 export const patron: Spotlight = {
-  badge: 'GESA Patron',
+  badge: 'Patron',
   name: 'Ing. Prof. Emmanuel Kwasi Nyantakyi',
   nameSuffix: '(FGhIE)',
   title: 'Ag. Patron — Dean, School of Engineering',
   paragraphs: [
-    "A steady hand behind the association's growth, championing the standards, mentorship, and industry links that define engineering education at UENR.",
+    "A steady hand behind the association's growth, championing the standards, mentorship, and industry links that define its members' education.",
   ],
   messageParagraphs: [
-    'Dear members of the Ghana Engineering Students’ Association, it is a privilege to serve as your patron. Every academic year I watch this association turn ambition into competence — in the laboratory, on the field, and in the communities we serve around Sunyani.',
+    'Dear members, it is a privilege to serve as your patron. Every academic year I watch this association turn ambition into competence — in the classroom, on the field, and in the communities we serve.',
     'Engineering is, at its heart, a discipline of service. The bridges, grids, and systems you will one day design exist for people. I encourage you to carry that conviction through every course, every internship, and every project the association undertakes.',
     'To the executive body: lead with humility and account for every pesewa entrusted to you. To every member: pay your dues, attend the symposia, volunteer for outreach — the association returns what you invest in it, many times over.',
     'The School of Engineering stands behind you. My door remains open to any student who seeks guidance, and I look forward to another year of excellence together.',
@@ -109,13 +109,13 @@ export const upcomingEvents: EventItem[] = [
   {
     date: 'OCT 21',
     title: 'Annual General Meeting',
-    location: 'GESA Head Office, Accra',
+    location: 'Head Office',
     thumbnailUrl: unsplash('1431540015161-0bf868a2d407'),
   },
   {
     date: 'NOV 05',
     title: 'Industry Career Fair',
-    location: 'UENR Sunyani Campus',
+    location: 'Main Campus',
     thumbnailUrl: unsplash('1521737604893-d14cc237f11d'),
   },
 ];
@@ -124,14 +124,14 @@ export const recentEvents: EventItem[] = [
   {
     date: 'MAR 21',
     title: 'Engineering Week 2026',
-    location: 'UENR Campus, Sunyani',
+    location: 'Main Campus',
     thumbnailUrl: unsplash('1492684223066-81342ee5ff30'),
     status: 'Completed',
   },
   {
     date: 'FEB 27',
     title: 'STEM Outreach — Basic Schools',
-    location: 'Sunyani Municipality',
+    location: 'Surrounding community',
     thumbnailUrl: unsplash('1503676260728-1c00da094a0b'),
     status: 'Completed',
   },
@@ -191,7 +191,7 @@ export const allEvents: EventDetail[] = [
     date: 'October 21, 2026',
     excerpt: 'Reports, elections, and the direction of the association for the year ahead.',
     imageUrl: unsplash('1431540015161-0bf868a2d407'),
-    location: 'GESA Head Office, Accra',
+    location: 'Head Office',
   },
   {
     category: 'Symposium',
@@ -202,7 +202,7 @@ export const allEvents: EventDetail[] = [
     date: 'March 21, 2026',
     excerpt: 'Exhibitions, competitions, and talks from practicing engineers — the yearly highlight.',
     imageUrl: unsplash('1492684223066-81342ee5ff30'),
-    location: 'UENR Campus, Sunyani',
+    location: 'Main Campus',
   },
   {
     category: 'Outreach',
@@ -213,18 +213,18 @@ export const allEvents: EventDetail[] = [
     date: 'February 27, 2026',
     excerpt: "The heart behind the outreach — walking into classrooms across five schools this year.",
     imageUrl: unsplash('1503676260728-1c00da094a0b'),
-    location: 'Sunyani Municipality',
+    location: 'Surrounding community',
   },
   {
     category: 'Workshop',
     completed: true,
-    title: 'GESA Research & Innovation Day',
+    title: 'Research & Innovation Day',
     day: '28',
     mon: 'Feb',
     date: 'February 28, 2026',
     excerpt: "Unlock your research potential with hands-on AI & tools mastery. Empowering tomorrow's engineers.",
     imageUrl: unsplash('1522202176988-66273c2fd55f'),
-    location: 'Engineering Block, UENR',
+    location: 'Main Auditorium',
   },
   {
     category: 'Social',
@@ -240,13 +240,13 @@ export const allEvents: EventDetail[] = [
   {
     category: 'Summit',
     completed: true,
-    title: 'The GESA Leadership Summit',
+    title: 'The Leadership Summit',
     day: '06',
     mon: 'Feb',
     date: 'February 6, 2026',
     excerpt: 'The leadership conference & development workshop brought speakers and members together.',
     imageUrl: unsplash('1475721027785-f74eccf877e2'),
-    location: 'Conference Room B, UENR',
+    location: 'Conference Room B',
   },
   {
     category: 'Symposium',
@@ -338,7 +338,7 @@ export const blogPosts: BlogPost[] = [
       { type: 'h2', text: '5. Tell somebody' },
       {
         type: 'p',
-        text: 'A goal shared with a course mate, a study group, or a mentor gains a witness — and witnesses create accountability. GESA study groups exist for exactly this reason; use them.',
+        text: 'A goal shared with a course mate, a study group, or a mentor gains a witness — and witnesses create accountability. The association\u2019s study groups exist for exactly this reason; use them.',
       },
       {
         type: 'quote',
@@ -388,24 +388,24 @@ export const blogPosts: BlogPost[] = [
     ],
   },
   {
-    slug: 'empowering-future-leaders-with-gesa-uenr',
-    tag: 'About GESA',
-    title: 'Empowering Future Leaders with GESA-UENR',
+    slug: 'empowering-future-leaders',
+    tag: 'About the Association',
+    title: 'Empowering Future Leaders',
     excerpt:
       'What the association actually does behind the scenes — and how to get more out of your membership than a dues receipt.',
-    author: 'GESA Editorial',
+    author: 'Editorial',
     date: 'May 28, 2026',
     readMins: 4,
     coverUrl: unsplash('1522202176988-66273c2fd55f'),
     content: [
       {
         type: 'p',
-        text: 'Most members meet GESA twice a year: once when dues are collected and once during Engineering Week. But the association runs all year — and the students who engage with it graduate with far more than a certificate.',
+        text: 'Most members meet the association twice a year: once when dues are collected and once at the annual week. But it runs all year — and the members who engage with it leave with far more than a certificate.',
       },
       { type: 'h2', text: 'More than dues and events' },
       {
         type: 'p',
-        text: 'GESA-UENR negotiates industrial visits, maintains a past-questions bank, runs tutorial groups for the hardest courses, and connects members to alumni working across energy, construction, and technology. Every one of these is free to paid-up members.',
+        text: 'The association negotiates industry visits, maintains a resource bank, runs tutorial groups for the hardest subjects, and connects members to alumni working across the field. Every one of these is free to paid-up members.',
       },
       { type: 'h2', text: 'Leadership is a training ground' },
       {
@@ -423,29 +423,29 @@ export const blogPosts: BlogPost[] = [
     ],
   },
   {
-    slug: 'the-ghana-engineering-students-association',
-    tag: 'About GESA',
-    title: "The Ghana Engineering Students' Association",
+    slug: 'about-the-association',
+    tag: 'About the Association',
+    title: 'About the Association',
     excerpt:
-      'A short history of GESA — where the association came from, what it stands for, and where the UENR chapter is heading.',
-    author: 'GESA Editorial',
+      'A short history — where the association came from, what it stands for, and where it is heading.',
+    author: 'Editorial',
     date: 'December 31, 2025',
     readMins: 3,
     coverUrl: unsplash('1523580494863-6f3031224c94'),
     content: [
       {
         type: 'p',
-        text: "The Ghana Engineering Students' Association exists to organize engineering students under one voice — for standards, for welfare, and for the professional pipeline that carries a student from the lecture hall to chartered practice.",
+        text: 'The association exists to organize its members under one voice — for standards, for welfare, and for the professional pipeline that carries someone from study into practice.',
       },
-      { type: 'h2', text: 'The UENR chapter' },
+      { type: 'h2', text: 'What we run' },
       {
         type: 'p',
-        text: 'At the University of Energy and Natural Resources, GESA represents every programme in the School of Engineering. The chapter runs Engineering Week, STEM outreach to basic schools in the Sunyani municipality, and a growing mentorship network of alumni.',
+        text: 'The association runs its annual week, outreach into the surrounding community, and a growing mentorship network of alumni — open to every programme it represents.',
       },
       { type: 'h2', text: 'What membership means' },
       {
         type: 'p',
-        text: 'Membership is the association’s only source of independence. Dues fund the tutorials, the outreach, the week — and membership records follow you: a paid-up history with GESA is recognized when you later register with the professional bodies.',
+        text: 'Membership is the association’s only source of independence. Dues fund the tutorials, the outreach, the week — and membership records follow you: a paid-up history is recognized when you later register with the professional bodies.',
       },
     ],
   },
@@ -507,7 +507,7 @@ blogPosts.push(
       { type: 'h2', text: 'Join one thing properly' },
       {
         type: 'p',
-        text: 'Not five things loosely — one thing properly. An association, a team, a fellowship. Depth beats breadth for friendships and for the skills that show up later on your CV. GESA is, naturally, our recommendation.',
+        text: 'Not five things loosely — one thing properly. An association, a team, a fellowship. Depth beats breadth for friendships and for the skills that show up later on your CV. This one is, naturally, our recommendation.',
       },
       { type: 'h2', text: 'Money: the boring rules work' },
       {

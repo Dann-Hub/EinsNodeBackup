@@ -6,9 +6,15 @@
  * dimension on the schema — nothing here changes the data model.
  *
  * Every field has a default, and the defaults are the GESA-UENR values the app
- * previously hardcoded. A fresh database therefore looks exactly like today's
- * site until an admin changes something, and a partially-configured one falls
- * back field by field rather than rendering blanks.
+ * previously hardcoded. That is deliberate and load-bearing: the original
+ * deployment has no `brand.*` rows at all, so neutering these defaults would
+ * rebrand a live site. A partially-configured database falls back field by
+ * field rather than rendering blanks.
+ *
+ * The consequence for a NEW association is that it inherits GESA-UENR's
+ * identity until someone fills in Settings → Association Info. Doing so is the
+ * documented first step of standing up a deployment (see the root README,
+ * "First-run configuration") — not something the app can infer.
  *
  * Stored as ordinary SystemSetting rows under the `brand.` prefix. Values are
  * strings because SystemSetting.value is a string; `type` tells the admin UI

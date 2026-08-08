@@ -10,8 +10,8 @@
 //   network, untouched.
 //
 // Bump VERSION whenever precached files change so old caches are dropped.
-const VERSION = 'v1';
-const STATIC_CACHE = `gesa-static-${VERSION}`;
+const VERSION = 'v2';
+const STATIC_CACHE = `app-static-${VERSION}`;
 const OFFLINE_URL = '/offline.html';
 const PRECACHE = [OFFLINE_URL, '/android-chrome-192x192.png'];
 

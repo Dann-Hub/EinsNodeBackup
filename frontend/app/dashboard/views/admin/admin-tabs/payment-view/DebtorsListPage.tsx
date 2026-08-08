@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, ComponentProps, useMemo } from
 import { toast } from 'sonner';
 import { Download, FileText, User, Loader2, AlertCircle, Calendar } from 'lucide-react';
 import { logger } from '@/utils/logger';
-import { PROGRAMMES, departmentForProgramme } from '@/utils/programmes';
+import { useProgrammes } from '@/utils/programmes';
 
 interface DebtorData {
     id: string;
@@ -56,13 +56,9 @@ const getProgrammeName = (p: unknown): string => {
     return '';
 };
 
-const DEPARTMENTS = Array.from(
-    new Set(
-        PROGRAMMES.map(p => (p as ProgrammeLike).department).filter(Boolean) as string[]
-    )
-);
-
 export default function DebtorsListPage() {
+    // Programmes/departments are association-configured (Settings → Programmes).
+    const { programmes: PROGRAMMES, departments: DEPARTMENTS, departmentForProgramme } = useProgrammes();
     const [debtors, setDebtors] = useState<DebtorData[]>([]);
     const [loading, setLoading] = useState(true); // Initial load state
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -101,7 +97,7 @@ export default function DebtorsListPage() {
             .filter(p => (p as ProgrammeLike).department === filters.department)
             .map(getProgrammeName)
             .filter(Boolean);
-    }, [filters.department]);
+    }, [filters.department, PROGRAMMES]);
 
     // 1. Fetch configs (payment types and academic years) first
     useEffect(() => {

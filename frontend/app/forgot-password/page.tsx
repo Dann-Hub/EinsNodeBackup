@@ -4,8 +4,10 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import AuthShell, { authField, authLabel, authLink, authPrimaryButton } from '@/components/AuthShell';
+import { useBranding } from '@/context/BrandingContext';
 
 export default function ForgotPasswordPage() {
+    const brand = useBranding();
     const router = useRouter();
     const [email, setEmail] = useState('');
     const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
@@ -45,7 +47,7 @@ export default function ForgotPasswordPage() {
                         {message || 'If an account exists, a reset link has been sent.'}
                     </p>
                     <div className="rounded-[10px] bg-emerald-50 border border-emerald-200 p-4 text-sm text-emerald-700 mb-[26px]">
-                        Look for an email from GESA-UENR (check spam too). The link is valid for 1 hour.
+                        Look for an email from {brand.name} (check spam too). The link is valid for 1 hour.
                     </div>
                     <button onClick={() => router.push('/login')} className={authPrimaryButton}>
                         Return to Login

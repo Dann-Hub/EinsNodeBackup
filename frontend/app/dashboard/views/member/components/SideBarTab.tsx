@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import Image from 'next/image';
+import BrandLogo from '@/components/BrandLogo';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useBranding } from '@/context/BrandingContext';
 import {
     LayoutDashboard, User, CreditCard, History, Settings, Menu, X
 } from 'lucide-react';
@@ -17,6 +18,7 @@ const navItems = [
 ];
 
 const Sidebar = () => {
+    const brand = useBranding();
     const [isOpen, setIsOpen] = useState(false);
     const pathname = usePathname();
 
@@ -49,9 +51,9 @@ const Sidebar = () => {
             >
                 <div className="flex items-center gap-3 px-6 py-6">
                     <span className="w-8 h-8 rounded-full bg-white overflow-hidden shrink-0">
-                        <Image src="/logo.png" alt="GESA-UENR crest" width={32} height={32} className="h-full w-full object-cover" />
+                        <BrandLogo src={brand.logoUrl} alt="" size={32} />
                     </span>
-                    <span className="font-display font-bold text-lg text-ink-inverse tracking-tight">GESA UENR</span>
+                    <span className="font-display font-bold text-lg text-ink-inverse tracking-tight">{brand.name}</span>
                     {/* Mobile Close Button inside Sidebar */}
                     <button
                         onClick={() => setIsOpen(false)}

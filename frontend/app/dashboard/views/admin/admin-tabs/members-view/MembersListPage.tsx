@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import { EyeIcon, PencilIcon, TrashIcon } from '../icons';
-import { PROGRAMMES, departmentForProgramme } from '@/utils/programmes';
+import { useProgrammes } from '@/utils/programmes';
 import * as XLSX from 'xlsx';
 
 // --- INTERFACES ---
@@ -56,10 +56,10 @@ interface MemberPaymentHistory {
     payments: MemberPayment[];
 }
 
-// Derived outside component to avoid redundant recalculations on renders
-const DEPARTMENTS = Array.from(new Set(PROGRAMMES.map(p => p.department).filter(Boolean) as string[]));
-
 export default function MembersListPage() {
+    // The programme picklist is association-configured (Settings → Programmes),
+    // so the department filter is derived from whatever this association set up.
+    const { programmes: PROGRAMMES, departments: DEPARTMENTS, departmentForProgramme, isConfigured: hasProgrammes } = useProgrammes();
     // --- CONSTANTS ---
     const INITIAL_FORM_STATE = {
         firstName: '', lastName: '', otherNames: '', gender: '', email: '', phone: '',
@@ -749,30 +749,43 @@ export default function MembersListPage() {
                                 <div>
                                     <label
                                         className="text-[10px] font-bold text-ink-faint uppercase tracking-wider">Programme</label>
-                                    <select
-                                        value={memberFormValues.programme}
-                                        onChange={(e) => setMemberFormValues({
-                                            ...memberFormValues,
-                                            programme: e.target.value,
-                                            department: departmentForProgramme(e.target.value) || memberFormValues.department
-                                        })}
-                                        className="w-full mt-1 p-2.5 bg-panel border border-line rounded-md outline-none text-sm focus:border-navy-900"
-                                    >
-                                        <option value="" disabled>Select Programme</option>
-                                        {memberFormValues.programme && !PROGRAMMES.some(p => p.programme === memberFormValues.programme) && (
-                                            <option value={memberFormValues.programme}>{memberFormValues.programme}</option>
-                                        )}
-                                        {PROGRAMMES.map(p => (
-                                            <option key={p.programme} value={p.programme}>{p.programme}</option>
-                                        ))}
-                                    </select>
+                                    {/* No configured picklist means free text — an empty
+                                        dropdown would make the field unfillable. */}
+                                    {hasProgrammes ? (
+                                        <select
+                                            value={memberFormValues.programme}
+                                            onChange={(e) => setMemberFormValues({
+                                                ...memberFormValues,
+                                                programme: e.target.value,
+                                                department: departmentForProgramme(e.target.value) || memberFormValues.department
+                                            })}
+                                            className="w-full mt-1 p-2.5 bg-panel border border-line rounded-md outline-none text-sm focus:border-navy-900"
+                                        >
+                                            <option value="" disabled>Select Programme</option>
+                                            {memberFormValues.programme && !PROGRAMMES.some(p => p.programme === memberFormValues.programme) && (
+                                                <option value={memberFormValues.programme}>{memberFormValues.programme}</option>
+                                            )}
+                                            {PROGRAMMES.map(p => (
+                                                <option key={p.programme} value={p.programme}>{p.programme}</option>
+                                            ))}
+                                        </select>
+                                    ) : (
+                                        <input type="text" value={memberFormValues.programme}
+                                               onChange={(e) => setMemberFormValues({ ...memberFormValues, programme: e.target.value })}
+                                               placeholder="Programme"
+                                               className="w-full mt-1 p-2.5 bg-panel border border-line rounded-md outline-none text-sm focus:border-navy-900"/>
+                                    )}
                                 </div>
                                 <div>
                                     <label
                                         className="text-[10px] font-bold text-ink-faint uppercase tracking-wider">Department</label>
-                                    <input type="text" value={memberFormValues.department} disabled
-                                           placeholder="Auto-filled from Programme"
-                                           className="w-full mt-1 p-2.5 bg-panel-alt border border-line rounded-md outline-none text-sm text-ink-faint cursor-not-allowed"/>
+                                    <input type="text" value={memberFormValues.department}
+                                           onChange={(e) => setMemberFormValues({ ...memberFormValues, department: e.target.value })}
+                                           disabled={hasProgrammes}
+                                           placeholder={hasProgrammes ? 'Auto-filled from Programme' : 'Department'}
+                                           className={hasProgrammes
+                                               ? 'w-full mt-1 p-2.5 bg-panel-alt border border-line rounded-md outline-none text-sm text-ink-faint cursor-not-allowed'
+                                               : 'w-full mt-1 p-2.5 bg-panel border border-line rounded-md outline-none text-sm focus:border-navy-900'}/>
                                 </div>
                             </div>
                             <div>

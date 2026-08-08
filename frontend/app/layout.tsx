@@ -1,6 +1,5 @@
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
-import { Inter, Space_Grotesk } from 'next/font/google';
 import {AuthProvider} from "@/context/AuthContext";
 import { BrandingProvider } from '@/context/BrandingContext';
 import { Toaster } from 'sonner';
@@ -8,14 +7,17 @@ import ServiceWorkerRegister from '@/components/ServiceWorkerRegister';
 import { config } from '@fortawesome/fontawesome-svg-core';
 import '@fortawesome/fontawesome-svg-core/styles.css';
 import { getBranding, brandingCssVariables } from '@/lib/branding';
-const inter = Inter({ subsets: ['latin'] });
-const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], variable: '--font-space-grotesk' });
+import { appShellFonts, resolveFonts } from '@/lib/fonts';
 
 config.autoAddCss = false;
 
-export const viewport: Viewport = {
-    themeColor: '#0e1729',
-};
+// The browser-chrome colour follows the dashboard chrome the association
+// configured, so an installed PWA matches its own palette rather than the
+// original navy.
+export async function generateViewport(): Promise<Viewport> {
+    const brand = await getBranding();
+    return { themeColor: brand.colors.dashboard };
+}
 
 // Every identity string comes from this association's branding, so a new
 // deployment only has to fill in the settings page — no code change and no
@@ -55,14 +57,16 @@ export async function generateMetadata(): Promise<Metadata> {
             icon: brand.faviconUrl,
             apple: brand.logoUrl,
         },
-        manifest: '/site.webmanifest',
+        // Generated from branding by app/manifest.ts, which Next serves here.
+        manifest: '/manifest.webmanifest',
         appleWebApp: {
             capable: true,
             title: brand.name,
             statusBarStyle: 'default',
         },
         other: {
-            'msapplication-TileColor': '#0e1729',
+            // Matches the dynamic themeColor in generateViewport().
+            'msapplication-TileColor': brand.colors.dashboard,
         },
     };
 }
@@ -81,6 +85,10 @@ export default async function RootLayout({
     children: React.ReactNode;
 }) {
     const brand = await getBranding();
+    // Resolved here rather than in PublicShell so that --font-display-active
+    // and --font-body-active exist on every page — /pay, /verify and the auth
+    // pages render the editorial type outside the public shell.
+    const fonts = resolveFonts(brand.fonts.display, brand.fonts.body);
 
     return (
         <html lang="en">
@@ -91,7 +99,10 @@ export default async function RootLayout({
             whole app without touching a component. Values are hex-validated
             server-side before they reach this tag. */}
         <style dangerouslySetInnerHTML={{ __html: brandingCssVariables(brand) }} />
-        <body className={`${inter.className} ${spaceGrotesk.variable} flex min-h-screen flex-col bg-gray-50`}>
+        <body
+            className={`${appShellFonts.className} ${fonts.className} flex min-h-screen flex-col bg-gray-50`}
+            style={fonts.style}
+        >
         {/* Wrap everything inside the body with the AuthProvider */}
         <BrandingProvider branding={brand}>
         <AuthProvider>

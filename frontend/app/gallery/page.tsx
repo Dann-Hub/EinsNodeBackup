@@ -3,15 +3,23 @@ import GalleryAlbums from '@/components/GalleryAlbums';
 import { galleryCollections as mockCollections } from '@/lib/mock-content';
 import { getGalleryCollections } from '@/lib/public-api';
 import { T } from '@/lib/public-theme';
+import { getBranding } from '@/lib/branding';
+import type { Metadata } from 'next';
 
-export const metadata = {
-  title: 'Gallery',
-  description: 'Photo collections from GESA-UENR events, outreach, and campus life.',
-  alternates: { canonical: '/gallery' },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const brand = await getBranding();
+  return {
+    title: 'Gallery',
+    description: `Photo collections from ${brand.name} events, outreach, and community life.`,
+    alternates: { canonical: '/gallery' },
+  };
+}
 
 export default async function GalleryPage() {
-  const apiCollections = await getGalleryCollections();
+  const [apiCollections, brand] = await Promise.all([
+    getGalleryCollections(),
+    getBranding(),
+  ]);
   const galleryCollections = apiCollections.length > 0 ? apiCollections : mockCollections;
 
   return (
@@ -23,7 +31,7 @@ export default async function GalleryPage() {
             className="mb-5 text-[12.5px] font-bold uppercase tracking-[0.14em]"
             style={{ color: T.maroon }}
           >
-            GESA-UENR
+            {brand.name}
           </div>
           <h1
             className="f-serif m-0 mb-5 text-[56px] font-semibold leading-[1.05] tracking-[-0.015em] max-[860px]:text-[36px]"

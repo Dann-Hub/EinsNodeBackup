@@ -9,6 +9,7 @@ import { blogPostsAsPublic } from '@/lib/mock-content';
 import type { PublicBlogPost } from '@/lib/mock-content';
 import { getBlogPost, getBlogPosts } from '@/lib/public-api';
 import { T } from '@/lib/public-theme';
+import { getBranding } from '@/lib/branding';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -43,7 +44,7 @@ export default async function BlogPostPage({ params }: PageProps) {
   const post = await loadPost(slug);
   if (!post) notFound();
 
-  const apiPosts = await getBlogPosts();
+  const [apiPosts, brand] = await Promise.all([getBlogPosts(), getBranding()]);
   const allPosts = apiPosts.length > 0 ? apiPosts : blogPostsAsPublic;
   const popular = allPosts.filter((p) => p.slug !== slug).slice(0, 3);
 
@@ -107,7 +108,7 @@ export default async function BlogPostPage({ params }: PageProps) {
                   {post.author}
                 </div>
                 <div className="text-[13.5px]" style={{ color: T.fainter }}>
-                  GESA Contributor · {post.date}
+                  {brand.name} Contributor · {post.date}
                 </div>
               </div>
             </div>

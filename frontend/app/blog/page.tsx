@@ -6,13 +6,17 @@ import { Section, SectionHeading } from '@/components/SectionShell';
 import { blogPostsAsPublic } from '@/lib/mock-content';
 import { getBlogPosts } from '@/lib/public-api';
 import { T } from '@/lib/public-theme';
+import { getBranding } from '@/lib/branding';
+import type { Metadata } from 'next';
 
-export const metadata = {
-  title: 'Blog',
-  description:
-    'Insights, innovations, and student experiences from the heart of UENR’s engineering community.',
-  alternates: { canonical: '/blog' },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const brand = await getBranding();
+  return {
+    title: 'Blog',
+    description: `Insights, innovations, and member experiences from the heart of the ${brand.name} community.`,
+    alternates: { canonical: '/blog' },
+  };
+}
 
 const heroImage =
   'https://images.unsplash.com/photo-1540575467063-178a50c2df87?q=80&w=2200&auto=format&fit=crop';
@@ -20,7 +24,7 @@ const heroImage =
 export default async function BlogPage() {
   // Live posts when the backend has them, mock fallback otherwise. The hero
   // is the admin-flagged featured post, falling back to the latest.
-  const apiPosts = await getBlogPosts();
+  const [apiPosts, brand] = await Promise.all([getBlogPosts(), getBranding()]);
   const posts = apiPosts.length > 0 ? apiPosts : blogPostsAsPublic;
   const featured = posts.find((p) => p.featured) ?? posts[0];
   const rest = posts.filter((p) => p.slug !== featured.slug);
@@ -42,7 +46,7 @@ export default async function BlogPage() {
             className="mb-[22px] text-[12.5px] font-bold uppercase tracking-[0.16em]"
             style={{ color: T.goldLight }}
           >
-            GESA Blog
+            {brand.name} Blog
           </div>
           <h1 className="f-serif m-0 mb-5 text-[60px] font-semibold leading-[1.04] tracking-[-0.015em] text-white max-[860px]:text-[38px]">
             Explore our <span style={{ color: T.goldLight }}>latest</span> blog posts
@@ -51,7 +55,7 @@ export default async function BlogPage() {
             className="mx-auto my-0 max-w-[34em] text-lg leading-[1.6]"
             style={{ color: 'rgba(255,255,255,0.86)' }}
           >
-            Insights, innovations, and student experiences from the heart of UENR&#39;s engineering
+            Insights, innovations, and member experiences from the heart of the {brand.name}{' '}
             community.
           </p>
         </div>

@@ -63,15 +63,15 @@ export interface ArchivedExecutive {
 }
 
 export const heroSlides: HeroSlide[] = [
-  { url: null, caption: '[ photo: engineering week 2026 ]' },
-  { url: null, caption: '[ photo: stem outreach at basic schools ]' },
+  { url: null, caption: '[ photo: annual week 2026 ]' },
+  { url: null, caption: '[ photo: community outreach ]' },
 ];
 
 export const featureCards: FeatureCard[] = [
   {
     icon: 'users',
     title: 'A growing community',
-    blurb: 'Engineering students across every programme and level, organized under one association.',
+    blurb: 'Members across every programme and level, organized under one association.',
   },
   {
     icon: 'graduation',
@@ -80,26 +80,26 @@ export const featureCards: FeatureCard[] = [
   },
   {
     icon: 'lightbulb',
-    title: 'Engineering Week',
-    blurb: 'A yearly highlight of exhibitions, competitions, and talks from practicing engineers.',
+    title: 'Annual Week',
+    blurb: 'A yearly highlight of exhibitions, competitions, and talks from practitioners in the field.',
   },
   {
     icon: 'zap',
     title: 'Alumni network',
-    blurb: 'Graduates in energy, construction, and tech who open doors for the next generation.',
+    blurb: 'Graduates across the field who open doors for the next generation.',
   },
 ];
 
 export const opportunities: Opportunity[] = [
   {
     category: 'Scholarship',
-    title: 'GNPC Foundation Scholarship',
-    blurb: 'Full tuition support for continuing engineering students with strong academic standing.',
+    title: 'Foundation Scholarship',
+    blurb: 'Full tuition support for continuing members with strong academic standing.',
     deadline: 'Aug 30, 2026',
   },
   {
     category: 'Internship',
-    title: 'VRA Engineering Internship',
+    title: 'Vacation Internship',
     blurb: 'Eight-week vacation placement across generation and transmission sites.',
     deadline: 'Sep 15, 2026',
   },
@@ -124,18 +124,18 @@ export const opportunities: Opportunity[] = [
   {
     category: 'Scholarship',
     title: 'KGL Foundation STEM Grant',
-    blurb: 'Support for student-led engineering projects with community impact.',
+    blurb: 'Support for member-led projects with community impact.',
     deadline: 'Dec 01, 2026',
   },
 ];
 
 export const patron: Spotlight = {
-  badge: 'GESA Patron',
+  badge: 'Patron',
   name: 'Prof. Yaw Boateng',
-  title: 'Patron, GESA-UENR — School of Engineering',
+  title: 'Patron',
   paragraphs: [
-    'Prof. Boateng has guided the association for over a decade, championing student research and industry placement across the School of Engineering.',
-    'He serves on national engineering boards and mentors the executive body through every academic year.',
+    'Prof. Boateng has guided the association for over a decade, championing member research and industry placement.',
+    'He serves on national professional boards and mentors the executive body through every academic year.',
   ],
   photoUrl: null,
 };
@@ -143,9 +143,9 @@ export const patron: Spotlight = {
 export const personality: Spotlight = {
   badge: 'Personality of the Week',
   name: 'Abena Serwaa',
-  title: 'BSc. Computer Engineering — Level 300',
+  title: 'Level 300',
   paragraphs: [
-    'Abena led the winning team at this year’s project expo with a low-cost water quality monitor, and volunteers as a peer tutor for circuit theory.',
+    'Abena led the winning team at this year’s project expo with a low-cost water quality monitor, and volunteers as a peer tutor.',
   ],
   photoUrl: null,
 };
@@ -155,15 +155,15 @@ export const personality: Spotlight = {
 export const recentEvents = [
   {
     date: 'MAR 21',
-    title: 'Engineering Week 2026',
-    location: 'UENR Campus, Sunyani',
+    title: 'Annual Week 2026',
+    location: 'Main Campus',
     thumbnailUrl: null,
     status: 'Completed',
   },
   {
     date: 'FEB 27',
-    title: 'STEM Outreach — Basic Schools',
-    location: 'Sunyani Municipality',
+    title: 'Community Outreach',
+    location: 'Surrounding community',
     thumbnailUrl: null,
     status: 'Completed',
   },
@@ -185,8 +185,8 @@ const demoPhoto = (id: string, caption = '') => ({
 
 export const demoGalleryCollections: GalleryCollection[] = [
   {
-    title: 'GESA Launching',
-    slug: 'gesa-launching',
+    title: 'Association Launch',
+    slug: 'association-launch',
     eventDate: '2026-07-15',
     coverImageUrl:
       'https://images.unsplash.com/photo-1465146344425-f00d5f5c8f07?q=80&w=1600&auto=format&fit=crop',
@@ -218,7 +218,7 @@ export const demoGalleryCollections: GalleryCollection[] = [
 ];
 
 export const galleryItems: GalleryItem[] = [
-  { caption: '[ photo: engineering week ]', hue: 20 },
+  { caption: '[ photo: annual week ]', hue: 20 },
   { caption: '[ photo: project expo ]', hue: 85 },
   { caption: '[ photo: stem outreach ]', hue: 150 },
   { caption: '[ photo: dinner night ]', hue: 20 },
@@ -254,9 +254,9 @@ export const pastExecutives: Record<string, ArchivedExecutive[]> = {
 // Fallback list for the announcements page while the database is empty.
 export const dummyAnnouncements = [
   { date: 'JUL 08, 2026', text: 'Dues payment portal for the 2026/2027 academic year opens August 1st.' },
-  { date: 'JUN 24, 2026', text: 'Engineering Week planning committee — volunteer sign-ups are now open.' },
+  { date: 'JUN 24, 2026', text: 'Annual Week planning committee — volunteer sign-ups are now open.' },
   { date: 'JUN 10, 2026', text: 'New executive administration sworn in for the 2026/2027 academic year.' },
   { date: 'MAY 28, 2026', text: 'Project expo submissions close June 20th. Submit your abstracts early.' },
-  { date: 'MAY 12, 2026', text: 'GESA study rooms now open till 10pm during the examination period.' },
+  { date: 'MAY 12, 2026', text: 'Study rooms now open till 10pm during the examination period.' },
   { date: 'APR 30, 2026', text: 'Congratulations to our hackathon team for placing 2nd nationally.' },
 ];

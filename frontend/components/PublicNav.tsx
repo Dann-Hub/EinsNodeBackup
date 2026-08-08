@@ -18,7 +18,7 @@ const navLinks = [
   { href: '/executives', label: 'Executives' },
 ];
 
-export default function GesaNav() {
+export default function PublicNav() {
   const brand = useBranding();
   const [open, setOpen] = useState(false);
   const pathname = usePathname();

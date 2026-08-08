@@ -4,11 +4,17 @@ import { T } from '@/lib/public-theme';
 import { getSpotlights } from '@/lib/public-api';
 import { patron as mockPatron } from '@/lib/mock-content';
 
-export const metadata = {
-  title: "Patron's Message",
-  description: 'A message from the patron of the Ghana Engineering Students’ Association, UENR.',
-  alternates: { canonical: '/patrons-message' },
-};
+import { getBranding } from '@/lib/branding';
+import type { Metadata } from 'next';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const brand = await getBranding();
+  return {
+    title: "Patron's Message",
+    description: `A message from the patron of ${brand.fullName || brand.name}.`,
+    alternates: { canonical: '/patrons-message' },
+  };
+}
 
 export default async function PatronsMessagePage() {
   // Live patron spotlight with the full message; mock fallback while the

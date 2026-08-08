@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * GesaEditor — GESA Editor body surface, powered by the full Plate editor-ai
+ * EditorPanel — the rich-text body surface, powered by the full Plate editor-ai
  * block (npx shadcn add @plate/editor-ai).
  *
  * A full-bleed writing surface with a navy status bar (word/char count); the
@@ -29,21 +29,22 @@ import { ListStyleType } from '@platejs/list';
 import { EditorKit } from '@/components/editor/editor-kit';
 import { Editor, EditorContainer } from '@/components/ui/editor';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useBranding } from '@/context/BrandingContext';
 
-// ---- fonts + typography, scoped to .gesa-editor ------------------------------
+// ---- fonts + typography, scoped to .post-editor ------------------------------
 // The Plate node components handle layout/spacing; this only re-skins the
-// document typography to the GESA look (Newsreader headings, Manrope body).
+// document typography for long-form reading (Newsreader headings, Manrope body).
 const SCOPED_CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400&family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 
-.gesa-editor { font-family:'Manrope',sans-serif; }
-.gesa-editor [data-slate-editor] { font-family:'Manrope',sans-serif; color:oklch(34% 0.02 60); }
-.gesa-editor [data-slate-editor] h1,
-.gesa-editor [data-slate-editor] h2 { font-family:'Newsreader',serif; color:oklch(20% 0.02 60); }
-.gesa-editor [data-slate-editor] h3,
-.gesa-editor [data-slate-editor] h4 { color:oklch(24% 0.02 60); }
-.gesa-editor [data-slate-editor] blockquote { font-family:'Newsreader',serif; font-style:italic; border-left-color:oklch(58% 0.14 85); }
-.gesa-editor [data-slate-editor] ::selection { background:oklch(80% 0.09 85); }
+.post-editor { font-family:'Manrope',sans-serif; }
+.post-editor [data-slate-editor] { font-family:'Manrope',sans-serif; color:oklch(34% 0.02 60); }
+.post-editor [data-slate-editor] h1,
+.post-editor [data-slate-editor] h2 { font-family:'Newsreader',serif; color:oklch(20% 0.02 60); }
+.post-editor [data-slate-editor] h3,
+.post-editor [data-slate-editor] h4 { color:oklch(24% 0.02 60); }
+.post-editor [data-slate-editor] blockquote { font-family:'Newsreader',serif; font-style:italic; border-left-color:oklch(58% 0.14 85); }
+.post-editor [data-slate-editor] ::selection { background:oklch(80% 0.09 85); }
 `;
 
 // A blank document — the starting point for a new post.
@@ -52,7 +53,7 @@ export const EMPTY_DOC: Value = [{ type: KEYS.p, children: [{ text: '' }] }];
 // The mockup's seed bulletin, used as demo content when the editor is
 // rendered without an initialValue.
 const DEMO_VALUE: Value = [
-    { type: KEYS.h1, children: [{ text: 'GESA UENR — Weekly Bulletin' }] },
+    { type: KEYS.h1, children: [{ text: 'Weekly Bulletin' }] },
     {
         type: KEYS.p,
         children: [
@@ -101,7 +102,7 @@ function textOf(nodes: unknown[]): string {
     return out;
 }
 
-export interface GesaEditorProps {
+export interface EditorPanelProps {
     /** Initial Plate document. Read once at mount — remount via `key` to swap. */
     initialValue?: Value;
     /** Called with the live Plate document on every change (for persistence). */
@@ -110,7 +111,8 @@ export interface GesaEditorProps {
     fill?: boolean;
 }
 
-export default function EditorPanel({ initialValue, onChange: onDocChange, fill }: GesaEditorProps) {
+export default function EditorPanel({ initialValue, onChange: onDocChange, fill }: EditorPanelProps) {
+    const brand = useBranding();
     const startValue = useMemo(() => initialValue ?? DEMO_VALUE, [initialValue]);
     const seedText = useMemo(() => textOf(startValue).trim(), [startValue]);
 
@@ -136,7 +138,7 @@ export default function EditorPanel({ initialValue, onChange: onDocChange, fill 
     );
 
     return (
-        <div className={fill ? 'gesa-editor h-full overflow-hidden' : 'gesa-editor overflow-hidden rounded-lg border border-line shadow-sm'}>
+        <div className={fill ? 'post-editor h-full overflow-hidden' : 'post-editor overflow-hidden rounded-lg border border-line shadow-sm'}>
             <style>{SCOPED_CSS}</style>
 
             {/* The Plate UI components (drag handles, toolbars) require a
@@ -156,7 +158,7 @@ export default function EditorPanel({ initialValue, onChange: onDocChange, fill 
                     <div className="flex flex-shrink-0 items-center gap-5 px-5" style={{ height: 34, background: 'oklch(27% 0.08 258)', borderTop: '1px solid oklch(20% 0.05 258)', fontFamily: 'Manrope', fontSize: 11.5, color: 'oklch(72% 0.02 60)' }}>
                         <span>{wordCount} words</span>
                         <span>{charCount} characters</span>
-                        <span className="ml-auto" style={{ fontFamily: "'Space Grotesk',sans-serif", letterSpacing: '0.04em' }}>GESA UENR · Rich Text · Plate</span>
+                        <span className="ml-auto" style={{ fontFamily: "'Space Grotesk',sans-serif", letterSpacing: '0.04em' }}>{brand.name} · Rich Text · Plate</span>
                     </div>
                 </div>
             </Plate>

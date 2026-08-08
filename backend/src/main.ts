@@ -16,7 +16,7 @@ async function bootstrap() {
   const logger = new Logger('bootstrap');
 
   // Security. CORP must be cross-origin: the API serves images (gallery
-  // photos, member photos, receipt QR) that the gesauenr.com frontend embeds
+  // photos, member photos, receipt QR) that the frontend embeds
   // from its different origin — helmet's same-origin default makes browsers
   // block those responses. Data endpoints stay protected by CORS + cookies.
   app.use(

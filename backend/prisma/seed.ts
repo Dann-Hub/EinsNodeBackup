@@ -65,7 +65,8 @@ async function main() {
 
   // 1. Seed Positions with their default permission grants (from the
   // code-defined catalog in backend/src/auth/permissions.ts). Titles are
-  // GESA's actual vocabulary ("Organizer", "Women Commissioner") — the
+  // a student association's typical vocabulary ("Organizer", "Women
+  // Commissioner") — the
   // rights map onto them. Admin can still edit any position's permissions
   // afterwards; positions with no rights (e.g. "Member") are display-only.
   const positions: { title: string; permissions: string[] }[] = [
@@ -175,7 +176,7 @@ async function main() {
   // 3. Seed System Settings
   const settings = [
     { key: 'ASSOCIATION_NAME', value: 'EINS ASSOCIATION' },
-    { key: 'ADDRESS', value: 'Sunyani, Ghana' },
+    { key: 'ADDRESS', value: '' },
     { key: 'PHONE', value: '+233 XX XXX XXXX' },
     { key: 'EMAIL', value: 'info@eins.org' },
     { key: 'WEBSITE', value: 'www.eins.org' },
@@ -191,6 +192,27 @@ async function main() {
       where: { key: setting.key },
       update: { value: setting.value },
       create: { key: setting.key, value: setting.value },
+    });
+  }
+
+  // 3b. Seed a starter programme picklist (Settings → Programmes).
+  //
+  // Deliberately generic: this is association-specific vocabulary, so the
+  // point of these rows is to show an admin the shape of the list, not to
+  // ship one association's degrees to everybody. An association replaces
+  // them; one that doesn't classify members this way deletes them and the
+  // member forms fall back to a free-text field.
+  const programmes = [
+    { name: 'Programme A', department: 'Department 1' },
+    { name: 'Programme B', department: 'Department 1' },
+    { name: 'Programme C', department: 'Department 2' },
+  ];
+
+  for (const [index, programme] of programmes.entries()) {
+    await prisma.programme.upsert({
+      where: { name: programme.name },
+      update: {},
+      create: { ...programme, sortOrder: index },
     });
   }
 
@@ -227,7 +249,7 @@ async function main() {
     {
       title: 'Scholarship applications for the 2026/27 academic year now open',
       content:
-        'GESA is accepting scholarship applications for the 2026/27 academic year. Eligible students should apply through the portal.',
+        'The association is accepting scholarship applications for the 2026/27 academic year. Eligible members should apply through the portal.',
     },
   ];
 
@@ -256,12 +278,12 @@ async function main() {
     },
     {
       title: 'Annual General Meeting',
-      venue: 'GESA Head Office, Accra',
+      venue: 'Head Office',
       startDate: new Date('2026-10-21'),
     },
     {
       title: 'Industry Career Fair',
-      venue: 'UENR Sunyani Campus',
+      venue: 'Main Campus',
       startDate: new Date('2026-11-05'),
     },
   ];

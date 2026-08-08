@@ -22,7 +22,7 @@ export const PERMISSIONS = [
   'events.manage',
   // Public-site content: opportunities board, photo gallery, the
   // patron/personality spotlight blocks on the homepage, and rich-text
-  // bulletins/blog posts authored in the GESA Editor.
+  // bulletins/blog posts authored in the rich-text editor.
   'opportunities.manage',
   'gallery.manage',
   'spotlights.manage',

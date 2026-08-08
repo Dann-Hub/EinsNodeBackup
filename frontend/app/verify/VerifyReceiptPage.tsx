@@ -12,6 +12,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { useBranding } from '@/context/BrandingContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     ShieldCheck,
@@ -34,8 +35,8 @@ import { T } from '@/lib/public-theme';
 import { logger } from '@/utils/logger';
 
 const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL;
-const RECENT_KEY = 'gesa-verify-recent';
-const serif = { fontFamily: 'var(--font-spectral), Georgia, serif' };
+const RECENT_KEY = 'verify-recent';
+const serif = { fontFamily: 'var(--font-display-active), Georgia, serif' };
 
 interface VerificationResult {
     valid: boolean;
@@ -128,6 +129,7 @@ function receiptNoFromQr(text: string): string {
 }
 
 export default function VerifyReceiptPage() {
+    const brand = useBranding();
     const params = useParams();
     const rawParam = params?.receiptNo;
     const urlReceiptNo =
@@ -441,7 +443,7 @@ export default function VerifyReceiptPage() {
                     Verify a payment receipt
                 </h1>
                 <p className="m-0 mx-auto max-w-[36em] text-[15.5px] leading-[1.65]" style={{ color: T.muted }}>
-                    Confirm a receipt was genuinely issued by GESA-UENR — scan the QR code
+                    Confirm a receipt was genuinely issued by {brand.name} — scan the QR code
                     on the receipt, enter its number, or look up a member&#39;s index or
                     reference number to check their payment status on a bill.
                 </p>
@@ -971,12 +973,19 @@ export default function VerifyReceiptPage() {
                     >
                         <span className="font-mono font-semibold">{checkedNo}</span> is not in
                         our records. Double-check the number for typos (0 vs O, 1 vs I) and
-                        try again — if it still fails, the receipt was not issued by
-                        GESA-UENR. Report suspicious receipts to{' '}
-                        <a href="mailto:info@gesauenr.com" className="underline">
-                            info@gesauenr.com
-                        </a>
-                        .
+                        try again — if it still fails, the receipt was not issued by{' '}
+                        {brand.name}.
+                        {/* Only offered when the association has published a contact
+                            address; otherwise there is nowhere to report to. */}
+                        {brand.email && (
+                            <>
+                                {' '}Report suspicious receipts to{' '}
+                                <a href={`mailto:${brand.email}`} className="underline">
+                                    {brand.email}
+                                </a>
+                                .
+                            </>
+                        )}
                     </ResultNotice>
                 )}
 
@@ -1044,17 +1053,26 @@ function ResultFooter({
     onReset: () => void;
     extra?: React.ReactNode;
 }) {
+    const brand = useBranding();
     return (
         <div
             className="flex flex-wrap items-center justify-between gap-3 border-t px-7 py-4 max-[860px]:px-5"
             style={{ borderColor: T.lineSoft }}
         >
             <span className="text-[12.5px] leading-[1.5]" style={{ color: T.fainter }}>
-                If any detail looks wrong, contact{' '}
-                <a href="mailto:info@gesauenr.com" className="underline">
-                    info@gesauenr.com
-                </a>
-                .
+                {/* Without a configured contact address there is nobody to name,
+                    so the line degrades to advice rather than a dead mailto. */}
+                {brand.email ? (
+                    <>
+                        If any detail looks wrong, contact{' '}
+                        <a href={`mailto:${brand.email}`} className="underline">
+                            {brand.email}
+                        </a>
+                        .
+                    </>
+                ) : (
+                    <>If any detail looks wrong, contact {brand.name}.</>
+                )}
             </span>
             <div className="flex items-center gap-4">
                 {extra}

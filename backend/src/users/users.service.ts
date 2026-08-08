@@ -12,6 +12,7 @@ import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { MailService } from '../mail/mail.service';
+import { accountInviteEmail } from '../mail/templates';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserQueryDto } from './dto/user-query.dto';
@@ -148,14 +149,8 @@ export class UsersService {
     if (invite) {
       const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000';
       const inviteUrl = `${frontendUrl}/reset-password?token=${invite.token}`;
-      inviteSent = await this.mail.send(
-        user.email,
-        'You have been invited to the GESA-UENR portal',
-        `<p>Hello ${dto.userName},</p>
-         <p>An administrator created a <strong>${role}</strong> account for you on the GESA-UENR portal.</p>
-         <p>Set your password using the link below (valid for 7 days):</p>
-         <p><a href="${inviteUrl}">Set your password</a></p>
-         <p>If you weren't expecting this, you can ignore this email.</p>`,
+      inviteSent = await this.mail.sendBranded(user.email, (brand) =>
+        accountInviteEmail(brand, { userName: dto.userName, role, inviteUrl }),
       );
       if (!inviteSent && process.env.NODE_ENV !== 'production') {
         // Dev convenience only — never log live invite links in production.

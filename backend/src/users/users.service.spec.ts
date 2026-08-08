@@ -5,6 +5,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { MailService } from '../mail/mail.service';
 
+// Mirrors MailService.sendBranded: renders the template against a stub
+// catalog and hands the result to send(), so assertions on send() still see
+// [to, subject, html] and templates get exercised rather than stubbed out.
+const BRAND_STUB = {
+  'brand.name': 'Test Association',
+  'brand.siteUrl': 'https://test.example',
+};
+
 describe('UsersService', () => {
   let service: UsersService;
   let prisma: {
@@ -19,7 +27,7 @@ describe('UsersService', () => {
     };
   };
   let auditLogs: { createLog: jest.Mock };
-  let mail: { send: jest.Mock };
+  let mail: { send: jest.Mock; sendBranded: jest.Mock };
 
   const activeUser: ActiveUser = { id: 'admin-1', email: 'admin@example.com' };
   const req = { headers: {}, socket: {} } as unknown as Request;
@@ -37,7 +45,21 @@ describe('UsersService', () => {
       },
     };
     auditLogs = { createLog: jest.fn().mockResolvedValue(undefined) };
-    mail = { send: jest.fn().mockResolvedValue(true) };
+    mail = {
+      send: jest.fn().mockResolvedValue(true),
+      sendBranded: jest.fn(
+        (
+          to: string,
+          build: (b: Record<string, string>) => {
+            subject: string;
+            html: string;
+          },
+        ) => {
+          const { subject, html } = build(BRAND_STUB);
+          return mail.send(to, subject, html);
+        },
+      ),
+    };
     service = new UsersService(
       prisma as unknown as PrismaService,
       auditLogs as unknown as AuditLogsService,

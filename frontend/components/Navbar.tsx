@@ -1,13 +1,15 @@
 'use client';
 
 import React, { useState } from 'react';
-import Image from 'next/image';
+import BrandLogo from '@/components/BrandLogo';
 import { useAuth } from '@/context/AuthContext';
+import { useBranding } from '@/context/BrandingContext';
 import { useRouter } from 'next/navigation';
 import { User, Settings, LogOut, ChevronDown } from 'lucide-react';
 
 export default function Navbar() {
     const { user, logout } = useAuth();
+    const brand = useBranding();
     const router = useRouter();
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const name = user?.name || user?.email || 'User'
@@ -30,15 +32,14 @@ export default function Navbar() {
                     {/* Logo / Brand */}
                     <div className="flex items-center cursor-pointer gap-3" onClick={() => router.push('/dashboard')}>
                         {/* Render the Image logo here */}
-                        <Image
-                            src="/logo.png"
-                            alt="GEsa Logo"
-                            width={32}
-                            height={32}
+                        <BrandLogo
+                            src={brand.logoUrl}
+                            alt=""
+                            size={32}
                             className="rounded-md object-contain"
                         />
                         <span className="text-xl font-black tracking-tight text-slate-900">
-                            GESA UENR
+                            {brand.name}
                         </span>
                     </div>
 

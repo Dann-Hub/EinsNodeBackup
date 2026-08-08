@@ -3,12 +3,17 @@ import ExecutivesBrowser from '@/components/ExecutivesBrowser';
 import { executivesByYear as mockExecutivesByYear } from '@/lib/mock-content';
 import type { ArchivedExecutive } from '@/lib/mock-content';
 import { getExecutivesByYear, getExecutiveYears } from '@/lib/public-api';
+import { getBranding } from '@/lib/branding';
+import type { Metadata } from 'next';
 
-export const metadata = {
-  title: 'Executives',
-  description: 'Meet the executive body of the Ghana Engineering Students’ Association, past and present.',
-  alternates: { canonical: '/executives' },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const brand = await getBranding();
+  return {
+    title: 'Executives',
+    description: `Meet the executive body of ${brand.fullName || brand.name}, past and present.`,
+    alternates: { canonical: '/executives' },
+  };
+}
 
 export default async function ExecutivesPage() {
   // Live rosters keyed by academic session (active year first); mock fallback

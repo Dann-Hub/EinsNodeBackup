@@ -31,7 +31,7 @@ const API_BASE = `${process.env.NEXT_PUBLIC_BACKEND_API_URL}/spotlights`;
 
 const META: Record<SpotlightType, { heading: string; blurb: string; icon: React.ReactNode }> = {
     PATRON: {
-        heading: 'GESA Patron',
+        heading: 'Patron',
         blurb: 'The patron feature block on the homepage.',
         icon: <Star className="h-4 w-4" />,
     },
@@ -197,7 +197,7 @@ function SpotlightCard({
                         className="w-full bg-panel border border-line rounded-md px-4 py-3 focus:border-navy-900 transition-all outline-none text-sm font-medium"
                         placeholder={
                             type === 'PATRON'
-                                ? 'e.g. Patron, GESA-UENR — School of Engineering'
+                                ? 'e.g. Patron — School of Engineering'
                                 : 'e.g. BSc. Computer Engineering — Level 300'
                         }
                         value={form.title}

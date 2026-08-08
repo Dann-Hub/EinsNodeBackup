@@ -4,10 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0e1729" />
-    <title>Offline | GESA-UENR</title>
+    <title>Offline</title>
     <!-- Self-contained on purpose: this page is precached by the service worker
          and shown when navigation fails, so it must not depend on any
-         build-hashed CSS/JS chunks. -->
+         build-hashed CSS/JS chunks. That also means it cannot read the
+         branding catalog, so it names no association and uses the icon file
+         each deployment replaces. -->
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
@@ -40,7 +42,7 @@
 </head>
 <body>
 <main>
-    <img src="/android-chrome-192x192.png" alt="GESA-UENR logo" />
+    <img src="/android-chrome-192x192.png" alt="" />
     <h1>You&rsquo;re offline</h1>
     <p>This page needs an internet connection. Check your network and try again.</p>
     <button onclick="location.reload()">Retry</button>

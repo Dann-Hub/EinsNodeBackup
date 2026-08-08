@@ -19,7 +19,7 @@ export default function BlogContent({ content }: { content: Value }) {
           headings/quotes, gold rule on blockquotes, comfortable spacing. */}
       <style>{`
         .blog-content h1, .blog-content h2, .blog-content h3 {
-          font-family: var(--font-spectral), Georgia, serif;
+          font-family: var(--font-display-active), Georgia, serif;
           font-weight: 600;
           color: #211B15;
           line-height: 1.2;
@@ -30,7 +30,7 @@ export default function BlogContent({ content }: { content: Value }) {
         .blog-content h3 { font-size: 23px; }
         .blog-content p { margin: 0 0 26px; }
         .blog-content blockquote {
-          font-family: var(--font-spectral), Georgia, serif;
+          font-family: var(--font-display-active), Georgia, serif;
           font-size: 20px;
           font-style: italic;
           line-height: 1.5;

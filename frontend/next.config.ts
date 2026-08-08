@@ -1,6 +1,31 @@
 import type { NextConfig } from "next";
 import path from "path";
 
+/**
+ * Remote pattern for the optional fallback portrait service
+ * (NEXT_PUBLIC_MEMBER_PHOTO_BASE_URL — see utils/memberPhoto.ts).
+ *
+ * Derived from the configured URL rather than hardcoded, so each association
+ * points at its own institution's portrait directory — or none at all — with
+ * no edit to this file. An unparseable value is dropped rather than thrown on:
+ * a bad env var should not take the whole build down over an optional feature.
+ */
+function memberPhotoPattern() {
+    const raw = process.env.NEXT_PUBLIC_MEMBER_PHOTO_BASE_URL?.trim();
+    if (!raw) return [];
+    try {
+        const url = new URL(raw);
+        return [{
+            protocol: url.protocol.replace(':', '') as 'http' | 'https',
+            hostname: url.hostname,
+            pathname: `${url.pathname.replace(/\/$/, '')}/**`,
+        }];
+    } catch {
+        console.warn(`Ignoring invalid NEXT_PUBLIC_MEMBER_PHOTO_BASE_URL: ${raw}`);
+        return [];
+    }
+}
+
 const nextConfig: NextConfig = {
     output: 'standalone',
     // Dev-only: allow accessing the dev server from other devices on the LAN
@@ -43,13 +68,7 @@ const nextConfig: NextConfig = {
                 hostname: 'images.unsplash.com',
                 pathname: '/**',
             },
-            {
-                // Default member portraits come from the university SIS,
-                // addressed by reference number (see utils/memberPhoto.ts).
-                protocol: 'https',
-                hostname: 'sis.uenr.edu.gh',
-                pathname: '/Theacademictrackerqueue/Studentphotos/**',
-            },
+            ...memberPhotoPattern(),
         ],
     },
 };

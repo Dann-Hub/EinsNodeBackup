@@ -1,4 +1,5 @@
 import React from 'react';
+import { getBranding } from '@/lib/branding';
 import {
     Users,
     Award,
@@ -20,7 +21,7 @@ export interface GlanceItem {
     icon?: React.ReactNode;
 }
 
-interface GesaAtGlanceProps {
+interface AtAGlanceProps {
     items?: GlanceItem[];
 }
 
@@ -38,14 +39,15 @@ const DEFAULT_GLANCE_ITEMS: GlanceItem[] = [
     { label: 'Associations', value: '8', icon: <Network {...iconProps} /> },
 ];
 
-export default function GesaAtGlance({ items }: GesaAtGlanceProps) {
+export default async function AtAGlance({ items }: AtAGlanceProps) {
+    const brand = await getBranding();
     const displayItems = items && items.length > 0 ? items : DEFAULT_GLANCE_ITEMS;
 
     return (
         <>
             {/* The parent <Section> supplies the band, padding and g-section. */}
             <SectionHeading
-                title="GESA at a glance"
+                title={`${brand.name} at a glance`}
                 subtitle="The association in numbers."
             />
 

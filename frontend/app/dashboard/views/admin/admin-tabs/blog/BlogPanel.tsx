@@ -4,7 +4,7 @@
  * BlogPanel — management for rich-text bulletins/blog posts (/dashboard/blog).
  *
  * Mirrors the Site Content panels (list + stats + publish/hide + delete),
- * but the create/edit surface embeds the GESA Editor (Plate runtime) for the
+ * but the create/edit surface embeds the rich-text editor (Plate runtime) for the
  * post body. Posts are stored via the NestJS `blog` module; `content` is the
  * Plate document JSON. Visibility = the `published` flag (public /blog shows
  * published posts only).
@@ -18,7 +18,7 @@ import {
     Settings2, Tag as TagIcon, User, BookOpen,
 } from 'lucide-react';
 import { type Value, KEYS } from 'platejs';
-import GesaEditor, { EMPTY_DOC } from './EditorPanel';
+import PostEditor, { EMPTY_DOC } from './EditorPanel';
 
 interface BlogPost {
     id: string;
@@ -88,7 +88,7 @@ const fmtDate = (iso: string) =>
 const BLOG_TAGS = [
     'Study Skills',
     'Productivity',
-    'About GESA',
+    'About the Association',
     'Student Story',
     'Campus Life',
     'Opportunities',
@@ -323,7 +323,7 @@ function PostSettingsModal({
 // Unsaved work survives a page refresh: while editing, the draft is mirrored
 // to localStorage (cleared on save / back-to-list) and restored on mount.
 // Keyed per post so two tabs on two posts don't overwrite each other.
-const DRAFT_PREFIX = 'gesa-blog-draft';
+const DRAFT_PREFIX = 'blog-draft';
 const draftKey = (postId: string | null) => `${DRAFT_PREFIX}:${postId ?? 'new'}`;
 
 interface StoredDraft {
@@ -777,9 +777,9 @@ export default function BlogPanel() {
                     </div>
                 </div>
 
-                {/* the GESA editor fills the rest of the screen */}
+                {/* the rich-text editor fills the rest of the screen */}
                 <div className="min-h-0 flex-1">
-                    <GesaEditor
+                    <PostEditor
                         key={editorMount}
                         initialValue={docValue}
                         onChange={handleDocChange}
@@ -850,7 +850,7 @@ export default function BlogPanel() {
                     <Inbox className="h-10 w-10 text-ink-faint/40 mx-auto mb-4" />
                     <p className="text-ink-muted font-bold text-sm">No posts yet.</p>
                     <p className="text-ink-faint text-xs mt-1">
-                        Click “New Post” to write your first bulletin in the GESA Editor.
+                        Click “New Post” to write your first bulletin.
                     </p>
                 </div>
             ) : (

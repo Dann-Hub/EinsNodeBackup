@@ -867,7 +867,7 @@ export default function GalleryPanel() {
                                 required
                                 maxLength={120}
                                 className={inputClass}
-                                placeholder="e.g. GESA Launching"
+                                placeholder="e.g. Annual General Meeting"
                                 value={newTitle}
                                 onChange={(e) => setNewTitle(e.target.value)}
                             />

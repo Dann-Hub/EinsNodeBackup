@@ -55,7 +55,7 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
           {slide.url ? (
             <Image
               src={slide.url}
-              alt="GESA members at work"
+              alt=""
               fill
               sizes="(max-width: 860px) 100vw, 50vw"
               className="object-cover"

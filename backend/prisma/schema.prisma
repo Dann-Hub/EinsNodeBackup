@@ -306,6 +306,31 @@ model AuditLog {
   createdAt   DateTime @default(now())
 }
 
+/// The picklist of programmes (and their owning departments) offered to
+/// members at registration and in the admin member forms.
+///
+/// This is association-specific vocabulary — an engineering students' body and
+/// a professional institute share no list — so it is configuration rather than
+/// a hardcoded constant. Member.programme/department stay plain strings: this
+/// table drives the dropdowns, but a member imported from a spreadsheet with a
+/// programme that was later renamed or retired keeps the value they were given
+/// rather than losing it to a foreign key.
+model Programme {
+  id         String   @id @default(uuid())
+  name       String   @unique
+  department String?
+  /// Ascending; ties broken by name. Lets an association surface its most
+  /// common programmes first instead of being stuck with alphabetical order.
+  sortOrder  Int      @default(0)
+  /// Retired programmes stay for the historical members who hold them but
+  /// drop out of the dropdowns.
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([sortOrder, name])
+}
+
 model SystemSetting {
   id        String   @id @default(uuid())
   key       String   @unique
@@ -342,7 +367,7 @@ model Opportunity {
   updatedAt   DateTime            @updatedAt
 }
 
-// Rich-text bulletins/blog posts authored in the GESA Editor (Site Content).
+// Rich-text bulletins/blog posts authored in the rich-text editor (Site Content).
 // `content` is the Plate/Slate document as structured JSON (array of block
 // nodes) — rendered by the editor's read-only view, never as raw HTML.
 model BlogPost {

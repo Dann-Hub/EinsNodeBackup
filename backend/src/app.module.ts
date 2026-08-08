@@ -30,6 +30,7 @@ import { MembersModule } from './members/members.module';
 import { PaymentAccountsModule } from './payment-accounts/payment-accounts.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PositionsModule } from './positions/positions.module';
+import { ProgrammesModule } from './programmes/programmes.module';
 import { ReportsModule } from './reports/reports.module';
 import { SettingsModule } from './settings/settings.module';
 import { UsersModule } from './users/users.module';
@@ -71,6 +72,7 @@ import { ScheduleModule } from '@nestjs/schedule';
     PaymentAccountsModule,
     PaymentsModule,
     PositionsModule,
+    ProgrammesModule,
     ReportsModule,
     SettingsModule,
     UsersModule,

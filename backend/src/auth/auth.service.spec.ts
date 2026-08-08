@@ -14,6 +14,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { RegisterDto } from './dto/register.dto';
 
+// Mirrors MailService.sendBranded: renders the template against a stub
+// catalog and hands the result to send(), so assertions on send() still see
+// [to, subject, html] and templates get exercised rather than stubbed out.
+const BRAND_STUB = {
+  'brand.name': 'Test Association',
+  'brand.siteUrl': 'https://test.example',
+};
+
 describe('AuthService', () => {
   let service: AuthService;
   let prisma: {
@@ -28,7 +36,7 @@ describe('AuthService', () => {
     $transaction: jest.Mock;
   };
   let jwtService: { signAsync: jest.Mock };
-  let mail: { send: jest.Mock };
+  let mail: { send: jest.Mock; sendBranded: jest.Mock };
 
   let passwordHash: string;
   const PASSWORD = 'correct-horse-battery';
@@ -52,7 +60,21 @@ describe('AuthService', () => {
       $transaction: jest.fn(),
     };
     jwtService = { signAsync: jest.fn().mockResolvedValue('signed-jwt') };
-    mail = { send: jest.fn().mockResolvedValue(true) };
+    mail = {
+      send: jest.fn().mockResolvedValue(true),
+      sendBranded: jest.fn(
+        (
+          to: string,
+          build: (b: Record<string, string>) => {
+            subject: string;
+            html: string;
+          },
+        ) => {
+          const { subject, html } = build(BRAND_STUB);
+          return mail.send(to, subject, html);
+        },
+      ),
+    };
     service = new AuthService(
       prisma as unknown as PrismaService,
       jwtService as unknown as JwtService,
