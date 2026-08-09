@@ -43,22 +43,39 @@ substitutions:
   _GOOGLE_SIGNIN_CLIENT_ID: 586789243327-1a8lepopf0sni64idaf195t32ueb90dt.apps.googleusercontent.com
   _MAIL_FROM: GESA-UENR <no-reply@gesauenr.com>
   _GCS_BUCKET_NAME: gesa-bucket
-  # Turborepo remote cache. Leave _TURBO_TEAM empty to build without it; the
-  # token comes from Secret Manager below, never from a substitution, so it
-  # stays out of the build config and out of image metadata.
-  _TURBO_TEAM: ''
-  _TURBO_API: https://api.vercel.com
 
-availableSecrets:
-  secretManager:
-    - versionName: projects/$PROJECT_ID/secrets/einsnode-turbo-token/versions/latest
-      env: TURBO_TOKEN
+# --- Turborepo remote caching (off) ----------------------------------------
+#
+# Deliberately not wired. Cloud Build resolves `availableSecrets` on every run
+# regardless of whether a step ends up using the value, so declaring a
+# TURBO_TOKEN secret here would fail the build until that secret exists —
+# making "caching disabled" depend on a secret being present, which is
+# backwards.
+#
+# To enable it: create the secret, then add both blocks below.
+#
+#   availableSecrets:
+#     secretManager:
+#       - versionName: projects/$PROJECT_ID/secrets/einsnode-turbo-token/versions/latest
+#         env: TURBO_TOKEN
+#
+# and on the "Build image" step:
+#
+#     secretEnv: ['TURBO_TOKEN']
+#
+# and pass it through to the builder:
+#
+#     --env TURBO_TOKEN=$$TURBO_TOKEN --env TURBO_TEAM=<team> \
+#     --env TURBO_API=https://api.vercel.com
+#
+# Worth knowing before you do: this caches the *compile*, not the *install*.
+# The expensive part of a cold build here is `pnpm install` plus the native
+# bcrypt rebuild and `prisma generate`, and no Turbo cache touches those.
 
 steps:
   - id: Build image
     name: gcr.io/k8s-skaffold/pack
     entrypoint: bash
-    secretEnv: ['TURBO_TOKEN']
     args:
       - -c
       - |
@@ -73,12 +90,6 @@ steps:
           BACKEND_API_URL='${_NEXT_PUBLIC_BACKEND_API_URL}'
         fi
 
-        # Remote caching is opt-in: with no team configured, turbo just builds.
-        TURBO_ARGS=""
-        if [ -n "${_TURBO_TEAM}" ]; then
-          TURBO_ARGS="--env TURBO_TOKEN=$$TURBO_TOKEN --env TURBO_TEAM=${_TURBO_TEAM} --env TURBO_API=${_TURBO_API}"
-        fi
-
         # These are read during `next build` and inlined into the client
         # bundle, so they must be build-time env, not runtime. They are all
         # declared in turbo.json's `env`, so a cache entry produced for one
@@ -91,7 +102,6 @@ steps:
           --env NEXT_PUBLIC_GOOGLE_SIGNIN_CLIENT_ID=${_GOOGLE_SIGNIN_CLIENT_ID} \
           --env NEXT_PUBLIC_GOOGLE_PICKER_API_KEY=${_GOOGLE_PICKER_API_KEY} \
           --env NEXT_PUBLIC_GOOGLE_APP_ID=${_GOOGLE_APP_ID} \
-          $$TURBO_ARGS \
           --tag ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/app:${BRANCH_NAME}-${SHORT_SHA}
     waitFor: ['-']
 
