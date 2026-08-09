@@ -19,7 +19,7 @@ export default function AnnouncementsGrid({ items }: { items: Announcement[] }) 
         {visible.map((item) => (
           <div
             key={item.text}
-            className="rounded-[12px] border bg-white p-[26px] transition-shadow hover:shadow-[0_14px_30px_-22px_rgba(40,20,10,0.4)]"
+            className="rounded-[12px] border bg-[var(--brand-card)] p-[26px] transition-shadow hover:shadow-[0_14px_30px_-22px_rgba(40,20,10,0.4)]"
             style={{ borderColor: T.line }}
           >
             <div

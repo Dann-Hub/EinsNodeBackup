@@ -124,6 +124,7 @@ const menuItems: MenuItem[] = [
         icon: <SettingsIcon />,
         subItems: [
             { id: 'Association Info', label: 'Association Info', href: '/dashboard/settings/association-info' },
+            { id: 'Appearance', label: 'Appearance', href: '/dashboard/settings/appearance' },
             { id: 'Programmes', label: 'Programmes', href: '/dashboard/settings/programmes' },
             { id: 'Payment Methods', label: 'Payment Methods', href: '/dashboard/settings/payment-methods' },
         ],

@@ -146,7 +146,7 @@ export default async function Home() {
               </Link>
               <Link
                 href="/#about"
-                className="g-cta-ghost-m rounded-[9px] border bg-white px-[26px] py-[14px] text-[15.5px] font-semibold"
+                className="g-cta-ghost-m rounded-[9px] border bg-[var(--brand-card)] px-[26px] py-[14px] text-[15.5px] font-semibold"
                 style={{ borderColor: T.lineStrong, color: '#3A332C' }}
               >
                 Learn more
@@ -203,7 +203,7 @@ export default async function Home() {
             <Link
               key={post.slug}
               href={`/blog/${post.slug}`}
-              className="flex flex-col overflow-hidden rounded-[12px] border bg-white transition-shadow hover:shadow-[0_16px_34px_-22px_rgba(40,20,10,0.45)]"
+              className="flex flex-col overflow-hidden rounded-[12px] border bg-[var(--brand-card)] transition-shadow hover:shadow-[0_16px_34px_-22px_rgba(40,20,10,0.45)]"
               style={{ borderColor: T.line, color: 'inherit' }}
             >
               <div className="h-[170px] overflow-hidden" style={{ background: T.tintDeep }}>

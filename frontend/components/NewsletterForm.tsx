@@ -43,7 +43,7 @@ export default function NewsletterForm() {
           setEmail(e.target.value);
           setStatus('idle');
         }}
-        className="w-[300px] rounded-[9px] border bg-white px-[18px] py-[13px] text-[15px] outline-none focus:border-[#6E1423]"
+        className="w-[300px] rounded-[9px] border bg-[var(--brand-card)] px-[18px] py-[13px] text-[15px] outline-none focus:border-[#6E1423]"
         style={{ borderColor: status === 'error' ? T.maroon : T.lineStrong, color: T.inkStrong }}
       />
       <button

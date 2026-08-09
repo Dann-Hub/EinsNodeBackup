@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Upload, RotateCcw, Save, Building2 } from 'lucide-react';
+import { Loader2, Upload, RotateCcw, Save, Building2, Palette, ArrowRight } from 'lucide-react';
+import Link from 'next/link';
 
 const API = process.env.NEXT_PUBLIC_BACKEND_API_URL;
 
 type FieldType = 'text' | 'longtext' | 'color' | 'url' | 'font';
-type Group = 'identity' | 'seo' | 'contact' | 'color' | 'typography';
+type Group = 'identity' | 'seo' | 'contact' | 'color' | 'typography' | 'shape';
 
 interface BrandingField {
     key: string;
@@ -24,9 +25,13 @@ const GROUP_LABELS: Record<Group, { title: string; blurb: string }> = {
     contact: { title: 'Contact', blurb: 'Rendered in the public footer. Leave blank to hide a row.' },
     color: { title: 'Colours', blurb: 'Applied live to both the public site and this dashboard.' },
     typography: { title: 'Typography', blurb: 'Fonts are bundled with the app, so only these are selectable.' },
+    shape: { title: 'Shape', blurb: 'Corner radius across both design systems.' },
 };
 
-const GROUP_ORDER: Group[] = ['identity', 'seo', 'contact', 'color', 'typography'];
+// Colour and typography live in the Appearance designer instead — those are
+// judged by looking at the result, which a form cannot show. Everything left
+// here is text or an upload, where a form is the better control.
+const GROUP_ORDER: Group[] = ['identity', 'seo', 'contact'];
 const IMAGE_KEYS = ['brand.logoUrl', 'brand.faviconUrl', 'brand.ogImageUrl'];
 
 export default function AssociationInfoPage() {
@@ -157,6 +162,23 @@ export default function AssociationInfoPage() {
                     <button onClick={() => void load()} className="font-semibold hover:underline">Retry</button>
                 </div>
             )}
+
+            <Link
+                href="/dashboard/settings/appearance"
+                className="flex items-center justify-between gap-4 rounded-md border border-line bg-card p-6 transition-colors hover:border-navy-900"
+            >
+                <span>
+                    <span className="flex items-center gap-2 font-display text-lg font-bold text-ink">
+                        <Palette className="h-4 w-4" />
+                        Appearance
+                    </span>
+                    <span className="mt-1 block text-[12px] text-ink-muted">
+                        Colours and fonts, with a live preview of the public site, dashboard,
+                        receipts and emails.
+                    </span>
+                </span>
+                <ArrowRight className="h-4 w-4 flex-none text-ink-faint" />
+            </Link>
 
             {GROUP_ORDER.map((group) => {
                 const groupFields = fields.filter((f) => f.group === group);

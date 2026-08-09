@@ -21,15 +21,18 @@
  * how to render the field and the service how to validate it.
  */
 
-export type BrandingFieldType = 'text' | 'longtext' | 'color' | 'url' | 'font';
+export type BrandingFieldType =
+  'text' | 'longtext' | 'color' | 'url' | 'font' | 'select';
 
 export interface BrandingField {
   key: string;
   label: string;
   type: BrandingFieldType;
-  group: 'identity' | 'seo' | 'contact' | 'color' | 'typography';
+  group: 'identity' | 'seo' | 'contact' | 'color' | 'typography' | 'shape';
   default: string;
   help?: string;
+  /** Allowed values, for `select`. Required by the validator for that type. */
+  options?: string[];
 }
 
 // Fonts must be bundled at build time (next/font), never fetched from a
@@ -250,6 +253,30 @@ export const BRANDING_FIELDS: BrandingField[] = [
     group: 'typography',
     default: 'Public Sans',
   },
+
+  // --- Shape ---
+  {
+    key: 'brand.theme',
+    label: 'Default theme',
+    type: 'select',
+    group: 'shape',
+    // 'light' rather than 'system' on purpose: the app rendered light-only
+    // until now, so defaulting to the visitor's OS preference would silently
+    // flip an existing deployment to dark for some of its members. An
+    // association opts in.
+    default: 'light',
+    options: ['light', 'dark', 'system'],
+    help: 'The association default. Signed-in users can override it for themselves.',
+  },
+  {
+    key: 'brand.radius',
+    label: 'Corner radius',
+    type: 'select',
+    group: 'shape',
+    default: '0.5rem',
+    options: ['0rem', '0.25rem', '0.5rem', '0.75rem', '1rem'],
+    help: 'Drives --radius, which every rounded component derives from.',
+  },
 ];
 
 export const BRANDING_KEYS = BRANDING_FIELDS.map((f) => f.key);
@@ -295,6 +322,14 @@ export function validateBrandingValue(key: string, value: string): string {
         throw new Error(
           `${field.label} must be one of: ${allowed.join(', ')} — fonts are bundled at build time, so arbitrary families cannot be loaded.`,
         );
+      }
+      return trimmed;
+    }
+
+    case 'select': {
+      const allowed = field.options ?? [];
+      if (!allowed.includes(trimmed)) {
+        throw new Error(`${field.label} must be one of: ${allowed.join(', ')}`);
       }
       return trimmed;
     }

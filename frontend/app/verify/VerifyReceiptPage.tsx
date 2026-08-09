@@ -498,7 +498,7 @@ export default function VerifyReceiptPage() {
                         <div className="flex gap-3 max-[560px]:flex-col">
                             <input
                                 id="receipt-no"
-                                className="h-12 min-w-0 flex-1 rounded-[10px] border bg-white px-4 font-mono text-[16px] tracking-[0.06em] outline-none transition-shadow focus:border-[#6E1423] focus:ring-4 focus:ring-[#6E1423]/10 max-[560px]:flex-none"
+                                className="h-12 min-w-0 flex-1 rounded-[10px] border bg-[var(--brand-card)] px-4 font-mono text-[16px] tracking-[0.06em] outline-none transition-shadow focus:border-[#6E1423] focus:ring-4 focus:ring-[#6E1423]/10 max-[560px]:flex-none"
                                 style={{ borderColor: T.lineStrong, color: T.ink }}
                                 placeholder="RCT-000-000"
                                 value={receiptNo}
@@ -527,7 +527,7 @@ export default function VerifyReceiptPage() {
                                 <button
                                     type="button"
                                     onClick={scanning ? stopScanning : startScanning}
-                                    className="inline-flex h-12 items-center justify-center gap-2 rounded-[10px] border bg-white px-4 text-[14px] font-semibold transition-colors hover:border-[#6E1423]"
+                                    className="inline-flex h-12 items-center justify-center gap-2 rounded-[10px] border bg-[var(--brand-card)] px-4 text-[14px] font-semibold transition-colors hover:border-[#6E1423]"
                                     style={{ borderColor: T.lineStrong, color: T.maroon }}
                                     title="Scan the QR code on the receipt"
                                 >
@@ -586,7 +586,7 @@ export default function VerifyReceiptPage() {
                         <div className="flex gap-3 max-[560px]:flex-col">
                             <input
                                 id="member-id"
-                                className="h-12 min-w-0 flex-1 rounded-[10px] border bg-white px-4 font-mono text-[15px] outline-none transition-shadow focus:border-[#6E1423] focus:ring-4 focus:ring-[#6E1423]/10 max-[560px]:flex-none"
+                                className="h-12 min-w-0 flex-1 rounded-[10px] border bg-[var(--brand-card)] px-4 font-mono text-[15px] outline-none transition-shadow focus:border-[#6E1423] focus:ring-4 focus:ring-[#6E1423]/10 max-[560px]:flex-none"
                                 style={{ borderColor: T.lineStrong, color: T.ink }}
                                 placeholder="e.g. UE20250001"
                                 value={memberId}
@@ -1105,7 +1105,7 @@ function ResultAction({
         <button
             type="button"
             onClick={onClick}
-            className="inline-flex items-center gap-1.5 rounded-full border bg-white px-3 py-1.5 text-[12.5px] font-semibold transition-colors hover:border-[#6E1423]"
+            className="inline-flex items-center gap-1.5 rounded-full border bg-[var(--brand-card)] px-3 py-1.5 text-[12.5px] font-semibold transition-colors hover:border-[#6E1423]"
             style={{ borderColor: T.lineStrong, color: T.body }}
         >
             {done ? <Check size={13} style={{ color: T.graduateText }} /> : icon}

@@ -12,7 +12,7 @@ export const chipStyles: Record<Opportunity['category'], { background: string; c
 export default function OpportunityCard({ item }: { item: Opportunity }) {
   return (
     <div
-      className="flex flex-col rounded-[12px] border bg-white p-[26px] transition-shadow hover:shadow-[0_16px_34px_-22px_rgba(40,20,10,0.45)]"
+      className="flex flex-col rounded-[12px] border bg-[var(--brand-card)] p-[26px] transition-shadow hover:shadow-[0_16px_34px_-22px_rgba(40,20,10,0.45)]"
       style={{ borderColor: T.line }}
     >
       <span

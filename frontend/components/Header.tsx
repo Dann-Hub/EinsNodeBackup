@@ -2,7 +2,7 @@ import Link from 'next/link';
 
 export default function Header() {
     return (
-        <header className="bg-slate-900 text-white shadow-md">
+        <header className="bg-navy-950 text-white shadow-md">
             <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                 <div className="flex h-16 items-center justify-between">
 
@@ -20,17 +20,17 @@ export default function Header() {
                     <nav className="hidden md:block">
                         <ul className="flex space-x-8">
                             <li>
-                                <Link href="/dashboard" className="text-sm font-medium text-slate-300 hover:text-white transition-colors">
+                                <Link href="/dashboard" className="text-sm font-medium text-ink-faint hover:text-white transition-colors">
                                     Dashboard
                                 </Link>
                             </li>
                             <li>
-                                <Link href="/directory" className="text-sm font-medium text-slate-300 hover:text-white transition-colors">
+                                <Link href="/directory" className="text-sm font-medium text-ink-faint hover:text-white transition-colors">
                                     Directory
                                 </Link>
                             </li>
                             <li>
-                                <Link href="/settings" className="text-sm font-medium text-slate-300 hover:text-white transition-colors">
+                                <Link href="/settings" className="text-sm font-medium text-ink-faint hover:text-white transition-colors">
                                     Settings
                                 </Link>
                             </li>
@@ -39,7 +39,7 @@ export default function Header() {
 
                     {/* User Profile / Action Area */}
                     <div className="flex items-center space-x-4">
-            <span className="hidden text-sm font-medium text-slate-400 sm:block">
+            <span className="hidden text-sm font-medium text-ink-faint sm:block">
               Admin Portal
             </span>
                         <div className="h-6 w-px bg-slate-700 hidden sm:block"></div>

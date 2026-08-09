@@ -35,7 +35,7 @@ export default function PublicNav() {
       className="sticky top-0 z-50 border-b"
       style={{
         borderColor: T.line,
-        background: 'rgba(254,253,251,0.9)',
+        background: T.bgTranslucent,
         backdropFilter: 'saturate(1.4) blur(10px)',
       }}
     >
@@ -57,7 +57,7 @@ export default function PublicNav() {
               key={link.href}
               href={link.href}
               className={isActive(link.href) ? 'font-semibold' : undefined}
-              style={{ color: isActive(link.href) ? T.maroon : '#4A433B' }}
+              style={{ color: isActive(link.href) ? T.maroon : T.body }}
             >
               {link.label}
             </Link>
@@ -86,7 +86,7 @@ export default function PublicNav() {
       {open && (
         <div
           className="g-pad flex flex-col border-t px-10 py-2 text-[15px]"
-          style={{ borderColor: T.line, color: '#4A433B' }}
+          style={{ borderColor: T.line, color: T.body }}
         >
           {navLinks.map((link) => (
             <Link

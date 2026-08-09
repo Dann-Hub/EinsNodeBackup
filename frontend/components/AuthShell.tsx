@@ -31,15 +31,18 @@ export default function AuthShell({
 
     const tabClass = (isActive: boolean) =>
         `border-none px-[18px] py-[7px] rounded-full text-[13px] font-semibold cursor-pointer transition-colors ${
-            isActive ? 'bg-[#0e1729] text-white' : 'bg-transparent text-[#5a6478] hover:text-[#0e1729]'
+            isActive ? 'bg-[#0e1729] text-white' : 'bg-transparent text-[var(--ink-muted)] hover:text-ink'
         }`;
 
     return (
         <div className="min-h-screen grid grid-rows-[auto_1fr] lg:grid-rows-1 lg:grid-cols-[1.05fr_1fr] bg-[#0e1729]">
 
-            {/* ---- Brand panel ---- */}
+            {/* ---- Brand panel ----
+                 Content sits on the navy gradient, which is dark in both
+                 themes, so this text follows the "inverse" ramp rather than
+                 the page ramp that flips. */}
             <div
-                className="relative overflow-hidden text-[#f4f6fa] flex flex-col gap-6 px-6 pt-6 pb-9 lg:gap-0 lg:justify-between lg:px-[60px] lg:py-14"
+                className="relative overflow-hidden text-ink-inverse flex flex-col gap-6 px-6 pt-6 pb-9 lg:gap-0 lg:justify-between lg:px-[60px] lg:py-14"
                 style={{ background: `linear-gradient(160deg, ${NAVY} 0%, #16233d 55%, #1b2c4d 100%)` }}
             >
                 {/* amber glows */}
@@ -95,15 +98,15 @@ export default function AuthShell({
             </div>
 
             {/* ---- Form panel ---- */}
-            <div className="relative bg-[#f6f7f9] text-[#0e1729] flex flex-col px-6 pt-5 pb-8 lg:px-10 lg:py-8 rounded-t-3xl -mt-4 lg:mt-0 lg:rounded-none">
+            <div className="relative bg-[var(--panel)] text-ink flex flex-col px-6 pt-5 pb-8 lg:px-10 lg:py-8 rounded-t-3xl -mt-4 lg:mt-0 lg:rounded-none">
                 <div className="flex justify-between items-center">
                     <button
                         onClick={() => router.push('/')}
-                        className="inline-flex items-center gap-[7px] text-sm font-medium text-[#5a6478] hover:text-[#0e1729] transition-colors"
+                        className="inline-flex items-center gap-[7px] text-sm font-medium text-[var(--ink-muted)] hover:text-ink transition-colors"
                     >
                         <span className="text-[15px]">&#8592;</span> Home
                     </button>
-                    <div className="flex bg-[#e9ebef] rounded-full p-1">
+                    <div className="flex bg-[var(--line)] rounded-full p-1">
                         <button onClick={() => router.push('/login')} className={tabClass(active === 'login')}>Login</button>
                         <button onClick={() => router.push('/register')} className={tabClass(active === 'register')}>Register</button>
                     </div>
@@ -121,10 +124,10 @@ export default function AuthShell({
 
 /** Shared form conventions from the design mock. */
 export const authField =
-    'w-full px-[15px] py-[13px] bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] text-[15px] text-[#0e1729] placeholder-[#9aa3b2] outline-none transition-all duration-150 focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)]';
+    'w-full px-[15px] py-[13px] bg-white border-[1.5px] border-[var(--line)] rounded-[10px] text-[15px] text-ink placeholder-[var(--ink-faint)] outline-none transition-all duration-150 focus:border-[#c9962f] focus:shadow-[0_0_0_3px_rgba(201,150,47,0.15)]';
 
 export const authLabel =
-    'block text-xs font-semibold uppercase tracking-[0.6px] text-[#5a6478] mb-2';
+    'block text-xs font-semibold uppercase tracking-[0.6px] text-[var(--ink-muted)] mb-2';
 
 export const authPrimaryButton =
     'w-full p-3.5 bg-[#0e1729] hover:bg-[#1b2c4d] text-white border-none rounded-[10px] text-[15px] font-semibold cursor-pointer transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed';

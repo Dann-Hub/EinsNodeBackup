@@ -150,7 +150,7 @@ export default async function BlogPostPage({ params }: PageProps) {
               <Link
                 key={p.slug}
                 href={`/blog/${p.slug}`}
-                className="flex flex-col overflow-hidden rounded-[14px] border bg-white transition-[box-shadow,transform] duration-200 hover:-translate-y-[3px] hover:shadow-[0_20px_40px_-26px_rgba(40,20,10,0.45)]"
+                className="flex flex-col overflow-hidden rounded-[14px] border bg-[var(--brand-card)] transition-[box-shadow,transform] duration-200 hover:-translate-y-[3px] hover:shadow-[0_20px_40px_-26px_rgba(40,20,10,0.45)]"
                 style={{ borderColor: T.line, color: 'inherit' }}
               >
                 <div className="h-[170px] overflow-hidden" style={{ background: T.tintDeep }}>

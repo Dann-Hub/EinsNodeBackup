@@ -6,15 +6,16 @@ go one level deeper into the actual source: real endpoints, guards, schema, and 
 behavior, as implemented today.
 
 - [`backend.md`](./backend.md) — auth model, global middleware/guards, and a module-by-module route
-  reference for all 16 backend controllers (request/response shapes, roles, public endpoints, the
-  admin dashboard statistics endpoints).
+  reference for every backend controller (request/response shapes, roles, public endpoints, the
+  admin dashboard statistics endpoints), plus the white-label branding catalog and its validation.
 - [`database.md`](./database.md) — Prisma schema reference: every model, field, relation, enum, and
   index, plus notable business rules (cascades, denormalization, sequences).
 - [`frontend.md`](./frontend.md) — Next.js routing map (public vs. admin vs. member), the
-  client-side auth/route-gating logic and page-level features.
-- [`design.md`](./design.md) — the two visual design systems (public GESA editorial style vs.
-  the Modern Navy dashboard): palettes, typography, responsive `g-*` layout classes, and the
-  conventions for adding new UI to each.
+  client-side auth/route-gating logic, branding/theming wiring, and page-level features.
+- [`design.md`](./design.md) — the two visual design systems (public editorial vs. Modern Navy
+  dashboard): the token pipeline, light/dark theming, configurable palettes and type, the `g-*`
+  responsive classes, and the rules for adding new UI to each. **Read this before writing any
+  colour** — literal hex, `bg-white` and `text-slate-*` are bugs now.
 
 ## Known issues found while documenting
 
@@ -25,6 +26,21 @@ Surfaced while reading the source for the docs above — not exhaustive, but wor
   `Member.userId` for new checks. Dropping the column needs a migration.
 - **`Employment` model** exists in the Prisma schema with no backing module/controller — currently
   unused by the API.
+- **`SUPER_ADMIN` does not exist.** `UserRole` is `ADMIN | PATRON | MEMBER`; the role was collapsed
+  into `ADMIN`. Several places in these docs and in `CLAUDE.md` claimed otherwise — corrected, but
+  worth knowing if you find another reference.
+- **Branding defaults are the original association's values**, deliberately (see
+  `backend/src/settings/branding.ts`). A new deployment therefore renders that identity until
+  someone completes Settings → Association Info. Documented as the first-run step in the root
+  `README.md`; there is no in-app nag for it yet.
+- **~92 hand-tuned `rounded-[Npx]` values on the public site ignore `brand.radius`.** The token
+  drives the other ~790 usages. Converting them would shift the current design.
+- **The dark-mode brand lift is a single constant.** `--brand-primary` lifts 38% toward white in
+  `.dark`, which suits a deep maroon but reads pastel for an already-light primary. The proper fix
+  is splitting the token so filled buttons and link text lighten differently.
+- **Some vendored Plate editor components** (`toc-node`, `media-preview-dialog`,
+  `suggestion-node-static`, `code-drawing-node`) had their neutral utilities remapped onto our
+  tokens so they follow the theme. They will conflict on a future Plate upgrade.
 - **Frontend route gating is client-side only** — there's no `frontend/middleware.ts`; `/dashboard/*`
   access control lives entirely in `dashboard/layout.tsx`'s `useEffect` redirects. Actual protection
   of sensitive data depends on the backend re-checking the cookie/role on every API call, not on the

@@ -401,7 +401,7 @@ const ExecutiveSocialsCard = ({
                         value={linkedinUrl}
                         onChange={(e) => setLinkedinUrl(e.target.value)}
                         placeholder="https://linkedin.com/in/your-profile"
-                        className="w-full rounded border border-line bg-white px-3.5 py-2.5 text-[13.5px] text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-amber-accent/60"
+                        className="w-full rounded border border-line bg-card px-3.5 py-2.5 text-[13.5px] text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-amber-accent/60"
                     />
                 </div>
                 <div>
@@ -414,7 +414,7 @@ const ExecutiveSocialsCard = ({
                         value={xUrl}
                         onChange={(e) => setXUrl(e.target.value)}
                         placeholder="https://x.com/your-handle"
-                        className="w-full rounded border border-line bg-white px-3.5 py-2.5 text-[13.5px] text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-amber-accent/60"
+                        className="w-full rounded border border-line bg-card px-3.5 py-2.5 text-[13.5px] text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-amber-accent/60"
                     />
                 </div>
             </div>

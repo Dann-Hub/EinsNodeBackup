@@ -333,7 +333,7 @@ export default function OpportunitiesPanel() {
             {isFormOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
                     <div
-                        className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+                        className="absolute inset-0 bg-navy-950/40 backdrop-blur-sm"
                         onClick={() => !formLoading && setIsFormOpen(false)}
                     />
                     <div className="relative w-full max-w-lg bg-card rounded-lg border border-line shadow-2xl p-8 max-h-[90vh] overflow-y-auto">
@@ -499,7 +499,7 @@ export default function OpportunitiesPanel() {
             {toDelete && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
                     <div
-                        className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+                        className="absolute inset-0 bg-navy-950/40 backdrop-blur-sm"
                         onClick={() => !deleteLoading && setToDelete(null)}
                     />
                     <div className="relative w-full max-w-sm bg-card rounded-lg border border-line shadow-2xl p-8 text-center">

@@ -17,18 +17,18 @@ export default function DuesPage() {
 
     if (isLoading) {
         return (
-            <div className="flex min-h-screen items-center justify-center bg-gray-50">
-                <div className="text-slate-500 font-medium">Loading...</div>
+            <div className="flex min-h-screen items-center justify-center bg-panel-alt">
+                <div className="text-ink-muted font-medium">Loading...</div>
             </div>
         );
     }
 
     return (
-        <div className="min-h-screen bg-gray-50">
+        <div className="min-h-screen bg-panel-alt">
             <Navbar />
             <main className="max-w-7xl mx-auto px-4 py-8">
-                <h1 className="text-3xl font-bold text-gray-900 mb-4">Dues Payment</h1>
-                <p className="text-gray-600">Dues payment feature coming soon.</p>
+                <h1 className="text-3xl font-bold text-ink mb-4">Dues Payment</h1>
+                <p className="text-ink-muted">Dues payment feature coming soon.</p>
             </main>
         </div>
     );

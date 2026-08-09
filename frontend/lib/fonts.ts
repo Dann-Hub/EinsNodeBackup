@@ -152,6 +152,24 @@ const DEFAULT_DISPLAY = DISPLAY_FONTS.Spectral;
 const DEFAULT_BODY = BODY_FONTS['Public Sans'];
 
 /**
+ * Every family's variable class at once.
+ *
+ * Only the appearance designer needs this: its preview has to render any pair
+ * the admin hovers over, not just the saved one, so all the variables must be
+ * defined on that subtree. Elsewhere, applying only the chosen pair is the
+ * point — see the preload note at the top of this file. The browser still
+ * downloads only the families a matched rule actually references, so the extra
+ * classes cost nothing until a font is previewed.
+ */
+export const allFontVariableClasses = Array.from(
+  new Set(
+    [...Object.values(DISPLAY_FONTS), ...Object.values(BODY_FONTS)].map(
+      (f) => f.variable,
+    ),
+  ),
+).join(' ');
+
+/**
  * Resolves a configured pair into the classes and variables to apply.
  *
  * An unknown name falls back rather than throwing: branding comes from the

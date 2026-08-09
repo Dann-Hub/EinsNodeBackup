@@ -35,7 +35,7 @@ export default function OpportunitiesExplorer({ items }: { items: Opportunity[] 
         className="sticky top-[73px] z-40 border-b"
         style={{
           borderColor: T.line,
-          background: 'rgba(254,253,251,0.94)',
+          background: T.bgTranslucent,
           backdropFilter: 'blur(10px)',
         }}
       >
@@ -50,7 +50,7 @@ export default function OpportunitiesExplorer({ items }: { items: Opportunity[] 
                 className="rounded-full border px-5 py-[10px] text-[14.5px] font-semibold transition-colors"
                 style={{
                   background: on ? T.maroon : '#fff',
-                  color: on ? '#fff' : '#4A433B',
+                  color: on ? '#fff' : T.body,
                   borderColor: on ? T.maroon : T.lineStrong,
                 }}
               >
@@ -77,7 +77,7 @@ export default function OpportunitiesExplorer({ items }: { items: Opportunity[] 
             {shown.map((item) => (
               <div
                 key={item.title}
-                className="flex flex-col rounded-[16px] border bg-white p-7 transition-[box-shadow,transform] duration-200 hover:-translate-y-1 hover:shadow-[0_22px_44px_-28px_rgba(40,20,10,0.45)]"
+                className="flex flex-col rounded-[16px] border bg-[var(--brand-card)] p-7 transition-[box-shadow,transform] duration-200 hover:-translate-y-1 hover:shadow-[0_22px_44px_-28px_rgba(40,20,10,0.45)]"
                 style={{ borderColor: T.line }}
               >
                 <span

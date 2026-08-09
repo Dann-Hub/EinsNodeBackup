@@ -13,6 +13,11 @@ import AdminSidebar from './components/AdminSidebar';
 import AdminTopbar from './components/AdminTopbar';
 import Sidebar from './views/member/components/SideBarTab';
 
+// Routes that take over the viewport instead of sitting inside the padded
+// content column. They still pass through every auth and permission check
+// below — only the chrome is dropped, and each one owns a way back out.
+const FULL_BLEED_PATHS = ['/dashboard/settings/appearance'];
+
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const { user, isLoading } = useAuth();
     const router = useRouter();
@@ -49,8 +54,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // 3. Wait for the AuthContext to finish its initial check
     if (isLoading) {
         return (
-            <div className="flex min-h-screen items-center justify-center bg-gray-50">
-                <div className="text-slate-500 font-medium">Loading EinsNode portal...</div>
+            <div className="flex min-h-screen items-center justify-center bg-panel-alt">
+                <div className="text-ink-muted font-medium">Loading EinsNode portal...</div>
             </div>
         );
     }
@@ -58,10 +63,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // 4. While the useEffect redirect is happening, just show a blank screen
     if (!user || !user.id) {
         return (
-            <div className="flex min-h-screen items-center justify-center bg-gray-50">
-                <div className="text-slate-500 font-medium animate-pulse">Redirecting to login...</div>
+            <div className="flex min-h-screen items-center justify-center bg-panel-alt">
+                <div className="text-ink-muted font-medium animate-pulse">Redirecting to login...</div>
             </div>
         );
+    }
+
+    // Checked after the guards above so a full-bleed route is still gated.
+    if (FULL_BLEED_PATHS.includes(pathname)) {
+        return <div className="h-screen overflow-hidden bg-panel text-ink">{children}</div>;
     }
 
     // Executives land in the navy admin shell (their menu is filtered to

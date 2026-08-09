@@ -79,7 +79,7 @@ export default function ExecutivesBrowser({
               </button>
               {open && (
                 <div
-                  className="absolute left-0 right-0 top-[calc(100%+8px)] z-20 overflow-hidden rounded-[10px] border bg-white shadow-[0_20px_44px_-26px_rgba(40,20,10,0.4)]"
+                  className="absolute left-0 right-0 top-[calc(100%+8px)] z-20 overflow-hidden rounded-[10px] border bg-[var(--brand-card)] shadow-[0_20px_44px_-26px_rgba(40,20,10,0.4)]"
                   style={{ borderColor: T.line }}
                 >
                   {years.map((year) => (
@@ -117,7 +117,7 @@ export default function ExecutivesBrowser({
             {executives.map((executive) => (
               <div
                 key={`${activeYear}-${executive.role}-${executive.name}`}
-                className="overflow-hidden rounded-[16px] border bg-white transition-[box-shadow,transform] duration-200 hover:-translate-y-1 hover:shadow-[0_24px_48px_-28px_rgba(40,20,10,0.45)]"
+                className="overflow-hidden rounded-[16px] border bg-[var(--brand-card)] transition-[box-shadow,transform] duration-200 hover:-translate-y-1 hover:shadow-[0_24px_48px_-28px_rgba(40,20,10,0.45)]"
                 style={{ borderColor: T.line }}
               >
                 <LeaderPhoto

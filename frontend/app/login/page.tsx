@@ -193,7 +193,7 @@ export default function LoginPage() {
     return (
         <AuthShell active="login">
             <h2 className="font-display font-bold text-3xl tracking-[-0.5px] m-0 mb-1.5">Welcome back</h2>
-            <p className="text-[15px] text-[#6b7488] m-0 mb-[30px]">Sign in to continue to the {brand.name} portal.</p>
+            <p className="text-[15px] text-ink-muted m-0 mb-[30px]">Sign in to continue to the {brand.name} portal.</p>
 
             {error && (
                 <div className="mb-5 rounded-[10px] bg-red-50 p-4 text-sm text-red-700 border border-red-200 animate-in fade-in duration-300">
@@ -213,7 +213,7 @@ export default function LoginPage() {
                 />
 
                 <div className="flex justify-between items-baseline mb-2">
-                    <label className="text-xs font-semibold uppercase tracking-[0.6px] text-[#5a6478]">Password</label>
+                    <label className="text-xs font-semibold uppercase tracking-[0.6px] text-ink-muted">Password</label>
                     <button
                         type="button"
                         onClick={() => router.push('/forgot-password')}
@@ -240,7 +240,7 @@ export default function LoginPage() {
                 <>
                     <div className="flex items-center gap-3.5 my-6">
                         <div className="flex-1 h-px bg-[#dcdfe6]" />
-                        <span className="text-xs text-[#9aa3b2] font-medium">OR</span>
+                        <span className="text-xs text-ink-faint font-medium">OR</span>
                         <div className="flex-1 h-px bg-[#dcdfe6]" />
                     </div>
                     {/* Google's rendered button can't match the design (fixed
@@ -248,7 +248,7 @@ export default function LoginPage() {
                         drawn here and the real GIS iframe sits invisibly on
                         top to take the clicks. */}
                     <div className="relative h-[49px]">
-                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2.5 bg-white border-[1.5px] border-[#dcdfe6] rounded-[10px] text-[15px] font-medium text-[#3a4256]">
+                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2.5 bg-card border-[1.5px] border-[#dcdfe6] rounded-[10px] text-[15px] font-medium text-[#3a4256]">
                             <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>
                                 <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
                                 <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
@@ -262,7 +262,7 @@ export default function LoginPage() {
                 </>
             )}
 
-            <p className="text-center text-sm text-[#6b7488] mt-[26px] mb-0">
+            <p className="text-center text-sm text-ink-muted mt-[26px] mb-0">
                 Don&apos;t have an account?{' '}
                 <button type="button" onClick={() => router.push('/register')} className={authLink}>
                     Register here

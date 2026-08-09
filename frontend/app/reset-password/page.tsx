@@ -73,7 +73,7 @@ function ResetPasswordForm() {
             )}
 
             <div className="flex justify-between items-baseline mb-2">
-                <label className="text-xs font-semibold uppercase tracking-[0.6px] text-[#5a6478]">New Password</label>
+                <label className="text-xs font-semibold uppercase tracking-[0.6px] text-ink-muted">New Password</label>
                 <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
@@ -116,13 +116,13 @@ export default function ResetPasswordPage() {
     return (
         <AuthShell active="login">
             <h2 className="font-display font-bold text-3xl tracking-[-0.5px] m-0 mb-1.5">Set your password</h2>
-            <p className="text-[15px] text-[#6b7488] m-0 mb-[30px]">Choose a password for your {brand.name} portal account.</p>
+            <p className="text-[15px] text-ink-muted m-0 mb-[30px]">Choose a password for your {brand.name} portal account.</p>
 
-            <Suspense fallback={<div className="text-sm text-[#6b7488]">Loading…</div>}>
+            <Suspense fallback={<div className="text-sm text-ink-muted">Loading…</div>}>
                 <ResetPasswordForm />
             </Suspense>
 
-            <p className="text-center text-sm text-[#6b7488] mt-[26px] mb-0">
+            <p className="text-center text-sm text-ink-muted mt-[26px] mb-0">
                 Remembered it?{' '}
                 <button type="button" onClick={() => router.push('/login')} className={authLink}>
                     Sign in

@@ -284,19 +284,19 @@ const LogDetailPanel = ({ log, onClose }: { log: AuditLog, onClose: () => void }
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-end">
-            <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" onClick={onClose} />
+            <div className="absolute inset-0 bg-navy-950/40 backdrop-blur-sm transition-opacity" onClick={onClose} />
 
-            <div className="relative w-full max-w-4xl bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
+            <div className="relative w-full max-w-4xl bg-card h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
                 {/* Modal Header */}
-                <div className="px-8 py-6 border-b border-slate-100 flex justify-between items-center bg-white">
+                <div className="px-8 py-6 border-b border-line-soft flex justify-between items-center bg-card">
                     <div>
                         <div className="flex items-center gap-3 mb-1">
-                            <h2 className="text-xl font-bold text-slate-900">{log.action} Event</h2>
-                            <span className="text-[10px] font-bold px-2 py-0.5 bg-slate-100 text-slate-500 rounded uppercase">{log.entity}</span>
+                            <h2 className="text-xl font-bold text-ink">{log.action} Event</h2>
+                            <span className="text-[10px] font-bold px-2 py-0.5 bg-panel-alt text-ink-muted rounded uppercase">{log.entity}</span>
                         </div>
-                        <p className="text-xs text-slate-400 font-mono">{log.id}</p>
+                        <p className="text-xs text-ink-faint font-mono">{log.id}</p>
                     </div>
-                    <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-400 hover:text-slate-900">
+                    <button onClick={onClose} className="p-2 hover:bg-panel-alt rounded-full transition-colors text-ink-faint hover:text-ink">
                         <X className="h-6 w-6" />
                     </button>
                 </div>
@@ -313,29 +313,29 @@ const LogDetailPanel = ({ log, onClose }: { log: AuditLog, onClose: () => void }
                     {/* Description */}
                     <div className="bg-blue-50/50 border border-blue-100 rounded-2xl p-5 mb-8">
                         <h3 className="text-[10px] font-bold text-blue-600 uppercase tracking-wider mb-2">Description</h3>
-                        <p className="text-slate-700 leading-relaxed">{log.description || 'No detailed description available.'}</p>
+                        <p className="text-ink leading-relaxed">{log.description || 'No detailed description available.'}</p>
                     </div>
 
                     {/* State Comparison Toggle */}
                     <div className="flex items-center justify-between mb-4">
-                        <h3 className="text-sm font-bold text-slate-900 uppercase">State Comparison</h3>
-                        <div className="flex bg-slate-100 p-1 rounded-xl">
+                        <h3 className="text-sm font-bold text-ink uppercase">State Comparison</h3>
+                        <div className="flex bg-panel-alt p-1 rounded-xl">
                             <button
                                 onClick={() => setViewMode('diff')}
-                                className={`px-4 py-1.5 text-[11px] font-bold rounded-lg transition-all ${viewMode === 'diff' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}
+                                className={`px-4 py-1.5 text-[11px] font-bold rounded-lg transition-all ${viewMode === 'diff' ? 'bg-card text-blue-600 shadow-sm' : 'text-ink-muted'}`}
                             >
                                 Visual Diff
                             </button>
                             <button
                                 onClick={() => setViewMode('json')}
-                                className={`px-4 py-1.5 text-[11px] font-bold rounded-lg transition-all ${viewMode === 'json' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}
+                                className={`px-4 py-1.5 text-[11px] font-bold rounded-lg transition-all ${viewMode === 'json' ? 'bg-card text-blue-600 shadow-sm' : 'text-ink-muted'}`}
                             >
                                 Raw JSON
                             </button>
                         </div>
                     </div>
 
-                    <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-inner bg-slate-50 min-h-[400px]">
+                    <div className="border border-line rounded-2xl overflow-hidden shadow-inner bg-panel-alt min-h-[400px]">
                         {viewMode === 'diff' ? (
                             <ReactDiffViewer
                                 oldValue={JSON.stringify(log.beforeState || {}, null, 2)}
@@ -360,8 +360,8 @@ const LogDetailPanel = ({ log, onClose }: { log: AuditLog, onClose: () => void }
                                 }}
                             />
                         ) : (
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-slate-200 h-full">
-                                <div className="bg-white p-6">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-line h-full">
+                                <div className="bg-card p-6">
                                     <h4 className="text-[10px] font-bold text-rose-500 uppercase mb-4">Original State</h4>
                                     <ReactJson
                                         src={log.beforeState as object || {}}
@@ -372,7 +372,7 @@ const LogDetailPanel = ({ log, onClose }: { log: AuditLog, onClose: () => void }
                                         style={{ fontSize: '12px', fontFamily: 'var(--font-mono)' }}
                                     />
                                 </div>
-                                <div className="bg-white p-6">
+                                <div className="bg-card p-6">
                                     <h4 className="text-[10px] font-bold text-emerald-500 uppercase mb-4">Modified State</h4>
                                     <ReactJson
                                         src={log.afterState as object || {}}
@@ -394,7 +394,7 @@ const LogDetailPanel = ({ log, onClose }: { log: AuditLog, onClose: () => void }
 
 const MetaItem = ({ icon, label, value, subValue }: { icon: React.ReactNode, label: string, value: string, subValue?: string }) => (
     <div className="flex gap-3">
-        <div className="h-9 w-9 rounded-xl bg-slate-100 flex items-center justify-center text-slate-500">
+        <div className="h-9 w-9 rounded-xl bg-panel-alt flex items-center justify-center text-ink-muted">
             {/*
           FIX: Check if it's a valid element, then cast the Element type
           to let TypeScript know it accepts a 'size' property.
@@ -405,9 +405,9 @@ const MetaItem = ({ icon, label, value, subValue }: { icon: React.ReactNode, lab
             }
         </div>
         <div className="flex flex-col">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tight">{label}</span>
-            <span className="text-sm font-semibold text-slate-900 truncate max-w-[150px]">{value}</span>
-            {subValue && <span className="text-[11px] text-slate-400 truncate max-w-[150px]">{subValue}</span>}
+            <span className="text-[10px] font-bold text-ink-faint uppercase tracking-tight">{label}</span>
+            <span className="text-sm font-semibold text-ink truncate max-w-[150px]">{value}</span>
+            {subValue && <span className="text-[11px] text-ink-faint truncate max-w-[150px]">{subValue}</span>}
         </div>
     </div>
 );

@@ -326,7 +326,7 @@ export default function AnnouncementsTab() {
             {isFormOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
                     <div
-                        className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+                        className="absolute inset-0 bg-navy-950/40 backdrop-blur-sm"
                         onClick={() => !formLoading && setIsFormOpen(false)}
                     />
                     <div className="relative w-full max-w-lg bg-card rounded-lg border border-line shadow-2xl p-8">
@@ -438,7 +438,7 @@ export default function AnnouncementsTab() {
             {announcementToDelete && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
                     <div
-                        className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+                        className="absolute inset-0 bg-navy-950/40 backdrop-blur-sm"
                         onClick={() => !deleteLoading && setAnnouncementToDelete(null)}
                     />
                     <div className="relative w-full max-w-sm bg-card rounded-lg border border-line shadow-2xl p-8 text-center">

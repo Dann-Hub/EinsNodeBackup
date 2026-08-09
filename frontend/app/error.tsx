@@ -47,7 +47,7 @@ export default function GlobalError({
         </button>
         <Link
           href="/"
-          className="rounded-[9px] border border-[oklch(78%_0.01_80)] bg-white px-[26px] py-[14px] text-[15.5px] font-semibold text-[oklch(28%_0.01_80)]"
+          className="rounded-[9px] border border-[oklch(78%_0.01_80)] bg-[var(--brand-card)] px-[26px] py-[14px] text-[15.5px] font-semibold text-[oklch(28%_0.01_80)]"
         >
           Go home
         </Link>

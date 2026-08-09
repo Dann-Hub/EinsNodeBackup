@@ -244,6 +244,38 @@ Entire controller is gated `@Roles(ADMIN)` — admin-only forever, never grantab
 
 ---
 
+## programmes
+
+`programmes/programmes.controller.ts` + `programmes.service.ts`. The programme/department picklist
+offered on the registration form and the admin member forms. This is association-specific
+vocabulary, so it is data rather than a constant in the code.
+
+| Method | Path | Roles | Purpose |
+|---|---|---|---|
+| GET | `/programmes` | `@Public()` + `OptionalJwtAuthGuard` | Active programmes, ordered by `sortOrder` then `name`. Public because `/register` populates its dropdown before anyone has an account. |
+| POST | `/programmes` | ADMIN | Create one. 409 on a duplicate `name`. |
+| PUT | `/programmes` | ADMIN | **Replace the whole list** — body is `{ programmes: CreateProgrammeDto[] }`. Anything absent is deleted; an empty array clears the picklist. |
+| PATCH | `/programmes/:id` | ADMIN | Update one. 409 if the new name collides. |
+| DELETE | `/programmes/:id` | ADMIN | Hard delete (204). |
+
+`?includeInactive=true` on the GET returns retired programmes too, **but only for an ADMIN** — that
+is why the route pairs `@Public()` with `OptionalJwtAuthGuard`. `@Public()` alone skips the JWT
+strategy entirely, leaving `req.user` unset even for an admin, so every caller would look anonymous
+and the flag could never be gated.
+
+`PUT` replaces rather than patching because the admin editor is a table an admin reorders and edits
+in one sitting; saving row by row would leave the list half-applied if one name collided. Names are
+the identity, so a reorder-and-rename in a single save behaves predictably. Duplicates inside one
+submission are rejected up front (409) rather than surfacing as a database constraint error.
+
+`CreateProgrammeDto`: `name` (2-150, trimmed, required), `department?` (0-150), `sortOrder?`
+(0-10000), `isActive?`. `UpdateProgrammeDto` is `PartialType` of it.
+
+`Member.programme`/`department` stay plain strings — this table drives the dropdowns only, so
+retiring or renaming a programme never rewrites the members who hold it.
+
+---
+
 ## executives
 
 `executives/executives.controller.ts` + `executives.service.ts`. Assigns `Member`s to `Position`s for a term (start/end date, current flag).
@@ -433,6 +465,59 @@ Controller-level `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(ADMIN)` — ad
 
 `UpdateSettingDto`: `key`, `value` (both trimmed strings).
 
+### Branding catalog (`settings/branding.ts` + `branding.controller.ts`)
+
+The white-label configuration: 28 fields under the `brand.` prefix, stored as ordinary
+`SystemSetting` rows but validated against a catalog rather than being free key/value.
+
+| Method | Path | Roles | Purpose |
+|---|---|---|---|
+| GET | `/branding` | `@Public()` | Resolved branding — catalog defaults overlaid with whatever is configured. Always complete. Public because the marketing site, login page and receipt verification all render before anyone authenticates. |
+| GET | `/branding/fields` | ADMIN | The catalog itself (labels, types, groups, defaults, font/select options), so the admin UI renders the real fields instead of hardcoding them. |
+| PUT | `/branding` | ADMIN | Bulk update, body `{ values: Record<string,string> }`. |
+| POST | `/branding/upload` | ADMIN | Logo/favicon/OG image upload to GCS. |
+
+Field groups: `identity`, `seo`, `contact`, `color`, `typography`, `shape`.
+
+Validation is per-`type` and runs on **every** field before **anything** is written, so one bad
+colour cannot leave an association half-rebranded:
+
+- `color` — plain 6-digit hex only. These are interpolated into a CSS custom property served to
+  every visitor, so anything looser could smuggle arbitrary CSS into the page.
+- `font` — must be one of the families bundled at build time (`DISPLAY_FONTS` / `BODY_FONTS`).
+  Fonts cannot be fetched at runtime (see `docs/design.md`), so an arbitrary family is rejected
+  rather than silently falling back.
+- `select` — must be one of the field's own `options`. Used by `brand.radius` and `brand.theme`.
+- `url` — a site-relative path or an `http(s)` URL; `javascript:`/`data:` are rejected because the
+  value ends up in an `href`/`src` on every page.
+- `text` / `longtext` — length-capped (200 / 600).
+
+An empty stored value means "unset" and falls through to the default, which is why blanking a field
+restores it rather than rendering nothing.
+
+**The defaults are the original deployment's values on purpose.** That deployment has no `brand.*`
+rows at all, so neutering them would rebrand a live site. The consequence is that a *new*
+association inherits that identity until someone fills in Settings → Association Info — the
+documented first step of standing up a deployment (root `README.md`, "First-run configuration").
+
+---
+
+### Transactional email (`mail/`)
+
+`MailService` posts to Brevo's HTTP API and is `@Global()`. Beyond `send(to, subject, html)` it
+exposes **`sendBranded(to, build)`**, which resolves the branding catalog once and hands it to a
+template builder in `mail/templates.ts` (`passwordResetEmail`, `accountInviteEmail`). One read
+serves both the body and the sender name, and callers never reach for `SettingsService` just to put
+the right association name in a subject line.
+
+- `MAIL_FROM` only has to carry the **verified address**; the display name defaults to the
+  configured brand name, so rebranding doesn't need a redeploy. A name written explicitly into
+  `MAIL_FROM` still wins.
+- Everything interpolated into a template goes through an HTML escaper — display names and roles
+  originate with users.
+- If the branding read fails, the email is logged and **still sent, unbranded**: a reset link the
+  user is waiting on must not be lost to a settings query.
+
 ---
 
 ## reports
@@ -466,6 +551,10 @@ Entire module gated `@Can('reports.view')` at class level.
 ---
 
 ## Summary of unguarded (fully public) endpoints
+
+> Also public, added with the white-label work: `GET /branding` (every page renders before
+> auth) and `GET /programmes` (the registration form's dropdown). The latter recognises an
+> admin via `OptionalJwtAuthGuard` so `?includeInactive=true` stays gated.
 
 - `POST /auth/register`, `POST /auth/login`, `POST /auth/forgot-password`, `POST /auth/reset-password` — necessarily public (pre-auth flows).
 - `GET /members/:identifier` — public via `OptionalJwtAuthGuard`, response redacted for non-privileged/anonymous callers.

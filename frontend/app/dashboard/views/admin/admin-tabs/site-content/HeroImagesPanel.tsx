@@ -134,7 +134,7 @@ export default function HeroImagesPanel() {
                                     className="absolute inset-0 h-full w-full object-cover"
                                     loading="lazy"
                                 />
-                                <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-slate-900/70 text-white text-[10px] font-bold">
+                                <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-navy-950/70 text-white text-[10px] font-bold">
                                     Slide {i + 1}
                                 </span>
                             </div>
@@ -162,7 +162,7 @@ export default function HeroImagesPanel() {
             {toRemove && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
                     <div
-                        className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+                        className="absolute inset-0 bg-navy-950/40 backdrop-blur-sm"
                         onClick={() => removingUrl === null && setToRemove(null)}
                     />
                     <div className="relative w-full max-w-sm bg-card rounded-lg border border-line shadow-2xl p-8 text-center">

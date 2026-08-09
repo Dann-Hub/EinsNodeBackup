@@ -68,7 +68,7 @@ docker compose up --build
 ### Backend (`backend/src/`)
 One NestJS module per domain, each typically with its own `.controller.ts` + `.service.ts` (+
 `.spec.ts`): `auth`, `users`, `members`, `payments`, `payment-accounts`, `dues-config`,
-`academic-years`, `executives`, `positions`, `events`, `announcements`, `opportunities`,
+`academic-years`, `executives`, `positions`, `programmes`, `events`, `announcements`, `opportunities`,
 `spotlights`, `gallery`, `drive`, `google-oauth`, `settings`, `audit-logs`, `reports`, `dashboard`,
 `storage`, `home`, plus `prisma` (the `PrismaService` wrapper, `@Global()` so it's injectable
 anywhere without re-importing), `mail` (also `@Global()`; transactional email via Brevo's HTTP
@@ -83,7 +83,9 @@ Key cross-cutting facts (see `docs/backend.md` for the full route-by-route refer
   controllers also still apply `@UseGuards(JwtAuthGuard, RolesGuard)` per-route; that's redundant but
   harmless on top of the global guards.
 - JWT auth reads the token **only from an httpOnly `access_token` cookie** (no `Authorization: Bearer`
-  support). Roles: `SUPER_ADMIN`, `ADMIN`, `PATRON`, `MEMBER` (`RolesGuard` + `@Roles(...)`).
+  support). Roles: `ADMIN`, `PATRON`, `MEMBER` (`RolesGuard` + `@Roles(...)`) — there is **no**
+  `SUPER_ADMIN`; it was collapsed into `ADMIN`. Positions additionally grant fine-grained
+  permissions via `@Can(...)` (`auth/permissions.ts`).
   `OptionalJwtAuthGuard` exists for routes that must stay reachable anonymously but should recognize a
   logged-in caller when present.
 - Photo uploads (`members/:identifier/photo`, `home/hero-image`) go straight to Google Cloud Storage,
@@ -111,15 +113,16 @@ Key cross-cutting facts (see `docs/backend.md` for the full route-by-route refer
 ### Frontend (`frontend/app/`, App Router)
 - Route groups: public marketing/payment/verification pages at the top level (`/`,
   `/announcements`, `/events`, `/executives`, `/gallery`, `/gallery/[slug]`, `/opportunities`,
-  `/login`, `/register`, `/pay`, `/payment/dues`, `/payment/donations`, `/verify/[receiptNo]`),
+  `/blog`, `/blog/[slug]`, `/patrons-message`, `/login`, `/register`, `/pay`, `/payment/dues`,
+  `/payment/donations`, `/verify/[receiptNo]`),
   and the authenticated app under `/dashboard/*`. Public pages render inside
   `components/PublicShell.tsx` (nav + footer + serif display font) and fetch server-side via
   `lib/public-api.ts`, which falls back to placeholder content from `lib/public-content.ts` when
   the backend is unreachable or a table is still empty.
-- **SEO conventions**: `lib/site.ts` is the single source of the canonical site URL
-  (`https://gesauenr.com`, overridable via `NEXT_PUBLIC_SITE_URL`) and site name/description.
-  The root layout sets `metadataBase`, a `%s | GESA-UENR` title template, and Open Graph/Twitter
-  defaults, so page-level `metadata` should use short titles (`title: 'Events'`) and declare
+- **SEO conventions**: identity comes from the branding catalog, not a constants file — call
+  `getBranding()` in a `generateMetadata()` (there is no `lib/site.ts`). The root layout sets
+  `metadataBase`, a `%s | <brand name>` title template, and Open Graph/Twitter defaults, so
+  page-level `metadata` should use short titles (`title: 'Events'`) and declare
   `alternates: { canonical: '/route' }`. Client-component pages (`/pay`, `/payment/*`, `/login`,
   `/register`) carry metadata in a thin `layout.tsx` instead. `app/robots.ts` disallows the
   authenticated/infinite routes; `app/sitemap.ts` lists every public route plus published gallery
@@ -127,8 +130,9 @@ Key cross-cutting facts (see `docs/backend.md` for the full route-by-route refer
   emits Organization JSON-LD.
 - **Auth/route gating is entirely client-side**, in `app/dashboard/layout.tsx` — there is no
   `middleware.ts`. It reads `useAuth()`, redirects unauthenticated users to `/login`, and further
-  splits admin (`ADMIN`/`SUPER_ADMIN`) vs. member UI/routes via prefix/path allow-lists inside that
-  same layout. Actual data protection depends on the backend re-checking the cookie/role on every API
+  splits admin vs. member UI/routes using the helpers in `utils/permissions.ts`. `FULL_BLEED_PATHS`
+  in that layout lets a route (currently the appearance designer) render without the chrome, checked
+  after the guards so it stays gated. Actual data protection depends on the backend re-checking the cookie/role on every API
   call, not on this frontend guard.
 - `context/AuthContext.tsx` is the session source of truth: pings `GET /auth/me` with
   `credentials: 'include'` on mount, exposes `user`/`isAuthenticated`/`isLoading`/`login`/`logout`.
@@ -137,10 +141,29 @@ Key cross-cutting facts (see `docs/backend.md` for the full route-by-route refer
   the client bundle — pass it as a Docker build arg, not just a runtime env var).
 - Path alias `@/*` maps to `frontend/*` (see `tsconfig.json`).
 
+### White-label / theming
+
+The app is white-label: **one deployment serves one association**, and its identity is
+configuration in `SystemSetting` (`brand.*` rows), not constants. Nothing user-visible should
+hardcode a name, logo, colour, font or URL.
+
+- Backend catalog: `backend/src/settings/branding.ts` (28 fields, validated per type on write).
+  Frontend: `getBranding()` server-side, `useBranding()` in client components.
+- **Colours/fonts/radius are CSS custom properties**, and both design systems resolve through
+  them, so rebranding touches no component. Adding a configurable colour means adding it to the
+  catalog, emitting `--x-config`, and deriving `--x` in both the `:root` and `.dark` blocks of
+  `globals.css` — see `docs/design.md`, which also covers dark mode.
+- **Never write a literal colour** in new UI (`bg-white`, `text-slate-*`, inline hex). Use the
+  tokens; content on the navy chrome or maroon footer uses the `ink-inverse*` ramp.
+- Fonts are a picker over families bundled at build time (`lib/fonts.ts`) because `next/font`
+  cannot load a family chosen at runtime.
+- Catalog defaults are the original association's values on purpose, so a new deployment must
+  complete Settings → Association Info first (root `README.md`, "First-run configuration").
+
 ### Database
 Prisma schema at `backend/prisma/schema.prisma`, PostgreSQL. Core models: `User`, `Member`,
 `Guardian`, `Executive`/`Position`, `Payment`, `DuesConfiguration`, `Announcement`, `Event`,
-`AuditLog`, `SystemSetting`. Full field/relation/enum reference in `docs/database.md`, including
+`AuditLog`, `SystemSetting`, `Programme`. Full field/relation/enum reference in `docs/database.md`, including
 non-obvious things like which relations cascade-delete and which don't.
 
 ### Deployment

@@ -144,12 +144,12 @@ export default function RecordPaymentPage() {
     return (
         <div className="p-8 max-w-5xl mx-auto space-y-8 bg-[#F8FAFC] min-h-screen">
             <header>
-                <h1 className="text-3xl font-black text-slate-900 tracking-tight">Post Transaction</h1>
-                <p className="text-slate-500 font-medium">Record single entries or process batch files</p>
+                <h1 className="text-3xl font-black text-ink tracking-tight">Post Transaction</h1>
+                <p className="text-ink-muted font-medium">Record single entries or process batch files</p>
             </header>
 
             {/* Tab Switcher */}
-            <div className="flex bg-white p-1.5 rounded-2xl border border-slate-200 w-fit shadow-sm">
+            <div className="flex bg-card p-1.5 rounded-2xl border border-line w-fit shadow-sm">
                 <TabBtn active={activeTab === 'single'} onClick={() => setActiveTab('single')} label="Single Entry" />
                 <TabBtn active={activeTab === 'bulk'} onClick={() => setActiveTab('bulk')} label="Bulk Upload" />
             </div>
@@ -162,19 +162,19 @@ export default function RecordPaymentPage() {
                     >
                         {/* Member Verification Section */}
                         <div className="lg:col-span-1 space-y-6">
-                            <div className="bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm space-y-4">
-                                <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">Identity Verification</label>
+                            <div className="bg-card p-6 rounded-[2rem] border border-line shadow-sm space-y-4">
+                                <label className="text-[10px] font-black uppercase text-ink-faint tracking-widest ml-1">Identity Verification</label>
                                 <div className="relative">
-                                    <Search className="absolute left-4 top-3.5 text-slate-300" size={18} />
+                                    <Search className="absolute left-4 top-3.5 text-ink-faint" size={18} />
                                     <input
-                                        className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-4 focus:ring-indigo-500/10 font-bold text-sm"
+                                        className="w-full pl-11 pr-4 py-3 bg-panel-alt border border-line rounded-xl outline-none focus:ring-4 focus:ring-indigo-500/10 font-bold text-sm"
                                         placeholder="Index / Ref Number"
                                         value={identifier}
                                         onChange={(e) => setIdentifier(e.target.value.toUpperCase())}
                                         onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
                                     />
                                 </div>
-                                <button onClick={handleLookup} disabled={loading} className="w-full bg-slate-900 text-white py-3 rounded-xl font-black text-xs uppercase tracking-widest hover:bg-indigo-600 transition-all">
+                                <button onClick={handleLookup} disabled={loading} className="w-full bg-navy-950 text-white py-3 rounded-xl font-black text-xs uppercase tracking-widest hover:bg-indigo-600 transition-all">
                                     {loading ? <Loader2 className="animate-spin mx-auto" /> : "Verify Member"}
                                 </button>
                             </div>
@@ -198,18 +198,18 @@ export default function RecordPaymentPage() {
 
                         {/* Payment Form Section */}
                         <div className={`lg:col-span-2 transition-opacity ${!foundMember ? 'opacity-30 pointer-events-none' : 'opacity-100'}`}>
-                            <form onSubmit={handleSingleSubmit} className="bg-white p-8 rounded-[2.5rem] border border-slate-200 shadow-sm space-y-6">
+                            <form onSubmit={handleSingleSubmit} className="bg-card p-8 rounded-[2.5rem] border border-line shadow-sm space-y-6">
                                 <div className="grid grid-cols-2 gap-6">
                                     <div className="space-y-2">
-                                        <label className="text-[10px] font-black uppercase text-slate-400 ml-1">Academic Year</label>
-                                        <select required className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm outline-none" onChange={(e) => setForm({...form, academicYear: e.target.value})}>
+                                        <label className="text-[10px] font-black uppercase text-ink-faint ml-1">Academic Year</label>
+                                        <select required className="w-full p-3.5 bg-panel-alt border border-line rounded-xl font-bold text-sm outline-none" onChange={(e) => setForm({...form, academicYear: e.target.value})}>
                                             <option value="">Select Year...</option>
                                             {Array.from(new Set(configs.map(c => c.year))).map(year => <option key={year} value={year}>{year}</option>)}
                                         </select>
                                     </div>
                                     <div className="space-y-2">
-                                        <label className="text-[10px] font-black uppercase text-slate-400 ml-1">Billing Item</label>
-                                        <select required className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm outline-none" onChange={(e) => {
+                                        <label className="text-[10px] font-black uppercase text-ink-faint ml-1">Billing Item</label>
+                                        <select required className="w-full p-3.5 bg-panel-alt border border-line rounded-xl font-bold text-sm outline-none" onChange={(e) => {
                                             const cfg = configs.find(c => c.itemName === e.target.value && c.year === form.academicYear);
                                             setSelectedConfig(cfg || null);
                                             setForm({...form, paymentType: e.target.value, amount: cfg ? cfg.amount.toString() : ''});
@@ -222,15 +222,15 @@ export default function RecordPaymentPage() {
 
                                 <div className="grid grid-cols-2 gap-6">
                                     <div className="space-y-2">
-                                        <label className="text-[10px] font-black uppercase text-slate-400 ml-1">Expected: <span className="text-indigo-600">GHS {selectedConfig?.amount ?? '0.00'}</span></label>
+                                        <label className="text-[10px] font-black uppercase text-ink-faint ml-1">Expected: <span className="text-indigo-600">GHS {selectedConfig?.amount ?? '0.00'}</span></label>
                                         <div className="relative">
-                                            <DollarSign className="absolute left-4 top-3.5 text-slate-300" size={18} />
-                                            <input required type="number" step="0.01" className="w-full pl-11 pr-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl font-black text-sm outline-none" placeholder="0.00" value={form.amount} onChange={(e) => setForm({...form, amount: e.target.value})} />
+                                            <DollarSign className="absolute left-4 top-3.5 text-ink-faint" size={18} />
+                                            <input required type="number" step="0.01" className="w-full pl-11 pr-4 py-3.5 bg-panel-alt border border-line rounded-xl font-black text-sm outline-none" placeholder="0.00" value={form.amount} onChange={(e) => setForm({...form, amount: e.target.value})} />
                                         </div>
                                     </div>
                                     <div className="space-y-2">
-                                        <label className="text-[10px] font-black uppercase text-slate-400 ml-1">Payment Method</label>
-                                        <select className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm outline-none" value={form.paymentMethod} onChange={(e) => setForm({...form, paymentMethod: e.target.value})}>
+                                        <label className="text-[10px] font-black uppercase text-ink-faint ml-1">Payment Method</label>
+                                        <select className="w-full p-3.5 bg-panel-alt border border-line rounded-xl font-bold text-sm outline-none" value={form.paymentMethod} onChange={(e) => setForm({...form, paymentMethod: e.target.value})}>
                                             <option value="CASH">Cash</option>
                                             <option value="MOMO">Mobile Money</option>
                                             <option value="BANK">Bank Transfer</option>
@@ -239,8 +239,8 @@ export default function RecordPaymentPage() {
                                 </div>
 
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black uppercase text-slate-400 ml-1">Reference (Optional)</label>
-                                    <input className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm outline-none" placeholder="Transaction ID or Slip Number" value={form.transactionReference} onChange={(e) => setForm({...form, transactionReference: e.target.value})} />
+                                    <label className="text-[10px] font-black uppercase text-ink-faint ml-1">Reference (Optional)</label>
+                                    <input className="w-full p-3.5 bg-panel-alt border border-line rounded-xl font-bold text-sm outline-none" placeholder="Transaction ID or Slip Number" value={form.transactionReference} onChange={(e) => setForm({...form, transactionReference: e.target.value})} />
                                 </div>
 
                                 <button type="submit" disabled={loading} className="w-full bg-emerald-600 text-white py-4 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-emerald-700 shadow-xl shadow-emerald-100 flex items-center justify-center gap-2">
@@ -252,11 +252,11 @@ export default function RecordPaymentPage() {
                 ) : (
                     <motion.div key="bulk" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-8">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                            <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200 shadow-sm space-y-6">
+                            <div className="bg-card p-8 rounded-[2.5rem] border border-line shadow-sm space-y-6">
                                 <div className="h-16 w-16 bg-amber-50 rounded-2xl flex items-center justify-center text-amber-600"><FileDown/></div>
                                 <div>
-                                    <h3 className="text-xl font-black text-slate-800">Batch Processing</h3>
-                                    <p className="text-sm text-slate-500">Standardize your data using our official Excel template to prevent validation errors.</p>
+                                    <h3 className="text-xl font-black text-ink">Batch Processing</h3>
+                                    <p className="text-sm text-ink-muted">Standardize your data using our official Excel template to prevent validation errors.</p>
                                 </div>
                                 <button
                                     onClick={() => window.open(`${process.env.NEXT_PUBLIC_BACKEND_API_URL}/payments/bulk-template`, '_blank')}
@@ -266,10 +266,10 @@ export default function RecordPaymentPage() {
                                 </button>
                             </div>
 
-                            <div className="bg-white p-8 rounded-[2.5rem] border-2 border-dashed border-slate-200 flex flex-col items-center justify-center space-y-4">
-                                <Upload className="text-slate-300" size={40} />
+                            <div className="bg-card p-8 rounded-[2.5rem] border-2 border-dashed border-line flex flex-col items-center justify-center space-y-4">
+                                <Upload className="text-ink-faint" size={40} />
                                 <input type="file" className="hidden" id="bulk-file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] || null)} />
-                                <label htmlFor="bulk-file" className="cursor-pointer bg-slate-100 px-6 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-200 transition-all">
+                                <label htmlFor="bulk-file" className="cursor-pointer bg-panel-alt px-6 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-line transition-all">
                                     {file ? file.name : "Select Spreadsheet"}
                                 </label>
                                 {file && (
@@ -281,7 +281,7 @@ export default function RecordPaymentPage() {
                         </div>
 
                         {bulkResults && (
-                            <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200 shadow-sm space-y-6">
+                            <div className="bg-card p-8 rounded-[2.5rem] border border-line shadow-sm space-y-6">
                                 <div className="flex gap-6">
                                     <ResultStat label="Successful" val={bulkResults.successful} color="text-emerald-600" />
                                     <ResultStat label="Failed" val={bulkResults.failed} color="text-rose-600" />
@@ -308,7 +308,7 @@ function TabBtn({ active, onClick, label }: TabBtnProps) {
     return (
         <button
             onClick={onClick}
-            className={`px-6 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest transition-all ${active ? 'bg-slate-900 text-white shadow-lg' : 'text-slate-400 hover:text-slate-600'}`}
+            className={`px-6 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest transition-all ${active ? 'bg-navy-950 text-white shadow-lg' : 'text-ink-faint hover:text-ink-muted'}`}
         >
             {label}
         </button>
@@ -318,7 +318,7 @@ function TabBtn({ active, onClick, label }: TabBtnProps) {
 function ResultStat({ label, val, color }: ResultStatProps) {
     return (
         <div>
-            <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">
+            <p className="text-[10px] font-black uppercase text-ink-faint tracking-widest mb-1">
                 {label}
             </p>
             {/* Tailwind will perfectly inject your color string here */}

@@ -8,6 +8,8 @@ import { config } from '@fortawesome/fontawesome-svg-core';
 import '@fortawesome/fontawesome-svg-core/styles.css';
 import { getBranding, brandingCssVariables } from '@/lib/branding';
 import { appShellFonts, resolveFonts } from '@/lib/fonts';
+import { ThemeProvider } from '@/context/ThemeContext';
+import { themeScript } from '@/lib/theme';
 
 config.autoAddCss = false;
 
@@ -94,23 +96,28 @@ export default async function RootLayout({
         <html lang="en">
         {API_ORIGIN && <link rel="preconnect" href={API_ORIGIN} crossOrigin="use-credentials" />}
         <link rel="preconnect" href="https://lh3.googleusercontent.com" />
+        {/* Runs before first paint so a dark viewer never sees a white flash.
+            Must stay inline and synchronous — see themeScript. */}
+        <script dangerouslySetInnerHTML={{ __html: themeScript(brand.theme) }} />
         {/* This association's palette. Both design systems already resolve
             through custom properties, so overriding them here rebrands the
             whole app without touching a component. Values are hex-validated
             server-side before they reach this tag. */}
         <style dangerouslySetInnerHTML={{ __html: brandingCssVariables(brand) }} />
         <body
-            className={`${appShellFonts.className} ${fonts.className} flex min-h-screen flex-col bg-gray-50`}
+            className={`${appShellFonts.className} ${fonts.className} flex min-h-screen flex-col bg-panel`}
             style={fonts.style}
         >
         {/* Wrap everything inside the body with the AuthProvider */}
         <BrandingProvider branding={brand}>
+        <ThemeProvider associationDefault={brand.theme}>
         <AuthProvider>
         {/*<Header />*/}
         <main className="flex-grow">
             {children}
         </main>
         </AuthProvider>
+        </ThemeProvider>
         </BrandingProvider>
         <Toaster richColors position="top-right" />
         <ServiceWorkerRegister />

@@ -45,6 +45,18 @@ export interface Branding {
     display: string;
     body: string;
   };
+  /** Feeds --radius; globals.css derives sm/md/lg/xl from it with calc(). */
+  radius: string;
+  /** Association default. A signed-in user's own choice takes precedence. */
+  theme: ThemeChoice;
+}
+
+export type ThemeChoice = 'light' | 'dark' | 'system';
+
+export const THEME_CHOICES: ThemeChoice[] = ['light', 'dark', 'system'];
+
+export function isThemeChoice(value: string): value is ThemeChoice {
+  return (THEME_CHOICES as string[]).includes(value);
 }
 
 export const DEFAULT_BRANDING: Branding = {
@@ -80,41 +92,74 @@ export const DEFAULT_BRANDING: Branding = {
     display: 'Spectral',
     body: 'Public Sans',
   },
+  radius: '0.5rem',
+  theme: 'light',
 };
 
 // Only 6-digit hex survives the backend's validator. Re-checking here means a
 // value written directly to the database can't inject CSS either, since these
 // are interpolated into a <style> tag served to every visitor.
 const HEX = /^#[0-9a-fA-F]{6}$/;
+const RADIUS = /^[0-9]+(\.[0-9]+)?rem$/;
 const safe = (value: string, fallback: string) =>
   HEX.test(value) ? value : fallback;
 
 /**
- * The palette as CSS custom properties on :root.
+ * The design tokens as `[variable, value]` pairs.
  *
  * Both design systems already resolve through variables — the dashboard via
  * `@theme inline` in globals.css, the public site via `lib/public-theme.ts`,
- * whose tokens are `var(--brand-*)` references. Overriding them here rebrands
+ * whose tokens are `var(--brand-*)` references. Overriding them rebrands
  * everything without touching a component.
+ *
+ * Shared by the `:root` stylesheet the layout writes and the appearance
+ * designer, which applies the same variables to a preview wrapper instead so
+ * an unsaved draft never leaks into the surrounding dashboard.
  */
-export function brandingCssVariables(branding: Branding): string {
+export function brandingCssVarPairs(branding: Branding): [string, string][] {
   const c = branding.colors;
   const d = DEFAULT_BRANDING.colors;
 
-  const vars: [string, string][] = [
-    ['--brand-primary', safe(c.primary, d.primary)],
-    ['--brand-primary-dark', safe(c.primaryDark, d.primaryDark)],
-    ['--brand-accent', safe(c.accent, d.accent)],
-    ['--brand-accent-text', safe(c.accentText, d.accentText)],
-    ['--brand-surface', safe(c.surface, d.surface)],
-    ['--brand-surface-tint', safe(c.surfaceTint, d.surfaceTint)],
-    ['--brand-line', safe(c.line, d.line)],
-    ['--brand-ink', safe(c.ink, d.ink)],
-    ['--brand-body', safe(c.body, d.body)],
-    // Dashboard chrome: globals.css defines these, we re-point them.
+  return [
+    // These are the *configured* values, not the tokens components read.
+    // globals.css derives --brand-primary, --brand-surface and friends from
+    // them, differently per theme — a deep maroon has to lighten against a
+    // dark background, and the light surfaces have no place there at all.
+    //
+    // The indirection is what makes theming work at all. Writing --brand-*
+    // straight onto :root here would tie with the .dark block on specificity
+    // (both match <html>) and be decided by stylesheet order, and would beat
+    // any .dark rule outright on the designer's preview element, where these
+    // land as an inline style.
+    ['--brand-primary-config', safe(c.primary, d.primary)],
+    ['--brand-primary-dark-config', safe(c.primaryDark, d.primaryDark)],
+    ['--brand-accent-config', safe(c.accent, d.accent)],
+    ['--brand-accent-text-config', safe(c.accentText, d.accentText)],
+    ['--brand-surface-config', safe(c.surface, d.surface)],
+    ['--brand-surface-tint-config', safe(c.surfaceTint, d.surfaceTint)],
+    ['--brand-line-config', safe(c.line, d.line)],
+    ['--brand-ink-config', safe(c.ink, d.ink)],
+    ['--brand-body-config', safe(c.body, d.body)],
+    // Dashboard chrome is already a dark colour by nature, so it is used as
+    // configured in both themes rather than derived.
     ['--navy-950', safe(c.dashboard, d.dashboard)],
     ['--amber-accent', safe(c.dashboardAccent, d.dashboardAccent)],
+    // Only a rem length from the catalog's fixed option list reaches this,
+    // but it is re-checked for the same reason the colours are: a value
+    // written straight to the database bypasses the API validator.
+    [
+      '--radius',
+      RADIUS.test(branding.radius) ? branding.radius : DEFAULT_BRANDING.radius,
+    ],
   ];
+}
 
-  return `:root{${vars.map(([k, v]) => `${k}:${v}`).join(';')}}`;
+export function brandingCssVariables(branding: Branding): string {
+  const pairs = brandingCssVarPairs(branding);
+  return `:root{${pairs.map(([k, v]) => `${k}:${v}`).join(';')}}`;
+}
+
+/** The same variables as an inline style object, for scoping to one element. */
+export function brandingCssVarStyle(branding: Branding): React.CSSProperties {
+  return Object.fromEntries(brandingCssVarPairs(branding)) as React.CSSProperties;
 }

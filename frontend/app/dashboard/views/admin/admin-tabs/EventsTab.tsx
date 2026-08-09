@@ -482,7 +482,7 @@ export default function EventsTab() {
 
             {/* Create / Edit Modal */}
             {isFormOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-slate-900/40 backdrop-blur-md">
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-navy-950/40 backdrop-blur-md">
                     <div className="bg-card p-8 rounded-lg border border-line w-full max-w-lg shadow-2xl relative max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200">
                         <button
                             onClick={() => !formLoading && setIsFormOpen(false)}
@@ -659,7 +659,7 @@ export default function EventsTab() {
 
             {/* Delete Confirmation Modal */}
             {eventToDelete && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-slate-900/40 backdrop-blur-md">
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-navy-950/40 backdrop-blur-md">
                     <div className="bg-card p-8 rounded-lg border border-line w-full max-w-sm shadow-2xl text-center animate-in fade-in zoom-in-95 duration-200">
                         <div className="w-14 h-14 rounded-full bg-red-50 border border-red-100 flex items-center justify-center text-danger mx-auto mb-4">
                             <FontAwesomeIcon icon={faExclamationTriangle} />

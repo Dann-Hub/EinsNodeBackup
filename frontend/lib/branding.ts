@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { DEFAULT_BRANDING, type Branding } from './branding.shared';
+import { DEFAULT_BRANDING, isThemeChoice, type Branding } from './branding.shared';
 
 export { DEFAULT_BRANDING, brandingCssVariables } from './branding.shared';
 export type { Branding } from './branding.shared';
@@ -73,6 +73,11 @@ export async function getBranding(): Promise<Branding> {
       display: pick(raw, 'brand.font.display', d.fonts.display),
       body: pick(raw, 'brand.font.body', d.fonts.body),
     },
+    radius: pick(raw, 'brand.radius', d.radius),
+    theme: (() => {
+      const value = pick(raw, 'brand.theme', d.theme);
+      return isThemeChoice(value) ? value : d.theme;
+    })(),
   };
 }
 

@@ -16,19 +16,24 @@ export const T = {
   // Surfaces
   bg: 'var(--brand-surface, #FEFDFB)', // page background
   tint: 'var(--brand-surface-tint, #F4F0E8)', // alternating tinted section background
-  tintDeep: '#EDE7DC', // image placeholder / phone-frame background
-  card: '#FFFFFF',
+  // Sticky/blurred bars. color-mix keeps them tied to the theme's own surface
+  // rather than a hardcoded cream that survived into dark mode.
+  bgTranslucent: 'color-mix(in srgb, var(--brand-surface, #FEFDFB) 92%, transparent)',
+  tintDeepTranslucent:
+    'color-mix(in srgb, var(--brand-tint-deep, #EDE7DC) 95%, transparent)',
+  tintDeep: 'var(--brand-tint-deep, #EDE7DC)', // image placeholder / phone-frame background
+  card: 'var(--brand-card, #FFFFFF)',
 
   // Lines
   line: 'var(--brand-line, #E8E2D7)', // section + card hairlines
-  lineSoft: '#EFE9DE', // inner card dividers
-  lineStrong: '#DED7CA', // input borders / secondary button borders
+  lineSoft: 'var(--brand-line-soft, #EFE9DE)', // inner card dividers
+  lineStrong: 'var(--brand-line-strong, #DED7CA)', // input borders / secondary button borders
 
   // Brand — named `maroon` for continuity with the original design language;
   // whatever primary an association configures lands here.
   maroon: 'var(--brand-primary, #6E1423)',
   maroonDark: 'var(--brand-primary-dark, #591019)', // hover
-  maroonDeep: 'var(--brand-primary-dark, #5A1220)', // footer background
+  maroonDeep: 'var(--brand-primary-deep, #5A1220)', // footer background — dark in both themes
 
   // Accent family
   gold: 'var(--brand-accent, #C29A3B)', // footer accents, decorative
@@ -36,26 +41,26 @@ export const T = {
   goldCtaHover: '#D4B34F',
   goldCtaText: '#3A2A08',
   goldText: 'var(--brand-accent-text, #8A6D1E)', // badge text
-  goldBadgeBg: '#EFE7D6', // badge background
+  goldBadgeBg: 'var(--brand-gold-badge-bg, #EFE7D6)', // badge background
   goldLight: '#E7C468', // eyebrow text on dark photos
 
   // Category chips
-  internshipText: '#9A4A34',
-  internshipBg: '#F4E3DC',
-  graduateText: '#3F6B46',
-  graduateBg: '#E1EDE1',
+  internshipText: 'var(--brand-chip-internship-text, #9A4A34)',
+  internshipBg: 'var(--brand-chip-internship-bg, #F4E3DC)',
+  graduateText: 'var(--brand-chip-graduate-text, #3F6B46)',
+  graduateBg: 'var(--brand-chip-graduate-bg, #E1EDE1)',
   grantText: 'var(--brand-primary, #6E1423)',
-  grantBg: '#F2DEE1',
+  grantBg: 'var(--brand-chip-grant-bg, #F2DEE1)',
 
   // Text
   ink: 'var(--brand-ink, #211B15)', // headings
-  inkStrong: '#262019', // logo / default body color
-  inkCard: '#2B241D', // card titles
+  inkStrong: 'var(--brand-ink-strong, #262019)', // logo / default body color
+  inkCard: 'var(--brand-ink-card, #2B241D)', // card titles
   body: 'var(--brand-body, #4F473D)', // long-form paragraphs
-  bodySoft: '#635A4F', // hero subtitle
-  muted: '#7A7165', // section subtitles
-  faint: '#8A8074', // venues, roles
-  fainter: '#9A9083', // dates, metadata
+  bodySoft: 'var(--brand-body-soft, #635A4F)', // hero subtitle
+  muted: 'var(--brand-muted, #7A7165)', // section subtitles
+  faint: 'var(--brand-faint, #8A8074)', // venues, roles
+  fainter: 'var(--brand-fainter, #9A9083)', // dates, metadata
 
   // On-primary text
   onMaroon: 'rgba(255,255,255,0.82)',

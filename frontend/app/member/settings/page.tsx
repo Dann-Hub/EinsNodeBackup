@@ -69,11 +69,11 @@ export default function SecuritySettings() {
 
     return (
         <div className="mx-auto max-w-2xl p-6">
-            <div className="rounded-xl bg-white p-8 shadow-sm border border-gray-100">
+            <div className="rounded-xl bg-white p-8 shadow-sm border border-line-soft">
 
-                <div className="mb-6 border-b border-gray-200 pb-4">
-                    <h2 className="text-xl font-bold text-gray-900">Security Settings</h2>
-                    <p className="text-sm text-gray-500">Update your account password</p>
+                <div className="mb-6 border-b border-line pb-4">
+                    <h2 className="text-xl font-bold text-ink">Security Settings</h2>
+                    <p className="text-sm text-ink-muted">Update your account password</p>
                 </div>
 
                 {status === 'success' && (
@@ -90,19 +90,19 @@ export default function SecuritySettings() {
 
                 <form onSubmit={handleUpdatePassword} className="space-y-5">
                     <div>
-                        <label className="block text-sm font-medium text-gray-700">Current Password</label>
+                        <label className="block text-sm font-medium text-ink">Current Password</label>
                         <input
                             type="password"
                             name="currentPassword"
                             required
                             value={formData.currentPassword}
                             onChange={handleChange}
-                            className="mt-1 w-full rounded-lg border border-gray-300 p-2.5 focus:border-blue-500 focus:ring-blue-500 transition-colors"
+                            className="mt-1 w-full rounded-lg border border-line p-2.5 focus:border-blue-500 focus:ring-blue-500 transition-colors"
                         />
                     </div>
 
-                    <div className="border-t border-gray-100 pt-5">
-                        <label className="block text-sm font-medium text-gray-700">New Password</label>
+                    <div className="border-t border-line-soft pt-5">
+                        <label className="block text-sm font-medium text-ink">New Password</label>
                         <input
                             type="password"
                             name="newPassword"
@@ -110,13 +110,13 @@ export default function SecuritySettings() {
                             minLength={8}
                             value={formData.newPassword}
                             onChange={handleChange}
-                            className="mt-1 w-full rounded-lg border border-gray-300 p-2.5 focus:border-blue-500 focus:ring-blue-500 transition-colors"
+                            className="mt-1 w-full rounded-lg border border-line p-2.5 focus:border-blue-500 focus:ring-blue-500 transition-colors"
                             placeholder="Minimum 8 characters"
                         />
                     </div>
 
                     <div>
-                        <label className="block text-sm font-medium text-gray-700">Confirm New Password</label>
+                        <label className="block text-sm font-medium text-ink">Confirm New Password</label>
                         <input
                             type="password"
                             name="confirmPassword"
@@ -124,7 +124,7 @@ export default function SecuritySettings() {
                             minLength={8}
                             value={formData.confirmPassword}
                             onChange={handleChange}
-                            className="mt-1 w-full rounded-lg border border-gray-300 p-2.5 focus:border-blue-500 focus:ring-blue-500 transition-colors"
+                            className="mt-1 w-full rounded-lg border border-line p-2.5 focus:border-blue-500 focus:ring-blue-500 transition-colors"
                             placeholder="Type new password again"
                         />
                     </div>

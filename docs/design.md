@@ -1,87 +1,173 @@
 # Design reference
 
-The frontend has **two deliberately separate design systems**: the public GESA-UENR site
-(editorial, warm, serif display type) and the admin dashboard (utilitarian "Modern Navy").
-Don't mix their palettes or type — a maroon button in the dashboard or a navy panel on the
-public site is a bug.
+The frontend has **two deliberately separate design systems**: the public site (editorial, warm,
+serif display type) and the admin dashboard (utilitarian "Modern Navy"). Don't mix their palettes
+or type — a brand-primary button in the dashboard, or navy chrome on the public site, is a bug.
 
-## Public site (`/`, `/announcements`, `/events`, `/executives`, `/gallery`, `/opportunities`, payment pages)
+Both are now **fully tokenized and themeable**. Nothing below should be written as a literal
+colour: every surface, text and border resolves through a CSS custom property so that (a) each
+association can rebrand without a code change, and (b) light and dark both work.
 
-### Chrome
+## The token pipeline
 
-Every public page renders inside `components/PublicShell.tsx`: sticky white `GesaNav` on top,
-maroon `SiteFooter` at the bottom, and the Newsreader font variable. PublicShell also owns the
-**responsive overrides** — an inline `<style>` block that collapses the `g-*` layout classes at
-`max-width: 860px`. There is no per-breakpoint Tailwind on these pages; desktop styles are written
-directly and mobile is handled by the `g-*` classes (`g-pad`, `g-hero`, `g-grid3`, `g-cards4`,
-`g-leaders`, `g-gallery`, `g-split`, `g-portal`, `g-newsletter`, `g-footer`). New public sections
-should reuse these classes so they inherit the mobile behavior; a new layout shape means adding a
-`g-*` rule to PublicShell's style block.
+```
+brand.* rows (database)
+   └─ GET /api/branding ─ lib/branding.ts ─ brandingCssVarPairs()
+        └─ writes --brand-*-config onto :root  (app/layout.tsx <style>)
+             └─ app/globals.css derives the real tokens, per theme:
+                  :root { --brand-primary: var(--brand-primary-config, …) }
+                  .dark { --brand-primary: color-mix(… 38%, white) }
+                       └─ components read --brand-* (directly, or via lib/public-theme.ts)
+```
+
+**Why the `-config` indirection matters.** Branding used to write `--brand-primary` &c. straight
+onto `:root`. A `.dark` block cannot reliably override that — both selectors match `<html>`, so
+stylesheet order decides — and an inline style (which is how the appearance designer scopes a
+draft) beats any class rule outright. Splitting "what the admin configured" from "what the theme
+derives" fixes both. It is also what lets the designer preview one theme while you work in another.
+
+If you add a brand-configurable colour: add it to the catalog (`backend/src/settings/branding.ts`),
+emit it as `--x-config` in `brandingCssVarPairs`, then derive `--x` in **both** the `:root` and
+`.dark` blocks of `globals.css`.
+
+## Theming (light / dark)
+
+Resolution order, implemented in `context/ThemeContext.tsx`:
+
+1. the user's own choice — `localStorage['einsnode-theme']`, set from the topbar toggle
+2. the association default — `brand.theme` (`light` | `dark` | `system`)
+3. `prefers-color-scheme`, when either of the above says `system`
+
+`brand.theme` defaults to **`light`**, not `system`: the app was light-only until this landed, so
+following the OS would silently flip an existing deployment to dark for some of its members.
+
+- The `.dark` class is applied **before first paint** by an inline, synchronous script
+  (`lib/theme.ts` → `themeScript()`), inlined by the root layout. Anything deferred lets the
+  browser paint light first, and a white flash on every navigation is worse than no dark mode.
+  That script lives outside the `'use client'` module because a server component has to call it.
+- `ThemeProvider` reads localStorage and the media query through `useSyncExternalStore`, which is
+  the right primitive for state that lives outside React: it avoids both a hydration mismatch and
+  a setState-in-effect cascade.
+- The provider also sets `color-scheme` on `<html>`, so form controls and scrollbars follow —
+  CSS variables alone cannot do that.
+
+### What is configurable vs. fixed in dark
+
+Brand **hues** stay whatever the association configured, lifted toward white with `color-mix` so a
+deep maroon or navy is still legible on a dark ground. Surfaces and text are a **fixed neutral
+ramp**, not configuration: authoring a dark counterpart for eleven arbitrary light colours is
+design work no settings page can do, and products that get this right (GitHub, Linear) pair a
+brand accent with designed dark greys.
+
+One trap to know about: `--brand-primary-deep` (the footer) **darkens** in dark mode while
+`--brand-primary-dark` (button hover) lightens. They were one token until the footer turned pink —
+if a token names a *surface that white text sits on*, it must not be lightened.
+
+### Rules when adding UI
+
+- Never `bg-white`, `text-slate-*`, `bg-gray-*`, or a literal hex for a surface/text/border.
+  Use the tokens below. The exceptions, which are correct in both themes and deliberately left
+  alone, are: switch thumbs (`bg-white` on a coloured track), a white circle backing a logo on
+  dark chrome, and `bg-white/10`-style translucent overlays on chrome.
+- Content sitting on the **navy chrome or the maroon footer** — dark in both themes — uses the
+  `ink-inverse*` ramp, not `ink`. Getting this backwards is what made the login panel dark-on-dark.
+- Sticky/blurred bars use `T.bgTranslucent` (a `color-mix` of the theme's own surface), never a
+  baked `rgba(254,253,251,…)`.
+
+## Public site
+
+Chrome: every public page renders inside `components/PublicShell.tsx` — sticky `PublicNav`,
+`SiteFooter`, and the **responsive overrides**, an inline `<style>` block that collapses the `g-*`
+layout classes at `max-width: 860px`. There is no per-breakpoint Tailwind on these pages; desktop
+styles are written directly and mobile is handled by `g-pad`, `g-hero`, `g-grid3`, `g-cards4`,
+`g-leaders`, `g-gallery`, `g-split`, `g-portal`, `g-newsletter`, `g-footer`. A new layout shape
+means adding a `g-*` rule to that block.
+
+### Tokens — `lib/public-theme.ts`
+
+Import `T` and use it in inline styles (`style={{ color: T.ink }}`). Every entry is a
+`var(--brand-*, fallback)` reference, which is precisely what lets inline styles follow a
+class-based theme — no other mechanism would reach them.
+
+| Group | Tokens |
+|---|---|
+| Surfaces | `bg`, `tint`, `tintDeep`, `card`, `bgTranslucent`, `tintDeepTranslucent` |
+| Lines | `line`, `lineSoft`, `lineStrong` |
+| Brand | `maroon`, `maroonDark` (hover), `maroonDeep` (footer — dark in both themes) |
+| Accent | `gold`, `goldCta`, `goldCtaHover`, `goldCtaText`, `goldText`, `goldBadgeBg`, `goldLight` |
+| Text | `ink`, `inkStrong`, `inkCard`, `body`, `bodySoft`, `muted`, `faint`, `fainter` |
+| Category chips | `internship*`, `graduate*`, `grant*` |
+
+The names (`maroon`, `gold`) are historical — they carry whatever primary/accent the association
+configured. Nine of these are admin-configurable; the rest are derived neutrals, deliberately not
+exposed as settings so rebranding stays a five-field job rather than a forty-field chore.
 
 ### Typography
 
-- **Display / headings**: Newsreader (serif), loaded in PublicShell via `next/font`
-  (weights 400/500/600, italic available), used as
-  `font-[family-name:var(--font-newsreader)]`. Homepage h1 is 58px (36px mobile), section
-  headings 34px at weight 500 — medium, never bold.
-- **Body/UI**: Inter, inherited from the root layout. Small UI text runs 13–14.5px;
-  eyebrow labels are 12.5px semibold uppercase with `tracking-[0.14em]`.
+Both faces are **configurable**, from a set bundled at build time (`lib/fonts.ts`):
 
-### Palette (all `oklch`, written inline as Tailwind arbitrary values)
+- Display: Spectral, Newsreader, Playfair Display, Space Grotesk, Inter
+- Body: Public Sans, Inter, Source Sans 3, Work Sans
 
-| Role | Value |
-| --- | --- |
-| Maroon — brand, links, CTAs, footer & portal-band background | `oklch(32% 0.13 20)` |
-| Gold — secondary CTA (portal "Sign in"), footer accents | `oklch(72% 0.13 85)` |
-| Gold badge tint / text | `oklch(95% 0.04 85)` / `oklch(45% 0.09 85)` |
-| Ink (headings) | `oklch(18% 0.01 80)` |
-| Body text | `oklch(40% 0.01 80)` |
-| Muted / faint text | `oklch(48–60% 0.01 80)` |
-| Hairline borders | `oklch(90–92% 0.01 80)` |
-| Tinted section background | `oklch(98% 0.005 80)` |
-| Text on maroon | white, or `oklch(85–88% 0.02–0.03 20)` for secondary |
+The root layout resolves `brand.font.*` into `--font-display-active` / `--font-body-active`;
+use those, or the `.f-serif` class for display type. Never reference a specific family variable
+(`--font-spectral`) — it is only defined when that family happens to be the one selected.
 
-The neutrals all sit on hue 80 (warm), not pure gray — keep that hue when adding shades.
-`const maroon = 'oklch(32% 0.13 20)'` is re-declared per file (page.tsx, GesaNav, SiteFooter…);
-there is no shared token module for the public palette (unlike the dashboard).
+`next/font` compiles through an SWC transform that reads its arguments statically, so each family's
+options are written out in full; a spread of shared defaults fails the build with
+"Unexpected spread". All are `preload: false` except Inter (always used by the dashboard) —
+preloading nine families to use two would be nine downloads a page.
 
-### Recurring patterns
+### Shape
 
-- **SectionHeading** (homepage-local component): Newsreader 34px title left, optional maroon
-  "View all →" link right, `mb-[34px]`.
-- **PageHeader** (`components/PageHeader.tsx`): title + subtitle header used by the public
-  subpages.
-- **SpotlightSection**: photo + prose spotlight; `tinted` adds the off-white background,
-  `reverse` flips photo side. Homepage order: hero carousel → personality spotlight (tinted) →
-  patron spotlight (reverse) → announcements → upcoming events → recent events → opportunities →
-  maroon members-portal band (gold CTA) → leadership → gallery tiles → newsletter strip.
-- **Gallery** is Pixieset-inspired: `/gallery` is a centered wordmark over a grid of square
-  cover cards (2/3/4 columns by width); `/gallery/[slug]` renders `CollectionGallery`.
-- Cards use `rounded-[12px]`–`rounded-[16px]` (cards/bands) or `rounded-[9px]` (buttons, small
-  chips). Cards keep hairline borders but gain a soft warm shadow on hover
-  (`hover:shadow-[0_16px_34px_-22px_rgba(40,20,10,0.45)]`); portrait photos (spotlights,
-  leadership) carry a resting shadow of the same family.
+`brand.radius` drives `--radius`, from which `globals.css` derives `--radius-sm/md/lg/xl`.
+~790 usages resolve through those. Roughly 92 hand-tuned `rounded-[Npx]` values on the public site
+**do not** follow it — converting them would shift the current design, so they were left; prefer
+`rounded-lg` &c. in new code.
 
 ## Admin dashboard (`/dashboard/*`)
 
-"Modern Navy" theme. Unlike the public site, its palette **is tokenized**: CSS variables in
-`app/globals.css` `:root`, exposed to Tailwind via `@theme inline` — use the utility names, not
-raw oklch:
+"Modern Navy". Palette is CSS variables in `app/globals.css` `:root`, exposed to Tailwind via
+`@theme inline` — use the utility names, never raw oklch:
 
 - Surfaces: `navy-950/900/800` (sidebar/chrome), `panel`, `panel-alt`, `card`
-- Text: `ink`, `ink-muted`, `ink-faint` and the `ink-inverse*` set for dark surfaces
+- Text: `ink`, `ink-muted`, `ink-faint`, and the `ink-inverse*` set for dark surfaces
 - Borders: `line`, `line-soft`
-- Accent: `amber-accent`; status: `danger`, `success`, and the `badge-{green,blue,amber}-{bg,text}` pairs
+- Accent: `amber-accent`; status: `danger`, `success`, `badge-{green,blue,amber}-{bg,text}`
 
-Display font for dashboard headings is Space Grotesk (`--font-display`, loaded in the root
-layout).
+`navy-950` and `amber-accent` are re-pointed by branding (`brand.color.dashboard` /
+`dashboardAccent`) and are used **as configured in both themes** — the chrome is a dark colour by
+nature, so it needs no dark variant.
+
+Display font for dashboard headings is Space Grotesk (`--font-display`).
+
+## The appearance designer (`/dashboard/settings/appearance`)
+
+A full-bleed route (opted out of the dashboard chrome via `FULL_BLEED_PATHS` in
+`dashboard/layout.tsx`, after the auth checks) modelled on shadcn's `/create`: a control rail on
+the left, a live preview on the right.
+
+- **Palettes** (`lib/palettes.ts`) — eight named sets of all eleven colours. Which one is
+  "selected" is *derived* by comparing values (`matchPalette`), never stored: a remembered id
+  would drift from the colours it claims to describe.
+- **Presets** (`lib/presets.ts`) — a whole look: palette + type pairing + radius. Also
+  `encodePreset`/`decodePreset` for copy-paste share codes (`brand_…`), fully re-validated on
+  paste since a code is user input from outside the app.
+- **Preview** — five surfaces (public, components, dashboard, receipt, email), each a *mock* that
+  reads the same tokens the real surface does. The draft's variables are scoped to the preview
+  wrapper rather than `:root`, and the wrapper carries its own `dark` class, so an admin can
+  inspect either theme without changing their own session and nothing leaks into the dashboard
+  they are standing in.
 
 ## Cross-cutting conventions
 
-- Fonts load only through `next/font/google` (Inter + Space Grotesk in the root layout,
-  Newsreader in PublicShell) — never a `<link>` to external font CSS.
-- Remote images go through `next/image`; allowed hosts are pinned in `next.config.ts`
-  (`storage.googleapis.com` for uploads, `sis.uenr.edu.gh` for member portraits). Gallery photos
-  additionally redirect to Google's CDN (`lh3.googleusercontent.com`) via the backend.
-- Head/SEO metadata conventions (title template, canonicals, OG defaults) are described in
-  `CLAUDE.md` → Frontend; the shared identity strings live in `lib/site.ts`.
+- Fonts load only through `next/font/google` — never a `<link>` to external font CSS, and never a
+  runtime stylesheet. This is why typography is a picker over bundled families rather than free text.
+- Remote images go through `next/image`. Allowed hosts are pinned in `next.config.ts`:
+  `storage.googleapis.com` (uploads) plus a pattern **derived from**
+  `NEXT_PUBLIC_MEMBER_PHOTO_BASE_URL`, so each deployment points at its own institution's portrait
+  service — or none. Gallery photos additionally redirect to `lh3.googleusercontent.com` via the
+  backend. An association's logo renders through `components/BrandLogo.tsx`, which is
+  `unoptimized` on purpose: a white-label logo can live on any host.
+- Identity strings come from branding (`getBranding()` server-side, `useBranding()` in client
+  components) — there is no `lib/site.ts`. Metadata conventions are in `CLAUDE.md` → Frontend.

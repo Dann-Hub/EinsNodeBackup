@@ -179,7 +179,7 @@ A single dues/donation/fee transaction.
 | `paymentDate` | DateTime | default `now()` |
 | `createdAt` / `updatedAt` | DateTime | auto |
 
-**Relations**: many-to-one to `Member` (required), `User` (optional, `recordedBy` — who/what recorded it; for Paystack webhook payments this can fall back to a `SUPER_ADMIN` user), and `PaymentAccount` (optional, `paymentAccount` — the settlement subaccount for split online charges).
+**Relations**: many-to-one to `Member` (required), `User` (optional, `recordedBy` — who/what recorded it; for Paystack webhook payments this falls back to the first `ADMIN` user — `payments.service.ts` `findFirst({ where: { role: 'ADMIN' } })`), and `PaymentAccount` (optional, `paymentAccount` — the settlement subaccount for split online charges).
 
 **Notable design choice**: `academicYear` and `paymentType` are plain strings, not FKs/enums, matched case-sensitively-except-where-services-lowercase against `BillConfiguration` and `AcademicYear.name` — there is no database-level referential integrity tying a `Payment` to a valid `BillConfiguration` or `AcademicYear`; that consistency is entirely enforced in `payments.service.ts` at write time (rejecting the create if no matching `BillConfiguration` exists).
 
@@ -249,6 +249,33 @@ Append-only activity trail written by nearly every service in the app.
 
 ---
 
+## Programme
+
+The programme/department picklist offered at registration and in the admin member forms
+(`GET /programmes`). Association-specific vocabulary, so it is configuration rather than a
+hardcoded constant.
+
+| Field | Type |
+|---|---|
+| `id` | String (UUID), PK |
+| `name` | String, `@unique` |
+| `department` | String? |
+| `sortOrder` | Int, default `0` — ascending, ties broken by `name` |
+| `isActive` | Boolean, default `true` |
+| `createdAt` / `updatedAt` | DateTime |
+
+`@@index([sortOrder, name])`. No relations — and that is deliberate: `Member.programme` and
+`Member.department` stay plain strings, so a member imported from a spreadsheet with a programme
+that is later renamed or retired keeps the value they were given rather than losing it to a
+foreign key. This table drives dropdowns only.
+
+Retiring (`isActive: false`) is the gentler alternative to deleting: the programme disappears from
+the public form but stays visible to admins (`?includeInactive=true`) so it can be re-enabled.
+
+Added by migration `20260808000000_add_programme`.
+
+---
+
 ## SystemSetting
 
 Generic key/value store for org configuration (association name/address/contact info used on receipts, home-page hero image URL, chapter count, founding year).
@@ -260,7 +287,16 @@ Generic key/value store for org configuration (association name/address/contact 
 | `value` | String |
 | `createdAt` / `updatedAt` | DateTime |
 
-No relations. Known keys in use (from service code, not schema-enforced): `ASSOCIATION_NAME`, `ADDRESS`, `PHONE`, `EMAIL`, `WEBSITE`, `HERO_IMAGE_URL`, `CHAPTER_COUNT`, `FOUNDING_YEAR`.
+No relations. Three families of key live here, none schema-enforced:
+
+- **Legacy org info** — `ASSOCIATION_NAME`, `ADDRESS`, `PHONE`, `EMAIL`, `WEBSITE`,
+  `HERO_IMAGE_URL`, `CHAPTER_COUNT`, `FOUNDING_YEAR`.
+- **`brand.*`** — the white-label branding catalog (28 keys: identity, SEO, contact, colour,
+  typography, shape). Unlike the rest, these are *not* free key/value: they are validated against
+  the catalog in `settings/branding.ts` on write, and reads fall back to a packaged default per
+  field. See `docs/backend.md` → settings → Branding catalog.
+- **`secret.*`** — server-side credentials (e.g. a gallery collection's Google refresh token).
+  Never returned by the settings controller and not writable over HTTP.
 
 ---
 

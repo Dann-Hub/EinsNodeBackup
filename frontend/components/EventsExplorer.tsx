@@ -37,7 +37,7 @@ export default function EventsExplorer({ events }: { events: EventDetail[] }) {
         className="sticky top-[73px] z-40 border-b"
         style={{
           borderColor: T.line,
-          background: 'rgba(254,253,251,0.94)',
+          background: T.bgTranslucent,
           backdropFilter: 'blur(10px)',
         }}
       >
@@ -53,7 +53,7 @@ export default function EventsExplorer({ events }: { events: EventDetail[] }) {
                   className="rounded-full border px-5 py-[10px] text-[14.5px] font-semibold transition-colors"
                   style={{
                     background: on ? T.maroon : '#fff',
-                    color: on ? '#fff' : '#4A433B',
+                    color: on ? '#fff' : T.body,
                     borderColor: on ? T.maroon : T.lineStrong,
                   }}
                 >
@@ -63,7 +63,7 @@ export default function EventsExplorer({ events }: { events: EventDetail[] }) {
             })}
           </div>
           <label
-            className="flex w-[300px] max-w-full items-center gap-[10px] rounded-[10px] border bg-white px-4 py-[10px] focus-within:border-[#6E1423]"
+            className="flex w-[300px] max-w-full items-center gap-[10px] rounded-[10px] border bg-[var(--brand-card)] px-4 py-[10px] focus-within:border-[#6E1423]"
             style={{ borderColor: T.lineStrong }}
           >
             <Search size={17} color={T.fainter} />
@@ -95,7 +95,7 @@ export default function EventsExplorer({ events }: { events: EventDetail[] }) {
             {shown.map((event) => (
               <div
                 key={event.title}
-                className="flex flex-col overflow-hidden rounded-[16px] border bg-white transition-[box-shadow,transform] duration-200 hover:-translate-y-1 hover:shadow-[0_22px_44px_-28px_rgba(40,20,10,0.45)]"
+                className="flex flex-col overflow-hidden rounded-[16px] border bg-[var(--brand-card)] transition-[box-shadow,transform] duration-200 hover:-translate-y-1 hover:shadow-[0_22px_44px_-28px_rgba(40,20,10,0.45)]"
                 style={{ borderColor: T.line }}
               >
                 <div className="relative h-[190px] overflow-hidden" style={{ background: T.tintDeep }}>
@@ -107,7 +107,7 @@ export default function EventsExplorer({ events }: { events: EventDetail[] }) {
                   )}
                   <span
                     className="absolute left-[14px] top-[14px] flex items-center gap-[7px] rounded-[9px] px-3 py-[7px]"
-                    style={{ background: 'rgba(254,253,251,0.94)' }}
+                    style={{ background: T.bgTranslucent }}
                   >
                     <span className="f-serif text-lg font-bold leading-none" style={{ color: T.maroon }}>
                       {event.day}
@@ -122,7 +122,7 @@ export default function EventsExplorer({ events }: { events: EventDetail[] }) {
                   {event.completed && (
                     <span
                       className="absolute right-[14px] top-[14px] rounded-full px-[10px] py-[5px] text-[10px] font-bold uppercase tracking-[0.08em]"
-                      style={{ background: 'rgba(239,231,214,0.95)', color: T.goldText }}
+                      style={{ background: T.tintDeepTranslucent, color: T.goldText }}
                     >
                       Completed
                     </span>

@@ -26,7 +26,7 @@ export default function EventsGrid({
         {visible.map((event) => (
           <div
             key={event.title}
-            className="overflow-hidden rounded-[12px] border bg-white transition-shadow hover:shadow-[0_16px_34px_-22px_rgba(40,20,10,0.45)]"
+            className="overflow-hidden rounded-[12px] border bg-[var(--brand-card)] transition-shadow hover:shadow-[0_16px_34px_-22px_rgba(40,20,10,0.45)]"
             style={{ borderColor: T.line }}
           >
             {event.thumbnailUrl ? (

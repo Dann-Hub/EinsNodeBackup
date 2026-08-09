@@ -25,7 +25,7 @@ export default function Navbar() {
     };
 
     return (
-        <nav className="border-b border-slate-200 bg-white/80 shadow-sm sticky top-0 z-30">
+        <nav className="border-b border-line bg-white/80 shadow-sm sticky top-0 z-30">
             <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                 <div className="flex h-16 justify-between items-center">
 
@@ -38,7 +38,7 @@ export default function Navbar() {
                             size={32}
                             className="rounded-md object-contain"
                         />
-                        <span className="text-xl font-black tracking-tight text-slate-900">
+                        <span className="text-xl font-black tracking-tight text-ink">
                             {brand.name}
                         </span>
                     </div>
@@ -49,19 +49,19 @@ export default function Navbar() {
                         {/* Profile Trigger Button */}
                         <button
                             onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                            className="flex items-center gap-3 p-1.5 pr-3 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-full transition-all duration-200 active:scale-95"
+                            className="flex items-center gap-3 p-1.5 pr-3 bg-panel-alt hover:bg-panel-alt border border-line rounded-full transition-all duration-200 active:scale-95"
                         >
-                            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-200 text-slate-600 border border-slate-300">
+                            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-line text-ink-muted border border-line">
                                 <User size={16} />
                             </div>
                             <div className="hidden md:flex flex-col items-start text-left">
-                                <span className="text-sm font-bold text-slate-900 leading-none">
+                                <span className="text-sm font-bold text-ink leading-none">
                                     {name || 'User Profile'}
                                 </span>
                             </div>
                             <ChevronDown
                                 size={16}
-                                className={`text-slate-500 transition-transform duration-300 ml-1 ${
+                                className={`text-ink-muted transition-transform duration-300 ml-1 ${
                                     isDropdownOpen ? 'rotate-180' : ''
                                 }`}
                             />
@@ -77,15 +77,15 @@ export default function Navbar() {
 
                         {/* Dropdown Menu */}
                         {isDropdownOpen && (
-                            <div className="absolute right-0 top-[calc(100%+0.5rem)] w-64 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                            <div className="absolute right-0 top-[calc(100%+0.5rem)] w-64 bg-card border border-line rounded-2xl shadow-xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
 
                                 {/* Dropdown Header (User Info) */}
-                                <div className="p-4 border-b border-slate-100 bg-slate-50/50">
-                                    <p className="text-sm font-bold text-slate-900 truncate">
+                                <div className="p-4 border-b border-line-soft bg-panel-alt/50">
+                                    <p className="text-sm font-bold text-ink truncate">
                                         {name || 'Authenticated User'}
                                     </p>
                                     {email && email !== name && (
-                                        <p className="text-xs text-slate-500 font-mono truncate mt-1">
+                                        <p className="text-xs text-ink-muted font-mono truncate mt-1">
                                             Email: {email}
                                         </p>
                                     )}
@@ -95,15 +95,15 @@ export default function Navbar() {
                                 <div className="p-2 space-y-1">
                                     <button
                                         onClick={() => handleNavigation('/settings')}
-                                        className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 rounded-xl transition-colors"
+                                        className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-ink-muted hover:text-ink hover:bg-panel-alt rounded-xl transition-colors"
                                     >
-                                        <Settings size={16} className="text-slate-400" />
+                                        <Settings size={16} className="text-ink-faint" />
                                         Settings
                                     </button>
                                 </div>
 
                                 {/* Dropdown Footer (Logout) */}
-                                <div className="p-2 border-t border-slate-100">
+                                <div className="p-2 border-t border-line-soft">
                                     <button
                                         onClick={handleLogout}
                                         className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-bold text-red-600 hover:bg-red-50 rounded-xl transition-colors group"

@@ -38,6 +38,41 @@
   --highlight: var(--amber-accent);
   --brand: oklch(45% 0.1 260);
   --radius: 0.5rem;
+
+  /* ---- Public-site tokens, derived from the configured branding ----------
+     lib/branding.shared.ts writes the --*-config values; these are what
+     components actually read (directly, or via lib/public-theme.ts). The
+     fallbacks keep the site correct when the backend is unreachable. */
+  --brand-primary: var(--brand-primary-config, #6E1423);
+  --brand-primary-dark: var(--brand-primary-dark-config, #591019);
+  /* Deep surface (footer). Dark in both themes — see the .dark block. */
+  --brand-primary-deep: var(--brand-primary-dark-config, #5A1220);
+  --brand-accent: var(--brand-accent-config, #C9A63F);
+  --brand-accent-text: var(--brand-accent-text-config, #8A6D1E);
+  --brand-surface: var(--brand-surface-config, #FEFDFB);
+  --brand-surface-tint: var(--brand-surface-tint-config, #F4F0E8);
+  --brand-line: var(--brand-line-config, #E8E2D7);
+  --brand-ink: var(--brand-ink-config, #211B15);
+  --brand-body: var(--brand-body-config, #4F473D);
+
+  /* Derived neutrals the editorial design uses. Fixed hex until now, which
+     is why the public site could not follow a theme. */
+  --brand-tint-deep: #EDE7DC;
+  --brand-card: #FFFFFF;
+  --brand-line-soft: #EFE9DE;
+  --brand-line-strong: #DED7CA;
+  --brand-ink-strong: #262019;
+  --brand-ink-card: #2B241D;
+  --brand-body-soft: #635A4F;
+  --brand-muted: #7A7165;
+  --brand-faint: #8A8074;
+  --brand-fainter: #9A9083;
+  --brand-gold-badge-bg: #EFE7D6;
+  --brand-chip-internship-bg: #F4E3DC;
+  --brand-chip-internship-text: #9A4A34;
+  --brand-chip-graduate-bg: #E1EDE1;
+  --brand-chip-graduate-text: #3F6B46;
+  --brand-chip-grant-bg: #F2DEE1;
   --card-foreground: var(--ink);
   --popover: oklch(99% 0.005 85);
   --popover-foreground: var(--ink);
@@ -118,7 +153,78 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+/* ---------------------------------------------------------------- dark ----
+   Applies to <html class="dark"> and, independently, to the appearance
+   designer's preview wrapper — which carries this class on itself so an admin
+   can inspect one theme while working in the other.
+
+   Brand hues stay whatever the association configured, lightened here with
+   color-mix so a deep maroon or navy is still legible on a dark ground.
+   Surfaces and text are a fixed neutral ramp rather than configuration: a
+   dark counterpart for eleven arbitrary light colours is design work no
+   settings page can do, and every product that gets this right (GitHub,
+   Linear) pairs a brand accent with designed dark greys. */
 .dark {
+  --background: oklch(15% 0.008 260);
+  --foreground: oklch(95% 0.005 260);
+
+  --ink: oklch(95% 0.005 260);
+  --ink-muted: oklch(72% 0.012 260);
+  --ink-faint: oklch(62% 0.012 260);
+  /* "Inverse" means against the chrome, which is dark in both themes, so
+     these keep pointing at light values. */
+  --ink-inverse: oklch(97% 0.005 260);
+  --ink-inverse-muted: oklch(70% 0.015 260);
+  --ink-inverse-faint: oklch(60% 0.015 260);
+
+  --line: oklch(30% 0.012 260);
+  --line-soft: oklch(26% 0.01 260);
+  --panel: oklch(18% 0.01 260);
+  --panel-alt: oklch(22% 0.012 260);
+  --card: oklch(21% 0.012 260);
+
+  --badge-green-bg: oklch(30% 0.06 145);
+  --badge-green-text: oklch(85% 0.12 145);
+  --badge-blue-bg: oklch(30% 0.05 260);
+  --badge-blue-text: oklch(85% 0.08 260);
+  --badge-amber-bg: oklch(32% 0.05 85);
+  --badge-amber-text: oklch(87% 0.11 85);
+  --danger: oklch(68% 0.16 25);
+  --success: oklch(70% 0.15 145);
+
   --highlight: oklch(0.852 0.199 91.936);
   --brand: oklch(0.707 0.165 254.624);
+  --popover: oklch(21% 0.012 260);
+  --accent: oklch(26% 0.015 85);
+  --ring: oklch(65% 0.08 260);
+
+  /* Public site: brand hues lifted toward white, surfaces replaced. */
+  --brand-primary: color-mix(in oklab, var(--brand-primary-config, #6E1423) 38%, white);
+  --brand-primary-dark: color-mix(in oklab, var(--brand-primary-config, #6E1423) 50%, white);
+  /* Darkens rather than lightens: this is a surface white text sits on. */
+  --brand-primary-deep: color-mix(in oklab, var(--brand-primary-config, #6E1423) 45%, black);
+  --brand-accent: color-mix(in oklab, var(--brand-accent-config, #C9A63F) 85%, white);
+  --brand-accent-text: color-mix(in oklab, var(--brand-accent-config, #C9A63F) 75%, white);
+  --brand-surface: oklch(16% 0.008 60);
+  --brand-surface-tint: oklch(21% 0.01 60);
+  --brand-line: oklch(30% 0.012 60);
+  --brand-ink: oklch(95% 0.006 60);
+  --brand-body: oklch(82% 0.012 60);
+
+  --brand-tint-deep: oklch(25% 0.012 60);
+  --brand-card: oklch(20% 0.01 60);
+  --brand-line-soft: oklch(27% 0.01 60);
+  --brand-line-strong: oklch(34% 0.014 60);
+  --brand-ink-strong: oklch(96% 0.006 60);
+  --brand-ink-card: oklch(93% 0.008 60);
+  --brand-body-soft: oklch(78% 0.014 60);
+  --brand-muted: oklch(70% 0.014 60);
+  --brand-faint: oklch(63% 0.013 60);
+  --brand-fainter: oklch(57% 0.012 60);
+  --brand-gold-badge-bg: oklch(30% 0.045 85);
+  --brand-chip-internship-bg: oklch(30% 0.05 40);
+  --brand-chip-internship-text: oklch(85% 0.09 40);
+  --brand-chip-graduate-bg: oklch(29% 0.05 145);
+  --brand-chip-graduate-text: oklch(85% 0.1 145);
+  --brand-chip-grant-bg: oklch(30% 0.05 10);
 }

@@ -400,7 +400,7 @@ function CodeDrawingToolbar({
         >
           <SelectTrigger
             className={`h-8 w-[120px] border-0 bg-muted/50 text-xs shadow-none ${
-              isMobile ? '' : 'transition-colors hover:bg-zinc-200'
+              isMobile ? '' : 'transition-colors hover:bg-line'
             }`}
           >
             <SelectValue />
@@ -424,7 +424,7 @@ function CodeDrawingToolbar({
         >
           <SelectTrigger
             className={`h-8 w-[80px] border-0 bg-muted/50 text-xs shadow-none ${
-              isMobile ? '' : 'transition-colors hover:bg-zinc-200'
+              isMobile ? '' : 'transition-colors hover:bg-line'
             }`}
           >
             <SelectValue />

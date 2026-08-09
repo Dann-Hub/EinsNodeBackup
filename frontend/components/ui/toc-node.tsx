@@ -53,7 +53,7 @@ export function TocElement(props: PlateElementProps) {
             </Button>
           ))
         ) : (
-          <div className="text-gray-500 text-sm">
+          <div className="text-ink-muted text-sm">
             Create a heading to display the table of contents.
           </div>
         )}

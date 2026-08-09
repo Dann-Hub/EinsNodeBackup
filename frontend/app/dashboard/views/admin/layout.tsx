@@ -5,7 +5,7 @@ export default function DashboardLayout({
     children: React.ReactNode;
 }) {
     return (
-        <div className="min-h-screen bg-slate-50">
+        <div className="min-h-screen bg-panel-alt">
             {/* Your Navbar / Sidebar components would go here */}
 
             <main className="flex-1">

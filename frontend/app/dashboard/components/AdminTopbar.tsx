@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { isAdmin } from '@/utils/permissions';
 import { User, Settings, LogOut, ChevronDown, Calendar } from 'lucide-react';
+import ThemeToggle from '@/components/ThemeToggle';
 
 interface AcademicYear {
     id: string;
@@ -81,6 +82,8 @@ export default function AdminTopbar() {
             </div>
 
             {/* Right Side: User Profile Dropdown */}
+            <div className="flex items-center gap-1">
+                <ThemeToggle />
             <div className="relative">
                 <button
                     onClick={() => setIsDropdownOpen(!isDropdownOpen)}
@@ -150,6 +153,7 @@ export default function AdminTopbar() {
                         </div>
                     </div>
                 )}
+            </div>
             </div>
         </header>
     );

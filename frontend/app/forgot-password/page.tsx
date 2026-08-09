@@ -43,7 +43,7 @@ export default function ForgotPasswordPage() {
             {status === 'success' ? (
                 <div className="animate-in fade-in duration-300">
                     <h2 className="font-display font-bold text-3xl tracking-[-0.5px] m-0 mb-1.5">Check your email</h2>
-                    <p className="text-[15px] text-[#6b7488] m-0 mb-[30px]">
+                    <p className="text-[15px] text-ink-muted m-0 mb-[30px]">
                         {message || 'If an account exists, a reset link has been sent.'}
                     </p>
                     <div className="rounded-[10px] bg-emerald-50 border border-emerald-200 p-4 text-sm text-emerald-700 mb-[26px]">
@@ -56,7 +56,7 @@ export default function ForgotPasswordPage() {
             ) : (
                 <>
                     <h2 className="font-display font-bold text-3xl tracking-[-0.5px] m-0 mb-1.5">Forgot password</h2>
-                    <p className="text-[15px] text-[#6b7488] m-0 mb-[30px]">
+                    <p className="text-[15px] text-ink-muted m-0 mb-[30px]">
                         Enter your email and we&apos;ll send you a reset link.
                     </p>
 
@@ -81,7 +81,7 @@ export default function ForgotPasswordPage() {
                         </button>
                     </form>
 
-                    <p className="text-center text-sm text-[#6b7488] mt-[26px] mb-0">
+                    <p className="text-center text-sm text-ink-muted mt-[26px] mb-0">
                         Remembered it?{' '}
                         <button type="button" onClick={() => router.push('/login')} className={authLink}>
                             Sign in

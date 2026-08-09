@@ -850,7 +850,7 @@ const DetailItem = ({icon, label, value, color}: DetailItemProps) => (
 const ModalWrapper = ({children, onClose}: ModalWrapperProps) => (
     <motion.div
         initial={{opacity: 0}} animate={{opacity: 1}} exit={{opacity: 0}}
-        className="fixed inset-0 z-100 flex items-center justify-center p-6 bg-slate-900/40 backdrop-blur-md"
+        className="fixed inset-0 z-100 flex items-center justify-center p-6 bg-navy-950/40 backdrop-blur-md"
     >
         <motion.div
             initial={{scale: 0.95, opacity: 0, y: 20}}
