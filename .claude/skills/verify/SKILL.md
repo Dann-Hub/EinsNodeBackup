@@ -7,11 +7,11 @@ description: How to launch and drive this app to verify a change end-to-end (bac
 
 ## Backend (NestJS API)
 
-Build output lands in `backend/dist/src/main.js` (not `dist/main.js`).
+Build output lands in `apps/server/dist/src/main.js` (not `dist/main.js`).
 
 ```bash
 pnpm build:backend                      # from repo root
-cp <main-checkout>/backend/.env backend/.env   # worktrees have no .env; dev DB + test Paystack key
+cp <main-checkout>/backend/.env apps/server/.env   # worktrees have no .env; dev DB + test Paystack key
 cd backend && PORT=3002 node dist/src/main.js  # spare port; the user's dev server owns :3001
 ```
 

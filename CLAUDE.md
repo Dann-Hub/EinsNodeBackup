@@ -9,8 +9,8 @@ professional organizations, and community clubs. PDF receipt
 generation with QR verification, Excel-based bulk member import/export, role-based access control.
 
 A pnpm workspace (`pnpm-workspace.yaml`) with two packages:
-- `backend/` — NestJS 11 API (Prisma ORM 7 + PostgreSQL)
-- `frontend/` — Next.js 16 (App Router) + React 19
+- `apps/server/` — NestJS 11 API (Prisma ORM 7 + PostgreSQL)
+- `apps/web/` — Next.js 16 (App Router) + React 19
 
 `python-services/` (currently just `sms.py`) is a standalone Python utility, not part of the pnpm
 workspace and not wired into the app's build/deploy pipeline yet.
@@ -37,15 +37,15 @@ pnpm build:frontend
 
 pnpm lint                         # lints all workspace packages (pnpm -r lint)
 
-pnpm test                         # runs backend Jest suite (pnpm --filter backend test)
+pnpm test                         # runs backend Jest suite (pnpm --filter server test)
 pnpm db:push                      # prisma db push
-pnpm db:seed                      # prisma db seed (backend/prisma/seed.ts)
+pnpm db:seed                      # prisma db seed (apps/server/prisma/seed.ts)
 ```
 
-Frontend has no test script (`frontend/package.json` only defines `dev`/`build`/`start`/`lint`) —
-all automated tests live in `backend/`.
+Frontend has no test script (`apps/web/package.json` only defines `dev`/`build`/`start`/`lint`) —
+all automated tests live in `apps/server/`.
 
-Backend testing (from `backend/`, or via `pnpm --filter backend <script>` from root):
+Backend testing (from `apps/server/`, or via `pnpm --filter server <script>` from root):
 ```bash
 pnpm test                         # jest, all *.spec.ts under src/
 pnpm test:watch
@@ -54,7 +54,7 @@ pnpm test:e2e                     # separate config: test/jest-e2e.json
 npx jest src/payments/payments.service.spec.ts   # single file
 npx jest -t "some test name"                     # single test by name
 ```
-Jest's `rootDir` is `backend/src`, so spec files live next to the code they test
+Jest's `rootDir` is `apps/server/src`, so spec files live next to the code they test
 (`<module>/<module>.service.spec.ts`, `<module>.controller.spec.ts`), not in a separate test tree.
 
 Local Docker sanity check (not the production topology — see `docs/README.md`/root `README.md` for
@@ -65,7 +65,7 @@ docker compose up --build
 
 ## Architecture
 
-### Backend (`backend/src/`)
+### Backend (`apps/server/src/`)
 One NestJS module per domain, each typically with its own `.controller.ts` + `.service.ts` (+
 `.spec.ts`): `auth`, `users`, `members`, `payments`, `payment-accounts`, `dues-config`,
 `academic-years`, `executives`, `positions`, `programmes`, `events`, `announcements`, `opportunities`,
@@ -110,7 +110,7 @@ Key cross-cutting facts (see `docs/backend.md` for the full route-by-route refer
 - Migrations are never run on container boot (Cloud Run instances scale concurrently/to zero); run
   `prisma migrate deploy` out-of-band against the target database before deploying a schema change.
 
-### Frontend (`frontend/app/`, App Router)
+### Frontend (`apps/web/app/`, App Router)
 - Route groups: public marketing/payment/verification pages at the top level (`/`,
   `/announcements`, `/events`, `/executives`, `/gallery`, `/gallery/[slug]`, `/opportunities`,
   `/blog`, `/blog/[slug]`, `/patrons-message`, `/login`, `/register`, `/pay`, `/payment/dues`,
@@ -139,7 +139,7 @@ Key cross-cutting facts (see `docs/backend.md` for the full route-by-route refer
   There's no shared axios client with interceptors — most call sites hit the backend directly with
   `NEXT_PUBLIC_BACKEND_API_URL` (baked in at build time, since `NEXT_PUBLIC_*` vars are inlined into
   the client bundle — pass it as a Docker build arg, not just a runtime env var).
-- Path alias `@/*` maps to `frontend/*` (see `tsconfig.json`).
+- Path alias `@/*` maps to `apps/web/*` (see `tsconfig.json`).
 
 ### White-label / theming
 
@@ -147,7 +147,7 @@ The app is white-label: **one deployment serves one association**, and its ident
 configuration in `SystemSetting` (`brand.*` rows), not constants. Nothing user-visible should
 hardcode a name, logo, colour, font or URL.
 
-- Backend catalog: `backend/src/settings/branding.ts` (28 fields, validated per type on write).
+- Backend catalog: `apps/server/src/settings/branding.ts` (28 fields, validated per type on write).
   Frontend: `getBranding()` server-side, `useBranding()` in client components.
 - **Colours/fonts/radius are CSS custom properties**, and both design systems resolve through
   them, so rebranding touches no component. Adding a configurable colour means adding it to the
@@ -161,7 +161,7 @@ hardcode a name, logo, colour, font or URL.
   complete Settings → Association Info first (root `README.md`, "First-run configuration").
 
 ### Database
-Prisma schema at `backend/prisma/schema.prisma`, PostgreSQL. Core models: `User`, `Member`,
+Prisma schema at `apps/server/prisma/schema.prisma`, PostgreSQL. Core models: `User`, `Member`,
 `Guardian`, `Executive`/`Position`, `Payment`, `DuesConfiguration`, `Announcement`, `Event`,
 `AuditLog`, `SystemSetting`, `Programme`. Full field/relation/enum reference in `docs/database.md`, including
 non-obvious things like which relations cascade-delete and which don't.
@@ -169,7 +169,7 @@ non-obvious things like which relations cascade-delete and which don't.
 ### Deployment
 Backend and frontend are separate Docker images/Cloud Run services, but **both build from the repo
 root as build context** (the pnpm workspace needs the root lockfile plus every member's
-`package.json`), not from within `backend/`/`frontend/`. See the root `README.md` for the full
+`package.json`), not from within `apps/server/`/`apps/web/`. See the root `README.md` for the full
 Cloud Run deployment walkthrough (Artifact Registry, GCS bucket IAM, env vars).
 
 Production runs on the custom domain **gesauenr.com** (`www.` → frontend, `api.gesauenr.com` →

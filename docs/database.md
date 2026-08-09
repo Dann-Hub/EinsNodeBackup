@@ -1,6 +1,6 @@
 # Database Reference
 
-Reference for `backend/prisma/schema.prisma` (PostgreSQL, `prisma-client-js` generator). All models use a UUID primary key (`id String @id @default(uuid())`) unless noted. Field types below are the Prisma scalar types; `?` denotes optional/nullable.
+Reference for `apps/server/prisma/schema.prisma` (PostgreSQL, `prisma-client-js` generator). All models use a UUID primary key (`id String @id @default(uuid())`) unless noted. Field types below are the Prisma scalar types; `?` denotes optional/nullable.
 
 ## Enums
 
@@ -106,7 +106,7 @@ Executive-committee title reference data (e.g. "President", "Treasurer") — **a
 | `id` | String (UUID), PK | |
 | `title` | String, `@unique` | |
 | `description` | String? | |
-| `permissions` | String[] | default `[]`; names from the code-defined catalog (`backend/src/auth/permissions.ts`), validated at the DTO layer with `@IsIn`. Empty = display-only position (e.g. course reps). Unknown names in the DB are ignored at resolution time. |
+| `permissions` | String[] | default `[]`; names from the code-defined catalog (`apps/server/src/auth/permissions.ts`), validated at the DTO layer with `@IsIn`. Empty = display-only position (e.g. course reps). Unknown names in the DB are ignored at resolution time. |
 | `createdAt` / `updatedAt` | DateTime | |
 
 **Relations**: `executives`: one-to-many `Executive[]`.
@@ -150,7 +150,7 @@ A member's post-graduation job history entries (used for alumni tracking).
 | `memberId` | String | FK → `Member.id`, **`onDelete: Cascade`** |
 | `createdAt` / `updatedAt` | DateTime | auto |
 
-No controller/service currently reads or writes this model directly (no `employments` module under `backend/src/`) — it exists in the schema but is not yet exposed via the API.
+No controller/service currently reads or writes this model directly (no `employments` module under `apps/server/src/`) — it exists in the schema but is not yet exposed via the API.
 
 ---
 
@@ -183,7 +183,7 @@ A single dues/donation/fee transaction.
 
 **Notable design choice**: `academicYear` and `paymentType` are plain strings, not FKs/enums, matched case-sensitively-except-where-services-lowercase against `BillConfiguration` and `AcademicYear.name` — there is no database-level referential integrity tying a `Payment` to a valid `BillConfiguration` or `AcademicYear`; that consistency is entirely enforced in `payments.service.ts` at write time (rejecting the create if no matching `BillConfiguration` exists).
 
-**Receipt sequence**: receipt numbers are minted from a raw Postgres sequence `payment_receipt_seq` (created via a manual migration, not modeled as a Prisma model) — see `backend/src/payments/payments.service.ts`.
+**Receipt sequence**: receipt numbers are minted from a raw Postgres sequence `payment_receipt_seq` (created via a manual migration, not modeled as a Prisma model) — see `apps/server/src/payments/payments.service.ts`.
 
 ---
 

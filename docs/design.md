@@ -26,7 +26,7 @@ stylesheet order decides — and an inline style (which is how the appearance de
 draft) beats any class rule outright. Splitting "what the admin configured" from "what the theme
 derives" fixes both. It is also what lets the designer preview one theme while you work in another.
 
-If you add a brand-configurable colour: add it to the catalog (`backend/src/settings/branding.ts`),
+If you add a brand-configurable colour: add it to the catalog (`apps/server/src/settings/branding.ts`),
 emit it as `--x-config` in `brandingCssVarPairs`, then derive `--x` in **both** the `:root` and
 `.dark` blocks of `globals.css`.
 
@@ -48,8 +48,12 @@ following the OS would silently flip an existing deployment to dark for some of 
 - `ThemeProvider` reads localStorage and the media query through `useSyncExternalStore`, which is
   the right primitive for state that lives outside React: it avoids both a hydration mismatch and
   a setState-in-effect cascade.
-- The provider also sets `color-scheme` on `<html>`, so form controls and scrollbars follow —
-  CSS variables alone cannot do that.
+- `color-scheme` is declared in CSS (`light` on `:root`, `dark` on `.dark`) so form controls and
+  scrollbars follow. It is deliberately *not* assigned from JS: writing it onto `<html>` produced
+  a style attribute the server never rendered, and so a hydration mismatch.
+- `<html>` carries `suppressHydrationWarning` because the script's `class="dark"` is a genuine,
+  intended difference between server markup and the live DOM. It scopes to that element's own
+  attributes; children are still checked.
 
 ### What is configurable vs. fixed in dark
 

@@ -105,7 +105,7 @@ pnpm prisma db seed
 ---
 
 ## 📂 Static Uploads & Files
-Uploaded member profile photos are saved to the local directory `backend/uploads`.
+Uploaded member profile photos are saved to the local directory `apps/server/uploads`.
 The static asset middleware exposes this path at:
 - **URL Prefix:** `/uploads/`
 - **Configuration (main.ts):** `app.useStaticAssets(join(__dirname, '..', 'uploads'), { prefix: '/uploads/' });`

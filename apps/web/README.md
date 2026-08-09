@@ -27,7 +27,7 @@ This is the Next.js client web portal for **EinsNode**. It provides a fully resp
 ## 📂 Frontend File Structure
 
 ```
-frontend/
+apps/web/
 ├── app/
 │   ├── admin/              # Administrator dashboards & controls
 │   ├── dashboard/          # Common user/admin landing layouts
@@ -72,7 +72,7 @@ const { user, logout, isAuthenticated, isLoading } = useAuth();
 
 ## ⚙️ Configuration & Environment Variables
 
-Make sure to create `frontend/.env.local` containing:
+Make sure to create `apps/web/.env.local` containing:
 ```env
 NEXT_PUBLIC_BACKEND_API_URL=http://localhost:3001/api
 ```

@@ -1,7 +1,7 @@
 # Builds and pushes both service images to Artifact Registry on every push,
 # on every branch. On main, it also deploys both to Cloud Run (continuous
 # deployment); other branches only produce artifacts. Build context is the
-# repo root for both (see backend/Dockerfile and frontend/Dockerfile - each
+# repo root for both (see apps/server/Dockerfile and apps/web/Dockerfile - each
 # needs the root lockfile/pnpm-workspace.yaml plus the other package's
 # package.json to resolve the pnpm workspace).
 substitutions:
@@ -92,7 +92,7 @@ steps:
     args:
       - build
       - -f
-      - backend/Dockerfile
+      - apps/server/Dockerfile
       - --cache-from
       - ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/backend:${BRANCH_NAME}
       - --cache-from
@@ -138,7 +138,7 @@ steps:
           BACKEND_API_URL='${_NEXT_PUBLIC_BACKEND_API_URL}'
         fi
         docker build \
-          -f frontend/Dockerfile \
+          -f apps/web/Dockerfile \
           --cache-from ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:${BRANCH_NAME} \
           --cache-from ${_AR_HOSTNAME}/$PROJECT_ID/${_AR_REPOSITORY}/frontend:main \
           --build-arg BUILDKIT_INLINE_CACHE=1 \

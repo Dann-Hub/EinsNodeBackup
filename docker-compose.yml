@@ -1,5 +1,5 @@
 # Local sanity check for the Cloud Run images, not a production deployment
-# topology (Cloud Run runs backend/frontend as separate, independently
+# topology (Cloud Run runs apps/server/frontend as separate, independently
 # scaled services fronting a managed database).
 #   docker compose up --build
 services:
@@ -23,7 +23,7 @@ services:
   backend:
     build:
       context: .
-      dockerfile: backend/Dockerfile
+      dockerfile: apps/server/Dockerfile
     restart: unless-stopped
     depends_on:
       db:
@@ -39,7 +39,7 @@ services:
   frontend:
     build:
       context: .
-      dockerfile: frontend/Dockerfile
+      dockerfile: apps/web/Dockerfile
       args:
         NEXT_PUBLIC_BACKEND_API_URL: http://localhost:3001/api
     restart: unless-stopped

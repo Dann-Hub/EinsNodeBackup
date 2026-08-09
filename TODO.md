@@ -28,7 +28,7 @@ The loop is live: a two-tier setup where quick actions stay single-shot and a
 deep tier runs a real tool loop (`stopWhen: stepCountIs(6)`).
 
 - [x] **Google Search grounding** — Vertex's provider-executed `google_search`.
-- [x] **App-data tools** — `frontend/lib/ai-tools.ts`: upcoming events, recent
+- [x] **App-data tools** — `apps/web/lib/ai-tools.ts`: upcoming events, recent
       announcements, current executives, dues and bills. Each calls the backend
       with the caller's cookie so its guards still decide visibility, and only
       already-`@Public` endpoints are wired.

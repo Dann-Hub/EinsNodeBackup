@@ -1,12 +1,12 @@
 # Frontend Reference
 
-Covers implementation details not already in `frontend/README.md` (which has the file-tree overview,
+Covers implementation details not already in `apps/web/README.md` (which has the file-tree overview,
 tech stack, and local run instructions). This file documents the routing map, auth gating,
 sync, and page-level behavior as implemented in the source.
 
 ## Routing map
 
-`frontend/app/` uses the Next.js App Router. Routes fall into three groups:
+`apps/web/app/` uses the Next.js App Router. Routes fall into three groups:
 
 ### Public (no auth)
 | Route | Purpose |
@@ -34,7 +34,7 @@ All routes under `/dashboard/*` render through `dashboard/layout.tsx`, a client 
 
    Note the deliberate `/dashboard/payment/` (singular, admin) vs `/dashboard/payments` (plural, member) split, and `/dashboard/settings/` (admin, trailing slash = nested only) vs `/dashboard/settings` (member, exact).
 
-**This gating is entirely client-side** — there is no `frontend/middleware.ts` and no server-side route protection. The page still renders on the server/client before the redirect effect fires; anything sensitive is only actually protected because the backend re-checks the JWT cookie and role on every API call. The dashboard route tree itself (`app/dashboard/**`) has no route-group-level `page.tsx` guard beyond this shared layout.
+**This gating is entirely client-side** — there is no `apps/web/middleware.ts` and no server-side route protection. The page still renders on the server/client before the redirect effect fires; anything sensitive is only actually protected because the backend re-checks the JWT cookie and role on every API call. The dashboard route tree itself (`app/dashboard/**`) has no route-group-level `page.tsx` guard beyond this shared layout.
 
 Sub-areas under `/dashboard`:
 - `views/admin/admin-tabs/*` — admin tab content (Members, Payment, Dashboard, Audit, DuesConfig, etc.), plus `payment-view/` for record-payment, verify-receipt, and payment-summary sub-pages.
@@ -55,7 +55,7 @@ the database, not constants in the code.
 - **`context/BrandingContext.tsx`** — `useBranding()` carries the value the root layout already
   resolved down to client components, so there is no second fetch and no flash of the wrong name.
 - **`lib/branding.shared.ts`** — the `Branding` shape, the packaged defaults (which must mirror
-  `backend/src/settings/branding.ts`), and `brandingCssVarPairs()`/`brandingCssVarStyle()`.
+  `apps/server/src/settings/branding.ts`), and `brandingCssVarPairs()`/`brandingCssVarStyle()`.
 - **`context/ThemeContext.tsx`** + **`lib/theme.ts`** — light/dark resolution and the pre-paint
   script. See `docs/design.md` → Theming for the resolution order and why the script is inline.
 
@@ -95,7 +95,7 @@ No direct fetch/axios wrapper exists for auth — `AuthContext` calls `fetch` di
 
 ## API layer
 
-There is no shared axios client under `services/` or `utils/` — `axios` is a dependency but each page/component that needs it appears to configure calls inline (base URL from `NEXT_PUBLIC_BACKEND_API_URL`, credentials included per-call) rather than through a central interceptor-equipped instance. The one exception is `frontend/services/audit.service.ts`, a small wrapper specifically for the audit-log endpoints used by `AuditTab`/`AuditLogViewer`. There is no centralized 401-handling/refresh logic in the frontend — a 401 from any endpoint surfaces as whatever that call site does with a failed request (e.g. `AuthContext` treats a failed `/auth/me` as "not logged in").
+There is no shared axios client under `services/` or `utils/` — `axios` is a dependency but each page/component that needs it appears to configure calls inline (base URL from `NEXT_PUBLIC_BACKEND_API_URL`, credentials included per-call) rather than through a central interceptor-equipped instance. The one exception is `apps/web/services/audit.service.ts`, a small wrapper specifically for the audit-log endpoints used by `AuditTab`/`AuditLogViewer`. There is no centralized 401-handling/refresh logic in the frontend — a 401 from any endpoint surfaces as whatever that call site does with a failed request (e.g. `AuthContext` treats a failed `/auth/me` as "not logged in").
 
 ## Key shared components
 

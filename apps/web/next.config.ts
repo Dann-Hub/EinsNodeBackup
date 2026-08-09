@@ -43,7 +43,7 @@ const nextConfig: NextConfig = {
     // Pin the monorepo root explicitly so file tracing doesn't get
     // confused by stray lockfiles elsewhere on the filesystem.
     turbopack: {
-        root: path.join(__dirname, '..'),
+        root: path.join(__dirname, '..', '..'),
     },
     images: {
         // Next 16 only serves the qualities listed here (default: just 75).

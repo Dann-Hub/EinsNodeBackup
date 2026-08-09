@@ -10,6 +10,10 @@
 **/.env
 **/.env.*
 !**/.env.example
-backend/uploads
+apps/server/uploads
 python-services
 README.md
+
+# turbo local cache
+.turbo
+**/.turbo

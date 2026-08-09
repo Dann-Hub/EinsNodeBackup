@@ -2,3 +2,7 @@ node_modules/
 .pnpm-store/
 *.log
 .DS_Store
+
+# turbo local cache
+.turbo
+**/.turbo

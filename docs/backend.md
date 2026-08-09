@@ -1,13 +1,13 @@
 # Backend Reference
 
-Module-by-module reference for `backend/src/`. For high-level architecture, tech stack, local setup, and Cloud Run deployment see the root `README.md` — this document only covers what's visible by reading the actual controllers and services: routes, guards, request/response shapes, and cross-cutting wiring.
+Module-by-module reference for `apps/server/src/`. For high-level architecture, tech stack, local setup, and Cloud Run deployment see the root `README.md` — this document only covers what's visible by reading the actual controllers and services: routes, guards, request/response shapes, and cross-cutting wiring.
 
 All routes are mounted under the global prefix `/api` (set in `main.ts`).
 
 ## Authentication and authorization
 
-- **Strategy**: `backend/src/auth/jwt.strategy.ts` — Passport JWT strategy (`passport-jwt`). The token is read **only from the `access_token` HTTP-only cookie** (`ExtractJwt.fromExtractors` reads `request.cookies['access_token']`); there is no `Authorization: Bearer` header support in this strategy.
-- **Login** (`POST /api/auth/login`) sets the cookie: `httpOnly: true`, `secure` = `true` in production, `sameSite` = `none` in production / `lax` in development, `maxAge` = 7 days (matching the JWT's own expiry — `backend/src/auth/auth.module.ts`, `JwtModule.registerAsync` → `expiresIn: '7d'`), `path: /`.
+- **Strategy**: `apps/server/src/auth/jwt.strategy.ts` — Passport JWT strategy (`passport-jwt`). The token is read **only from the `access_token` HTTP-only cookie** (`ExtractJwt.fromExtractors` reads `request.cookies['access_token']`); there is no `Authorization: Bearer` header support in this strategy.
+- **Login** (`POST /api/auth/login`) sets the cookie: `httpOnly: true`, `secure` = `true` in production, `sameSite` = `none` in production / `lax` in development, `maxAge` = 7 days (matching the JWT's own expiry — `apps/server/src/auth/auth.module.ts`, `JwtModule.registerAsync` → `expiresIn: '7d'`), `path: /`.
 - **Payload**: `{ sub: userId, email, role, userName }` (`auth/interfaces/jwt-payload.interface.ts`). `JwtStrategy.validate()` maps this to `req.user = { id, email, role, userName }` (`auth/interfaces/auth-user.interface.ts`).
 - **Guards**:
   - `JwtAuthGuard` (`auth/jwt-auth.guard.ts`) — extends Passport's `AuthGuard('jwt')`. **Registered globally via `APP_GUARD` in `app.module.ts`** (together with `RolesGuard`), so every route requires a valid JWT by default. Routes that must stay reachable anonymously opt out with the `@Public()` decorator (`auth/public.decorator.ts`, which sets the `isPublic` reflector key the guard checks). Many controllers additionally apply `@UseGuards(JwtAuthGuard, RolesGuard)` per-route; that is now redundant-but-harmless belt-and-braces on top of the global guards.
@@ -33,7 +33,7 @@ All routes are mounted under the global prefix `/api` (set in `main.ts`).
 
 ## auth
 
-`backend/src/auth/auth.controller.ts` + `auth.service.ts`. Handles registration, login/logout, password reset, and self password change.
+`apps/server/src/auth/auth.controller.ts` + `auth.service.ts`. Handles registration, login/logout, password reset, and self password change.
 
 | Method | Path | Guard | Purpose |
 |---|---|---|---|

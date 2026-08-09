@@ -1,6 +1,5 @@
 packages:
-  - backend
-  - frontend
+  - apps/*
 
 # Force every transitive resolution of multer to a patched version.
 # @nestjs/schedule, @nestjs/swagger, and @nestjs/throttler each pull in

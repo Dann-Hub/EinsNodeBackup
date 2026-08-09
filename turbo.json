@@ -1,0 +1,61 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+
+  // Cache keys. Anything read at *build* time and baked into an artifact must
+  // be listed here, or two builds that differ only by these values hash
+  // identically and turbo hands one the other's output.
+  //
+  // That is not hypothetical for this repo: `next build` inlines every
+  // NEXT_PUBLIC_* into the client bundle and resolves next.config's /api
+  // rewrite against BACKEND_INTERNAL_API_URL, and cloudbuild.yaml passes
+  // *different* values on main and on o3. Undeclared, the o3 preview and
+  // production would share a cache entry and one would ship a bundle pointing
+  // at the other's API — silently, with a green build.
+  //
+  // NEXT_PUBLIC_* is a wildcard on purpose: a variable added later is covered
+  // without anyone remembering to come back here.
+  "globalEnv": ["NODE_ENV"],
+
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "env": [
+        "NEXT_PUBLIC_*",
+        "BACKEND_INTERNAL_API_URL"
+      ],
+      // .next/cache is Next's own incremental cache — large, machine-local and
+      // not an artifact. Including it would bloat every cache entry and can
+      // restore a stale compiler cache over a fresh source tree.
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
+    },
+
+    // eslint --fix mutates the source it lints, so there is no output
+    // directory to restore; a cache hit just means "these exact files were
+    // already linted and fixed".
+    "lint": {
+      "outputs": []
+    },
+
+    "test": {
+      "outputs": ["coverage/**"]
+    },
+
+    "test:e2e": {
+      "outputs": []
+    },
+
+    // Long-running, never cached.
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "start:dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "start": {
+      "cache": false,
+      "persistent": true
+    }
+  }
+}

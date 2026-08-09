@@ -70,10 +70,10 @@ The repository is organized into distinct sub-workspaces managed by `pnpm-worksp
 
 ```
 EinsNode/
-├── backend/            # NestJS API application
+├── apps/server/            # NestJS API application
 │   ├── src/            # Application modules (Auth, Members, Payments, etc.)
 │   └── prisma/         # Prisma Schema, Migrations, and Seeding logic
-├── frontend/           # Next.js 16 Web application
+├── apps/web/           # Next.js 16 Web application
 │   ├── app/            # App Router pages and layout files
 │   ├── components/     # Reusable UI React components
 │   ├── context/        # Global Auth context provider
@@ -109,7 +109,7 @@ The database uses PostgreSQL managed by Prisma ORM. Key tables include:
 - **`User`**: Account logins containing emails, encrypted passwords, roles (`ADMIN`, `PATRON`, `MEMBER`), and connections to the member profile.
 - **`Member`**: Core demographic details, indices/references, levels, WhatsApp status, and relation to their guardian/employer.
 - **`Guardian`**: Contact parameters and relationship details for student members.
-- **`Executive` & `Position`**: Designates leadership structure. Positions also carry the permission grants (`Position.permissions`, from the catalog in `backend/src/auth/permissions.ts`); a member with a current `Executive` term inherits their position's permissions until the term ends.
+- **`Executive` & `Position`**: Designates leadership structure. Positions also carry the permission grants (`Position.permissions`, from the catalog in `apps/server/src/auth/permissions.ts`); a member with a current `Executive` term inherits their position's permissions until the term ends.
 - **`Payment`**: Records individual money collections, types (`DUES`, `DONATION`, `T_SHIRT`, etc.), methods, and audit trails of who logged the payment.
 - **`DuesConfiguration`**: Configured fees applied to specific academic years.
 - **`Announcement` & `Event`**: Public informational entities.
@@ -135,7 +135,7 @@ pnpm install
 ### 2. Configure Environment Variables
 Create the necessary environment files in each project subfolder:
 
-#### Backend Config (`backend/.env`)
+#### Backend Config (`apps/server/.env`)
 ```env
 # PostgreSQL connection string
 DATABASE_URL="postgresql://<user>:<password>@localhost:5432/<database_name>?schema=public"
@@ -168,7 +168,7 @@ GOOGLE_CLIENT_SECRET=<oauth-client-secret>
 GOOGLE_REDIRECT_URI=http://localhost:3000/api/gallery/source/callback
 ```
 
-#### Frontend Config (`frontend/.env.local`)
+#### Frontend Config (`apps/web/.env.local`)
 ```env
 # Backend API base URL
 NEXT_PUBLIC_BACKEND_API_URL=http://localhost:3001/api
@@ -217,7 +217,7 @@ This app is white-label: one deployment serves one association, and its
 identity is configuration in the database rather than constants in the code.
 **Do this before showing the site to anyone**, because the packaged fallbacks
 are the original deployment's values (see
-`backend/src/settings/branding.ts` for why they are kept that way) — an
+`apps/server/src/settings/branding.ts` for why they are kept that way) — an
 unconfigured association renders someone else's name until it is.
 
 Sign in as an admin and work through:
@@ -236,11 +236,11 @@ the same catalog, so there is no second place to edit and no rebuild needed
 ### 4. Start Development Servers
 From the root workspace directory, run:
 ```bash
-pnpm --filter backend start:dev
+pnpm --filter server start:dev
 ```
 And in a separate terminal:
 ```bash
-pnpm --filter frontend dev
+pnpm --filter web dev
 ```
 
 - **Frontend client:** [http://localhost:3000](http://localhost:3000)
@@ -250,7 +250,7 @@ pnpm --filter frontend dev
 
 ## 🐳 Deployment (Docker / Google Cloud Run)
 
-The backend and frontend each have their own `Dockerfile` and deploy as **separate Cloud Run services**. Build context for both is the **repository root** (a pnpm workspace needs the root lockfile plus every member's `package.json` to install correctly), not the `backend/`/`frontend/` subfolder.
+The backend and frontend each have their own `Dockerfile` and deploy as **separate Cloud Run services**. Build context for both is the **repository root** (a pnpm workspace needs the root lockfile plus every member's `package.json` to install correctly), not the `apps/server/`/`apps/web/` subfolder.
 
 ### Try it locally first
 ```bash
@@ -264,13 +264,13 @@ PROJECT_ID=<your-gcp-project>
 REGION=<your-region>          # e.g. us-central1
 
 # Backend
-docker build -f backend/Dockerfile -t "$REGION-docker.pkg.dev/$PROJECT_ID/einsnode/backend:latest" .
+docker build -f apps/server/Dockerfile -t "$REGION-docker.pkg.dev/$PROJECT_ID/einsnode/backend:latest" .
 docker push "$REGION-docker.pkg.dev/$PROJECT_ID/einsnode/backend:latest"
 
 # Frontend — NEXT_PUBLIC_* vars are inlined into the client bundle at build
 # time, so the backend's public URL must be passed as a build arg here, not
 # just set as a Cloud Run env var later.
-docker build -f frontend/Dockerfile \
+docker build -f apps/web/Dockerfile \
   --build-arg NEXT_PUBLIC_BACKEND_API_URL="https://<your-backend-cloud-run-url>/api" \
   --build-arg NEXT_PUBLIC_GOOGLE_PICKER_API_KEY="<picker-api-key>" \
   --build-arg NEXT_PUBLIC_GOOGLE_APP_ID="<google-cloud-project-number>" \
@@ -310,7 +310,7 @@ Both images already read Cloud Run's injected `PORT` env var, so no port configu
 ### Database migrations
 Neither image runs migrations on boot (safe under Cloud Run's concurrent/scale-to-zero instances). Before deploying a revision with schema changes, run migrations out-of-band against the target database, e.g. from CI or locally:
 ```bash
-DATABASE_URL="<production-database-url>" pnpm --filter backend exec prisma migrate deploy
+DATABASE_URL="<production-database-url>" pnpm --filter server exec prisma migrate deploy
 ```
 
 ### Known caveats

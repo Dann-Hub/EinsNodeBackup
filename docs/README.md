@@ -1,7 +1,7 @@
 # EinsNode Developer Docs
 
 Deeper reference material to complement the root `README.md` (architecture overview, tech stack,
-local setup, and Cloud Run deployment) and `frontend/README.md` (frontend quick-start). These docs
+local setup, and Cloud Run deployment) and `apps/web/README.md` (frontend quick-start). These docs
 go one level deeper into the actual source: real endpoints, guards, schema, and frontend routing/auth
 behavior, as implemented today.
 
@@ -30,7 +30,7 @@ Surfaced while reading the source for the docs above — not exhaustive, but wor
   into `ADMIN`. Several places in these docs and in `CLAUDE.md` claimed otherwise — corrected, but
   worth knowing if you find another reference.
 - **Branding defaults are the original association's values**, deliberately (see
-  `backend/src/settings/branding.ts`). A new deployment therefore renders that identity until
+  `apps/server/src/settings/branding.ts`). A new deployment therefore renders that identity until
   someone completes Settings → Association Info. Documented as the first-run step in the root
   `README.md`; there is no in-app nag for it yet.
 - **~92 hand-tuned `rounded-[Npx]` values on the public site ignore `brand.radius`.** The token
@@ -41,7 +41,7 @@ Surfaced while reading the source for the docs above — not exhaustive, but wor
 - **Some vendored Plate editor components** (`toc-node`, `media-preview-dialog`,
   `suggestion-node-static`, `code-drawing-node`) had their neutral utilities remapped onto our
   tokens so they follow the theme. They will conflict on a future Plate upgrade.
-- **Frontend route gating is client-side only** — there's no `frontend/middleware.ts`; `/dashboard/*`
+- **Frontend route gating is client-side only** — there's no `apps/web/middleware.ts`; `/dashboard/*`
   access control lives entirely in `dashboard/layout.tsx`'s `useEffect` redirects. Actual protection
   of sensitive data depends on the backend re-checking the cookie/role on every API call, not on the
   frontend route guard.
