@@ -35,9 +35,16 @@ export function RailRow({
 }) {
   const row = (
     <div className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-white/10">
+      {/* Label first and prominent, current value muted beneath it. shadcn's
+          /create does the opposite — value emphasised, label as faint
+          furniture — which reads well over its ten rows. This rail has
+          sixteen, and at that length you are usually hunting for a control
+          rather than reading state back, so the thing you scan by wins. */}
       <span className="min-w-0">
-        <span className="block text-[10px] leading-none text-white/45">{label}</span>
-        <span className="mt-1 block truncate text-[13px] font-medium leading-none text-white">
+        <span className="block truncate text-[13px] font-medium leading-none text-white">
+          {label}
+        </span>
+        <span className="mt-1.5 block truncate text-[11px] leading-none text-white/55">
           {value}
         </span>
       </span>
