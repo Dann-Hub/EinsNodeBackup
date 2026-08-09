@@ -36,6 +36,5 @@ var s=localStorage.getItem('${THEME_STORAGE_KEY}');
 var c=(s==='light'||s==='dark'||s==='system')?s:'${fallback}';
 var d=c==='dark'||(c==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);
 document.documentElement.classList.toggle('dark',d);
-document.documentElement.style.colorScheme=d?'dark':'light';
 }catch(e){}})();`;
 }

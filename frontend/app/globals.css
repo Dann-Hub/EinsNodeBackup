@@ -38,6 +38,8 @@
   --highlight: var(--amber-accent);
   --brand: oklch(45% 0.1 260);
   --radius: 0.5rem;
+  /* Renders form controls and scrollbars to match the theme. */
+  color-scheme: light;
 
   /* ---- Public-site tokens, derived from the configured branding ----------
      lib/branding.shared.ts writes the --*-config values; these are what
@@ -165,6 +167,8 @@ body {
    settings page can do, and every product that gets this right (GitHub,
    Linear) pairs a brand accent with designed dark greys. */
 .dark {
+  color-scheme: dark;
+
   --background: oklch(15% 0.008 260);
   --foreground: oklch(95% 0.005 260);
 

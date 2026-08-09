@@ -91,11 +91,10 @@ const systemSnapshot = (): Resolved =>
 const systemServerSnapshot = (): Resolved => 'light';
 
 function apply(resolved: Resolved) {
-  const root = document.documentElement;
-  root.classList.toggle('dark', resolved === 'dark');
-  // Tells the browser to render form controls and scrollbars to match, which
-  // CSS variables alone cannot do.
-  root.style.colorScheme = resolved;
+  // Only the class. `color-scheme` is declared in globals.css against :root
+  // and .dark, so nothing here writes a style attribute onto <html> — which
+  // would otherwise differ between the server markup and the live DOM.
+  document.documentElement.classList.toggle('dark', resolved === 'dark');
 }
 
 export function ThemeProvider({

@@ -93,17 +93,31 @@ export default async function RootLayout({
     const fonts = resolveFonts(brand.fonts.display, brand.fonts.body);
 
     return (
-        <html lang="en">
-        {API_ORIGIN && <link rel="preconnect" href={API_ORIGIN} crossOrigin="use-credentials" />}
-        <link rel="preconnect" href="https://lh3.googleusercontent.com" />
-        {/* Runs before first paint so a dark viewer never sees a white flash.
-            Must stay inline and synchronous — see themeScript. */}
-        <script dangerouslySetInnerHTML={{ __html: themeScript(brand.theme) }} />
-        {/* This association's palette. Both design systems already resolve
-            through custom properties, so overriding them here rebrands the
-            whole app without touching a component. Values are hex-validated
-            server-side before they reach this tag. */}
-        <style dangerouslySetInnerHTML={{ __html: brandingCssVariables(brand) }} />
+        // suppressHydrationWarning is required, not cosmetic: the theme script
+        // below adds `class="dark"` to this element before React hydrates, so
+        // the server markup and the live DOM necessarily disagree here. It
+        // suppresses that comparison for this element's own attributes only —
+        // children are still checked normally.
+        <html lang="en" suppressHydrationWarning>
+        {/* An explicit <head> because two of these cannot be auto-hoisted:
+            React can place a <link> on its own, but a synchronous inline
+            <script> has ordering semantics it cannot infer, and a <style>
+            would need a precedence/href pair to be deduplicated. Left as
+            children of <html> they are invalid HTML and break hydration. */}
+        <head>
+            {API_ORIGIN && <link rel="preconnect" href={API_ORIGIN} crossOrigin="use-credentials" />}
+            <link rel="preconnect" href="https://lh3.googleusercontent.com" />
+            {/* This association's palette. Both design systems already resolve
+                through custom properties, so overriding them here rebrands the
+                whole app without touching a component. Values are hex-validated
+                server-side before they reach this tag. */}
+            <style dangerouslySetInnerHTML={{ __html: brandingCssVariables(brand) }} />
+            {/* Runs before first paint so a dark viewer never sees a white
+                flash. Must stay inline and synchronous — see themeScript.
+                Ordered after the palette so the class it sets is applied
+                against variables that already exist. */}
+            <script dangerouslySetInnerHTML={{ __html: themeScript(brand.theme) }} />
+        </head>
         <body
             className={`${appShellFonts.className} ${fonts.className} flex min-h-screen flex-col bg-panel`}
             style={fonts.style}
