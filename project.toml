@@ -1,0 +1,49 @@
+# Buildpacks project descriptor (Cloud Native Buildpacks / Google builder).
+#
+# One image is built from the repository root, not one per app. That is
+# deliberate and it is what reconciles two things that otherwise pull apart:
+# Google's Node buildpack has no documented support for building a
+# subdirectory of a workspace, while Turborepo's cache only helps if turbo
+# orchestrates from the root. Building at the root gives both — `pnpm install`
+# resolves the whole workspace, and `turbo run build` builds server and web
+# together with one cache lookup.
+#
+# The two Cloud Run services then run the *same* image with different
+# entrypoints (see Procfile, and the --command overrides in
+# cloudbuild.buildpacks.yaml).
+
+[project]
+id = "einsnode"
+
+[[build.env]]
+name = "GOOGLE_PACKAGE_MANAGER"
+value = "pnpm"
+
+# Run the root `build` script, which is `turbo run build`. Without this the
+# buildpack would run `npm run build` on its own terms.
+[[build.env]]
+name = "GOOGLE_NODE_RUN_SCRIPTS"
+value = "build"
+
+# devDependencies are needed *during* the build (nest, next, prisma, turbo)
+# and the Node buildpack installs them by default. It does not document a
+# pruning step, so the runtime image keeps them — the one real regression
+# versus the Dockerfile, which produced a pruned production install via
+# `pnpm deploy --prod --legacy`. Larger image, slower cold start; correctness
+# is unaffected.
+
+# Files the image does not need. Keeping these out matters more here than it
+# did with Docker, because there is no multi-stage boundary to discard them.
+[[build.exclude]]
+paths = [
+  ".git",
+  ".github",
+  ".claude",
+  ".idea",
+  "docs",
+  "python-services",
+  "**/.next/cache",
+  "**/.turbo",
+  "**/coverage",
+  "**/*.log",
+]
