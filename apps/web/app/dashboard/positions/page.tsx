@@ -25,15 +25,45 @@ interface ApiError {
 }
 
 const POSITION_ORDER = [
-    "President",
-    "Vice President",
-    "General Secretary",
-    "Women Commissioner",
-    "Financial Secretary",
-    "Organizer",
-    "Public Relations Officer",
-    "Member"
+    "PRESIDENT",
+    "VICE PRESIDENT",
+    "GENERAL SECRETARY",
+    "FINANCIAL SECRETARY",
+    "WOMEN'S COMMISSIONER",
+    "DEPUTY WOMEN'S COMMISSIONER",
+    "ORGANIZER",
+    "PUBLIC RELATIONS OFFICER",
+    "MEMBER"
 ];
+
+// Titles are stored free-form ("President", "Women Commissioner"), so an exact
+// lookup against the all-caps list above never matches and every position ends
+// up sorted alphabetically instead. Compare on a normalized form: upper-cased,
+// possessives dropped ("WOMEN'S" -> "WOMEN") and punctuation flattened, so both
+// "Women's Commissioner" and "Women Commissioner" land on the same rank.
+const normalizeTitle = (title: string) =>
+    title
+        .toUpperCase()
+        .replace(/[’']S\b/g, '')
+        .replace(/[^A-Z0-9]+/g, ' ')
+        .trim();
+
+const POSITION_RANK = new Map(
+    POSITION_ORDER.map((title, index) => [normalizeTitle(title), index])
+);
+
+// Listed positions first, in POSITION_ORDER; anything unlisted (e.g. "Treasurer")
+// follows, alphabetically.
+const sortByHierarchy = (list: Position[]) =>
+    [...list].sort((a, b) => {
+        const rankA = POSITION_RANK.get(normalizeTitle(a.title));
+        const rankB = POSITION_RANK.get(normalizeTitle(b.title));
+
+        if (rankA !== undefined && rankB !== undefined) return rankA - rankB;
+        if (rankA !== undefined) return -1;
+        if (rankB !== undefined) return 1;
+        return a.title.localeCompare(b.title);
+    });
 
 // 1. Define the base URL using the environment variable
 const BASE_URL = process.env.NEXT_PUBLIC_BACKEND_API_URL;
@@ -124,15 +154,7 @@ export default function PositionsManagement() {
                 : (res.data as { data: Position[] })?.data || [];
 
             // Sort the positions based on the predefined hierarchy
-            const sortedData = [...data].sort((a, b) => {
-                const indexA = POSITION_ORDER.indexOf(a.title);
-                const indexB = POSITION_ORDER.indexOf(b.title);
-
-                if (indexA !== -1 && indexB !== -1) return indexA - indexB;
-                if (indexA !== -1) return -1;
-                if (indexB !== -1) return 1;
-                return a.title.localeCompare(b.title);
-            });
+            const sortedData = sortByHierarchy(data);
 
             setPositions(sortedData);
 
