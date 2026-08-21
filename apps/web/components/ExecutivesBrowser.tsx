@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import LeaderPhoto from '@/components/LeaderPhoto';
 import { T } from '@/lib/public-theme';
+import { sortByPositionOrder } from '@/lib/position-order';
 import type { ArchivedExecutive } from '@/lib/mock-content';
 
 // /executives body: editorial intro with a sticky year-picker card, plus the
@@ -16,7 +17,12 @@ export default function ExecutivesBrowser({
 }) {
   const [activeYear, setActiveYear] = useState(years[0]);
   const [open, setOpen] = useState(false);
-  const executives = executivesByYear[activeYear] ?? [];
+  // Rosters arrive in whatever order the API returned them; show them by
+  // seniority instead.
+  const executives = useMemo(
+    () => sortByPositionOrder(executivesByYear[activeYear] ?? [], (e) => e.role),
+    [executivesByYear, activeYear],
+  );
 
   return (
     <>
