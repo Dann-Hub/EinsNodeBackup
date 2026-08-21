@@ -48,7 +48,7 @@ interface ExecutiveDto {
   xUrl: string | null;
   member: {
     firstName: string;
-    otherNames: string[];
+    otherNames?: string[];
     lastName: string;
     photoUrl: string | null;
     referenceNumber: string | null;
