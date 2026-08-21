@@ -48,6 +48,7 @@ interface ExecutiveDto {
   xUrl: string | null;
   member: {
     firstName: string;
+    otherNames: string[];
     lastName: string;
     photoUrl: string | null;
     referenceNumber: string | null;
@@ -129,7 +130,7 @@ export async function getLeadership(): Promise<Leader[]> {
     const data: ExecutiveDto[] = await res.json();
     return data.map((e) => ({
       id: e.id,
-      name: `${e.member.firstName} ${e.member.lastName}`.trim(),
+      name: `${e.member.firstName} ${e.member.otherNames} ${e.member.lastName}`.trim(),
       role: e.position.title,
       photoUrl: getMemberPhotoUrl(e.member),
       program: e.member.programme ?? undefined,
@@ -552,7 +553,7 @@ export async function getExecutivesByYear(
     if (!res.ok) return [];
     const data: ExecutiveDto[] = await res.json();
     return data.map((e) => ({
-      name: `${e.member.firstName} ${e.member.lastName}`.trim(),
+      name: `${e.member.firstName} ${e.member.otherNames} ${e.member.lastName}`.trim(),
       role: e.position.title,
       photoUrl: getMemberPhotoUrl(e.member),
       program: e.member.programme ?? undefined,
